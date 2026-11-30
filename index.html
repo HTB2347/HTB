@@ -547,7 +547,7 @@ async function uploadPending(){
   while(L.length){
     const p=L[0];
     try{
-      const r=await fetch(DRIVE_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:DRIVE_KEY,name:p.fn,data:p.b64})});
+      const r=await fetch(DRIVE_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:DRIVE_KEY,name:p.fn,data:p.b64,info:p.info||null})});
       const t=(await r.text()).trim();
       if(t!=='ok')throw new Error(t);
     }catch(e){savePending(L);return false}
@@ -560,7 +560,11 @@ async function toDrive(d,fn){
   if(!DRIVE_URL)return true;
   const m=$('m');
   const b64=d.output('datauristring').split(',')[1];
-  savePending(loadPending().concat([{fn,b64}]));
+  // Short summary for the notification email.
+  let info=null;
+  try{const c=calc();info={party:$('bn').value.trim(),to:$('cn').value.trim(),vehicle:fmtVeh($('vn').value),date:$('dt').value.split('-').reverse().join('-'),
+    goods:rows().filter(x=>x.ds).map(x=>x.ds).join(', '),bags:c.tb||'',qtl:Math.round(c.tq*1000)/1000,amount:'Rs. '+fmt(c.t)}}catch(e){}
+  savePending(loadPending().concat([{fn,b64,info}]));
   m.textContent='⏳ Saving the bill to Google Drive…';
   if(await uploadPending()){
     m.textContent='✅ Saved to Google Drive.';$('rd').hidden=true;return true;
