@@ -527,6 +527,19 @@ async function ensureNo(){
   finally{clearTimeout(to)}
 }
 const PENDING='ht_pending_v1';
+// Phone alert through the ntfy app, sent by this phone after the bill is saved in Drive.
+const NTFY_TOPIC='hanuman-bills-hcmeg8al3mcter';
+async function ntfyAlert(fn,info){
+  try{
+    const inv=fn.replace(/^Bill_of_Supply_/,'').replace(/\.pdf$/,'').replace(/_/g,'/');
+    const i=info||{};
+    const body=[i.party?'To: '+i.party:'',i.vehicle?'Vehicle: '+i.vehicle:'',i.goods?'Goods: '+i.goods:'',
+      (i.bags||i.qtl)?'Bags: '+i.bags+'  Qty: '+i.qtl+' Qtl':'',i.amount?'Amount: '+i.amount:''].filter(Boolean).join('\n')||'New bill saved to Google Drive.';
+    const q=new URLSearchParams({title:'New bill '+inv+(i.amount?' - '+i.amount:''),tags:'receipt'});
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),5000);
+    await fetch('https://ntfy.sh/'+NTFY_TOPIC+'?'+q.toString(),{method:'POST',body,signal:ctl.signal}).finally(()=>clearTimeout(to));
+  }catch(e){}
+}
 function showRetry(){
   const b=$('rd');
   b.hidden=false;
@@ -551,6 +564,7 @@ async function uploadPending(){
       const t=(await r.text()).trim();
       if(t!=='ok')throw new Error(t);
     }catch(e){savePending(L);return false}
+    await ntfyAlert(p.fn,p.info);
     L=L.slice(1);savePending(L);
   }
   return true;
