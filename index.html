@@ -26,6 +26,8 @@ body{margin:0;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://
 .c h2{font-size:16px;margin:0 0 10px;color:var(--g)}.c h2::before{content:"🌾 "}
 .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .f{display:flex;flex-direction:column;gap:3px}.s{grid-column:1/-1}
+/* Phones: give the invoice number its own full-width row so all of it shows (e.g. HT/01DEC26/0214). */
+@media (max-width:520px){.fi{grid-column:1/-1}}
 label{font-size:12px;color:var(--mu)}
 input,select,textarea{font:inherit;color:var(--tx);background:var(--in);border:1px solid var(--bd);border-radius:9px;padding:10px;width:100%}
 input:focus,textarea:focus{outline:2px solid var(--g);outline-offset:0}
@@ -67,7 +69,7 @@ button{font:inherit;border:0;border-radius:12px;padding:12px 16px;cursor:pointer
 <div class="dv">🌾 🌾 🌾</div>
 
 <div class="c"><h2>Invoice</h2><div class="g">
-<div class="f"><label>Invoice No.</label><input id="inv"></div>
+<div class="f fi"><label>Invoice No.</label><input id="inv"></div>
 <div class="f"><label>Date of Issue</label><input id="dt" type="date"></div>
 <div class="f"><label>Mode of Transport</label><input id="mt" value="Road" readonly></div>
 <div class="f"><label>Vehicle No.</label><input id="vn"></div>
