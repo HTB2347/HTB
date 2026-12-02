@@ -76,6 +76,7 @@ button{font:inherit;border:0;border-radius:12px;padding:12px 16px;cursor:pointer
 <div class="f"><label>Date of Issue</label><input id="dt" type="date"></div>
 <div class="f"><label>Mode of Transport</label><input id="mt" value="Road" readonly></div>
 <div class="f"><label>Vehicle No.</label><input id="vn"></div>
+<div class="f s"><label>Despatch Through <span style="font-weight:400;opacity:.7">(transporter / driver, optional)</span></label><input id="dth" autocapitalize="characters"></div>
 </div></div>
 
 <div class="c"><h2>Receiver (Billed to)</h2><div class="g">
@@ -641,7 +642,7 @@ function fmtVeh(v){
   return [m[1],m[2].padStart(2,'0'),m[3],m[4]].filter(Boolean).join(' ');
 }
 function resetForm(){
-  $('inv').value='';$('vn').value='';
+  $('inv').value='';$('vn').value='';$('dth').value='';
   $('items').innerHTML='';addItem();calc();
   $('dt').value=today();
   BLK.b.concat(BLK.c).forEach(id=>{$(id).value='';$(id).classList.remove('bad')});
@@ -758,85 +759,105 @@ function cutWarnings(){
   const d=new window.jspdf.jsPDF({unit:'mm',format:'a4'});d.setFont('helvetica','bold');
   const w=[];
   [['bn','ba','Receiver'],['cn','ca','Consignee']].forEach(([n,a,l])=>{
-    if(fitLines(d,$(n).value,72,9,6.5,2).cut)w.push(l+' name is too long and will be cut on the PDF. Please shorten it.');
-    if(fitLines(d,addr1($(a).value),68,9,6.5,3).cut)w.push(l+' address is too long and will be cut on the PDF. Please shorten it.');
+    if(fitLines(d,$(n).value.toUpperCase(),PW.name,10,7,2).cut)w.push(l+' name is too long and will be cut on the PDF. Please shorten it.');
+    d.setFont('helvetica','normal');
+    if(fitLines(d,addr1($(a).value),PW.addr,8.5,6.5,2).cut)w.push(l+' address is too long and will be cut on the PDF. Please shorten it.');
+    d.setFont('helvetica','bold');
   });
-  d.setFont('helvetica','normal');
-  rows().forEach((x,i)=>{if(fitLines(d,x.ds,47,9,6.5,2).cut)w.push('Item '+(i+1)+' description is too long and will be cut on the PDF.')});
+  rows().forEach((x,i)=>{if(fitLines(d,x.ds.toUpperCase(),PW.desc,10,7,2).cut)w.push('Item '+(i+1)+' description is too long and will be cut on the PDF.')});
   return w;
 }
+// State codes, for parties without a GSTIN.
+const STC={'JAMMU AND KASHMIR':'01','HIMACHAL PRADESH':'02','PUNJAB':'03','CHANDIGARH':'04','UTTARAKHAND':'05','HARYANA':'06','DELHI':'07','RAJASTHAN':'08','UTTAR PRADESH':'09','BIHAR':'10','SIKKIM':'11','ARUNACHAL PRADESH':'12','NAGALAND':'13','MANIPUR':'14','MIZORAM':'15','TRIPURA':'16','MEGHALAYA':'17','ASSAM':'18','WEST BENGAL':'19','JHARKHAND':'20','ODISHA':'21','ORISSA':'21','CHHATTISGARH':'22','MADHYA PRADESH':'23','GUJARAT':'24','DADRA AND NAGAR HAVELI AND DAMAN AND DIU':'26','MAHARASHTRA':'27','KARNATAKA':'29','GOA':'30','LAKSHADWEEP':'31','KERALA':'32','TAMIL NADU':'33','TAMILNADU':'33','PUDUCHERRY':'34','PONDICHERRY':'34','ANDAMAN AND NICOBAR ISLANDS':'35','TELANGANA':'36','ANDHRA PRADESH':'37','LADAKH':'38'};
+const MON3=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dShort=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+'-'+MON3[+m[2]-1]+'-'+m[1].slice(2):''};
+const gstOk=g=>/^\d{2}[A-Z0-9]{13}$/.test(g);
+// Bill layout (Tally style, approved 2 Dec 2026).
+const PW={name:89,addr:89,desc:57};
 function build(){
   const {R,t,tq,tb}=calc();
   const {jsPDF}=window.jspdf;
   const d=new jsPDF({unit:'mm',format:'a4'});
-  const G=[26,102,56];
-  d.setDrawColor(...G);d.setTextColor(...G);d.setLineWidth(0.4);
+  d.setDrawColor(0,0,0);d.setLineWidth(0.3);d.setTextColor(0,0,0);
   const L=(x1,y1,x2,y2)=>d.line(x1,y1,x2,y2);
-  const T=(s,x,y,o)=>d.text(String(s),x,y,o||{});
-  const dk=()=>d.setTextColor(20,20,20);const gr=()=>d.setTextColor(...G);
-  const X0=14,X1=196;
-  d.setFont('helvetica','bold');d.setFontSize(8);T('GSTIN: 36CAMPM4268G1ZC',X0,11);T('Cell : 9885090705, 8106777006',X1,11,{align:'right'});
-  d.rect(X0,14,X1-X0,268);
-  d.addImage(LOGO,'JPEG',17,19,20,23.8);d.setFontSize(26);T('HANUMAN TRADERS',105,28,{align:'center'});
-  d.setFontSize(11);T('V.M.BANJAR, Penuballi Mandal, Khammam Dt., T.S.',105,36,{align:'center'});
-  d.setFont('helvetica','italic');d.setFontSize(11);T('Prop. : Mittapalli Suneetha',105,43,{align:'center'});
-  L(X0,50,X1,50);
-  d.setFont('helvetica','bold');d.setFontSize(11);T('Bill of Supply on Cash / Credit',82,56,{align:'center'});
-  d.setFontSize(8.5);T('Original for Recipient',172,56,{align:'center'});
-  L(150,50,150,58);L(X0,58,X1,58);
-  d.setFont('helvetica','normal');d.setFontSize(9);
-  T('Invoice No. :',17,64);T('Date of Issue:',17,71);T('Mode of Transport:',108,64);T('Vehicle No. :',108,71);
-  dk();d.setFont('helvetica','bold');
-  T($('inv').value,42,64);
-  const dv=$('dt').value;T(dv?dv.split('-').reverse().join('-'):'',42,71);
-  T($('mt').value,142,64);T(fmtVeh($('vn').value),134,71);gr();
-  L(X0,74,X1,74);L(105,58,105,112);
-  d.setFont('helvetica','normal');d.setFontSize(9.5);
-  T('Details of Receiver (Billed to)',59,79.5,{align:'center'});T('Consignee (Shipped to)',150,79.5,{align:'center'});
-  L(X0,82,X1,82);
-  const P={n:$('cn').value,a:$('ca').value,s:$('cs').value,g:$('cg2').value};
-  const Bp={n:$('bn').value,a:$('ba').value,s:$('bs').value,g:$('bg').value};
-  [[Bp,17],[P,108]].forEach(([o,x])=>{
-    d.setFont('helvetica','normal');d.setFontSize(9);gr();
-    T('Name:',x,88);T('Address :',x,95);T('State :',x,104);T('GSTIN / UID:',x,110);
-    dk();d.setFont('helvetica','bold');
-    const nm=fitLines(d,o.n,72,9,6.5,2);d.setFontSize(nm.size);
-    nm.lines.forEach((l,i)=>T(l,x+12,(nm.lines.length>1?86.6:88)+i*3.2));
-    const ad=fitLines(d,addr1(o.a),68,9,6.5,3);d.setFontSize(ad.size);
-    ad.lines.forEach((l,i)=>T(l,x+17,(ad.lines.length>2?93.6:95)+i*(ad.lines.length>2?3.1:4.3)));
-    d.setFontSize(9);T(o.s.toUpperCase(),x+11,104);T(o.g.toUpperCase(),x+25,110);
-  });
-  gr();L(X0,112,X1,112);
-  const cx=[14,24,74,90,106,120,140,162,196];
-  d.setFont('helvetica','normal');d.setFontSize(8.5);
-  ['No.','Description of Goods','BAGS','HSN Code','UOM','Qty (Qtl)','Rate / Qtl.','Value of Supply Rs.'].forEach((h,i)=>T(h,(cx[i]+cx[i+1])/2,119,{align:'center'}));
-  L(X0,124,X1,124);
-  const TB=200;L(X0,TB,X1,TB);L(X0,TB+8,X1,TB+8);
-  for(let i=1;i<8;i++)L(cx[i],112,cx[i],TB+8);
-  // total row: only cols from HSN on keep vertical lines
-  dk();d.setFont('helvetica','normal');d.setFontSize(9);
-  R.forEach((x,i)=>{
+  const T=(s,x,y,op)=>d.text(String(s==null?'':s),x,y,op||{});
+  const F=(st,sz)=>{d.setFont('helvetica',st);d.setFontSize(sz)};
+  const X0=12,X1=198,XM=105,XR=151.5;
+  // ---- Title
+  F('italic',8);T('(ORIGINAL FOR RECIPIENT)',X1,13,{align:'right'});
+  F('bold',13);T('BILL OF SUPPLY',95,14,{align:'center'});
+  const Y0=16;d.rect(X0,Y0,X1-X0,270-Y0);
+  // ---- Seller
+  d.addImage(LOGO,'JPEG',14,Y0+2.5,19,22.6);
+  F('bold',11);T('HANUMAN TRADERS',35,Y0+5.5);
+  F('normal',8.3);
+  ['V.M. Banjar, Penuballi Mandal,','Khammam District, Telangana - 507302','Prop. : Mittapalli Suneetha',
+   'GSTIN/UIN: 36CAMPM4268G1ZC','State Name : Telangana, Code : 36','Cell : 9885090705, 8106777006'].forEach((l,i)=>T(l,35,Y0+10+i*4));
+  // ---- Invoice boxes
+  const TOP=Y0+36;L(XM,Y0,XM,TOP);L(XR,Y0,XR,Y0+24);
+  const cell=(x,y,lab,val,w)=>{F('normal',7.5);T(lab,x+1.5,y+4);let z=10;const v=String(val||'');F('bold',z);
+    while(z>6.5&&d.getTextWidth(v)>w){z-=0.5;d.setFontSize(z)}T(v,x+1.5,y+9.5);};
+  cell(XM,Y0,'Invoice No.',$('inv').value.trim(),43);cell(XR,Y0,'Dated',dShort($('dt').value),43);L(XM,Y0+12,X1,Y0+12);
+  cell(XM,Y0+12,'Vehicle No.',fmtVeh($('vn').value),43);cell(XR,Y0+12,'Mode of Transport',$('mt').value.trim(),43);L(XM,Y0+24,X1,Y0+24);
+  cell(XM,Y0+24,'Despatch Through',$('dth').value.trim().toUpperCase(),89);
+  L(X0,TOP,X1,TOP);
+  // ---- Buyer (Bill to) | Consignee (Ship to)
+  const PY=TOP,PH=40;L(XM,PY,XM,PY+PH);
+  const party=(x,title,ids,extra)=>{
+    const [n,a,s,g]=ids.map(id=>$(id).value.trim());const G=g.toUpperCase(),S=s.toUpperCase();
+    const code=gstOk(G)?G.slice(0,2):(STC[S.replace(/\s+/g,' ')]||'');
+    F('normal',8.5);T(title,x+1.5,PY+4.5);
+    F('bold',10);const nm=fitLines(d,n.toUpperCase(),PW.name,10,7,2);d.setFontSize(nm.size);
+    nm.lines.forEach((l,i)=>T(l,x+1.5,PY+9.5+i*3.9));let yy=PY+9.5+(Math.max(nm.lines.length,1)-1)*3.9;
+    F('normal',8.5);const ad=fitLines(d,addr1(a),PW.addr,8.5,6.5,2);d.setFontSize(ad.size);
+    ad.lines.forEach(l=>{yy+=3.7;T(l,x+1.5,yy)});if(!ad.lines.length)yy+=3.7;
+    [['GSTIN/UIN',G],['PAN/IT No',gstOk(G)?G.slice(2,12):''],['State Name',S?(S+(code?', Code : '+code:'')):'']].concat(extra?[[extra,S]]:[])
+      .forEach(([k,v])=>{yy+=4.1;F('normal',8.5);T(k,x+1.5,yy);T(': '+(v||''),x+25,yy)});
+  };
+  party(X0,'Buyer (Bill to)',BLK.b,'Place of Supply');
+  party(XM,'Consignee (Ship to)',BLK.c);
+  // ---- Items
+  const TY=PY+PH,cx=[X0,20,80,98,113,138,158,168,X1];
+  L(X0,TY,X1,TY);L(X0,TY+9,X1,TY+9);
+  F('normal',8.5);['Sl','Description of Goods','HSN/SAC','Bags','Quantity','Rate','per','Amount'].forEach((h,i)=>T(h,(cx[i]+cx[i+1])/2,TY+5.5,{align:'center'}));
+  F('normal',6.5);T('No.',16,TY+8,{align:'center'});
+  const TB=178;L(X0,TB,X1,TB);L(X0,TB+7,X1,TB+7);
+  for(let i=1;i<8;i++)L(cx[i],TY,cx[i],TB+7);
+  let k=0;const um0=(R[0]&&R[0].um||'Qtl').toUpperCase();
+  R.forEach(x=>{
     if(!(x.ds||x.q||x.r))return;
-    const y=130+i*9;
-    T(i+1,19,y,{align:'center'});
-    const dsf=fitLines(d,x.ds,47,9,6.5,2);d.setFontSize(dsf.size);
-    dsf.lines.forEach((l,j)=>T(l,26,y+(dsf.lines.length>1?-1.6:0)+j*3.2));d.setFontSize(9);
-    T(x.bg,82,y,{align:'center'});T(x.hs,98,y,{align:'center'});T(x.um,113,y,{align:'center'});
-    T(x.qs?String(x.q):'',138,y,{align:'right'});T(x.rs?fmt(x.r):'',160,y,{align:'right'});T(fmt(x.v),194,y,{align:'right'});
+    const y=TY+15+k*10,um=(x.um||'Qtl').toUpperCase();k++;
+    F('normal',9.5);T(k,18.5,y,{align:'right'});
+    F('bold',10);const ds=fitLines(d,x.ds.toUpperCase(),PW.desc,10,7,2);d.setFontSize(ds.size);
+    ds.lines.forEach((l,j)=>T(l,22,y+j*3.8));
+    F('normal',9.5);T(x.hs,89,y,{align:'center'});T(x.bg,105.5,y,{align:'center'});
+    F('bold',9.5);T(x.qs?x.q.toFixed(2)+' '+um:'',136.5,y,{align:'right'});
+    F('normal',9.5);T(x.rs?fmt(x.r):'',156.5,y,{align:'right'});T(um,163,y,{align:'center'});
+    F('bold',10);T(fmt(x.v),196.5,y,{align:'right'});
   });
-  d.setFont('helvetica','bold');gr();T('Total',72,TB+5.5,{align:'right'});
-  dk();T(tb?String(tb):'',82,TB+5.5,{align:'center'});T(tq?String(Math.round(tq*1000)/1000):'',138,TB+5.5,{align:'right'});T(fmt(t),194,TB+5.5,{align:'right'});
-  gr();d.setFont('helvetica','normal');T('Total Invoice amount (In words):',17,TB+14);
-  dk();d.setFont('helvetica','bold');d.setFontSize(9);
-  d.splitTextToSize(words(t),110).slice(0,2).forEach((l,i)=>T(l,76,TB+14+i*4.5));
-  gr();L(X0,220,X1,220);
-  L(X0,242,X1,242);L(75,242,75,282);L(75,220,75,242);
-  d.setFont('helvetica','normal');d.setFontSize(9);T('Our Bank Details:',17,226);d.line(17,227,40,227);
-  d.setFont('helvetica','bold');T('SBI Khammam MSME BRANCH',17,231.5);T('A/c No. : 45375093392',17,236);T('IFSC Code : SBIN0020925',17,240.5);
-  d.setFont('helvetica','normal');T('Terms & Conditions',78,226);T('1. E & O.E.',78,231);T('2. All disputes subject to',78,236);T('Sathupalli Jurisdiction only',82,240.5);
-  T('Certified that the Particulars given above',135,249,{align:'center'});T('are true and correct.',135,253.5,{align:'center'});
-  T('for ',118,261);d.setFont('helvetica','bold');T('Hanuman Traders',124,261);d.setFont('helvetica','normal');T('(Supplier)',156,261);
-  d.setFont('helvetica','italic');d.setFontSize(8);T('This is a computer generated invoice. No signature required.',135,275.5,{align:'center'});d.setFont('helvetica','normal');d.setFontSize(9);T('Authorized Signatory',135,280,{align:'center'});T('Common Seal',45,280,{align:'center'});
+  F('normal',9);T('Total',78,TB+5,{align:'right'});
+  F('bold',9.5);T(tb?String(tb):'',105.5,TB+5,{align:'center'});T(tq?tq.toFixed(2)+' '+um0:'',136.5,TB+5,{align:'right'});T('Rs. '+fmt(t),196.5,TB+5,{align:'right'});
+  // ---- Amount in words
+  F('normal',8.5);T('Amount Chargeable (in words)',X0+1.5,TB+11);F('italic',8.5);T('E. & O.E',X1-1.5,TB+11,{align:'right'});
+  F('bold',10);d.splitTextToSize(words(t).replace(/^Rupees/,'INR'),X1-X0-4).slice(0,1).forEach(l=>T(l,X0+1.5,TB+16.5));
+  // ---- HSN summary
+  const HY=TB+19;L(X0,HY,X1,HY);L(X0,HY+8,X1,HY+8);L(170,HY,170,HY+20);L(X0,HY+14,X1,HY+14);
+  F('normal',8.5);T('HSN/SAC',91,HY+5,{align:'center'});T('Taxable Value',184,HY+5,{align:'center'});
+  F('normal',9);T([...new Set(R.filter(x=>x.ds||x.q).map(x=>x.hs).filter(Boolean))].join(', '),X0+1.5,HY+12);T(fmt(t),196.5,HY+12,{align:'right'});
+  F('bold',9);T('Total',168,HY+18.5,{align:'right'});T(fmt(t),196.5,HY+18.5,{align:'right'});
+  L(X0,HY+20,X1,HY+20);
+  F('normal',8.5);T('Tax Amount (in words) :',X0+1.5,HY+25);F('bold',9);T('NIL',47,HY+25);
+  // ---- PAN + declaration | bank + signatory
+  const BY=HY+28;L(XM,BY,XM,270);L(X0,BY,X1,BY);
+  F('normal',8.5);T("Company's PAN",X0+1.5,BY+5);F('bold',9);T(': CAMPM4268G',X0+27,BY+5);
+  L(X0,BY+8,XM,BY+8);F('normal',8);T('Declaration',X0+1.5,BY+12.5);
+  ['We declare that this invoice shows the actual price of','the goods described and that all particulars are true','and correct.'].forEach((l,i)=>T(l,X0+1.5,BY+17+i*3.8));
+  const bx=XM+1.5;F('normal',8.5);T("Company's Bank Details",bx,BY+4.5);
+  [["A/c Holder's Name",'HANUMAN TRADERS'],['Bank Name','STATE BANK OF INDIA'],['A/c No.','45375093392'],['Branch & IFS Code','KHAMMAM MSME & SBIN0020925']].forEach(([kk,v],i)=>{
+    F('normal',8.5);T(kk,bx,BY+9+i*4.2);F('bold',8.5);T(': '+v,bx+27,BY+9+i*4.2);});
+  L(XM,BY+23,X1,BY+23);F('bold',9);T('for HANUMAN TRADERS',X1-1.5,BY+27.5,{align:'right'});
+  F('normal',8.5);T('Authorised Signatory',X1-1.5,268.5,{align:'right'});
+  F('normal',8.5);T('This is a Computer Generated Invoice',105,275,{align:'center'});
   return d;
 }
 // ---- Saved parties (remembered on this phone / computer) ----
@@ -927,7 +948,7 @@ function showPv(){
   $('pvb').innerHTML=
     (reuse?'<div class="wn" style="background:#fde2dd;color:#8a1f11"><b>⚠️ Invoice No. '+esc(lastIssued)+' was already used for the bill you just made.</b><br>A new bill will get a NEW number. Only tick this if you are correcting that same bill:<br><label style="color:inherit;font-size:13px"><input type="checkbox" id="keepno" style="width:auto;margin:6px 6px 0 0">Correction – keep the same number</label></div>':'')+
     w.map(s=>'<div class="wn">⚠️ '+esc(s)+'</div>').join('')+
-    '<div class="ps"><div><b>Invoice No.</b>'+(esc($('inv').value.trim())||'Given automatically on confirm')+'</div><div><b>Date · Vehicle</b>'+esc(dv)+' · '+(esc(fmtVeh($('vn').value))||'—')+'</div>'+
+    '<div class="ps"><div><b>Invoice No.</b>'+(esc($('inv').value.trim())||'Given automatically on confirm')+'</div><div><b>Date · Vehicle</b>'+esc(dv)+' · '+(esc(fmtVeh($('vn').value))||'—')+($('dth').value.trim()?'<br>Despatch: '+esc($('dth').value.trim().toUpperCase()):'')+'</div>'+
     party('Billed to',BLK.b)+(sameParty()?'<div><b>Shipped to</b>Same as Billed to</div>':party('Shipped to',BLK.c))+'</div>'+
     '<table class="pt"><thead><tr><th>No.</th><th>Goods</th><th class="n">Bags</th><th class="n">Qtl</th><th class="n">Rate</th><th class="n">Value Rs.</th></tr></thead><tbody>'+rowsH+
     '</tbody><tfoot><tr><td></td><td>Total</td><td class="n">'+(tb||'')+'</td><td class="n">'+(Math.round(tq*1000)/1000)+'</td><td></td><td class="n">'+fmt(t)+'</td></tr></tfoot></table>'+
