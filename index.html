@@ -543,8 +543,23 @@ async function ntfyAlert(fn,info){
   try{
     const inv=fn.replace(/^Bill_of_Supply_/,'').replace(/\.pdf$/,'').replace(/_/g,'/');
     const i=info||{};
-    const body=[i.party?'To: '+i.party:'',i.vehicle?'Vehicle: '+i.vehicle:'',i.goods?'Goods: '+i.goods:'',
+    const one=a=>String(a||'').split(/\n+/).map(x=>x.trim()).filter(Boolean).join(', ');
+    const who=(n,a,st,g)=>[n,[one(a),st].filter(Boolean).join(', '),g?'GSTIN: '+g:''].filter(Boolean).join('\n');
+    let body;
+    if(i.items){
+      const L=[];
+      if(i.date)L.push('Date: '+i.date);
+      if(i.vehicle)L.push('Vehicle: '+i.vehicle);
+      L.push('','BILLED TO',who(i.party,i.bAddr,i.bState,i.bGst)||'-');
+      L.push('','SHIPPED TO',i.same?'Same as Billed to':(who(i.to,i.cAddr,i.cState,i.cGst)||'-'));
+      L.push('','ITEMS');
+      i.items.forEach((x,k)=>L.push((k+1)+'. '+(x.ds||'Item')+(x.bg?' | '+x.bg+' bags':'')+' | '+x.q+' Qtl @ Rs. '+fmt(x.r)+'/Qtl = Rs. '+fmt(x.v)));
+      L.push('','Total: '+(i.bags?i.bags+' bags, ':'')+i.qtl+' Qtl','Amount: '+i.amount);
+      body=L.join('\n');
+    }else{ // bills queued by the older page
+      body=[i.party?'To: '+i.party:'',i.vehicle?'Vehicle: '+i.vehicle:'',i.goods?'Goods: '+i.goods:'',
       (i.bags||i.qtl)?'Bags: '+i.bags+'  Qty: '+i.qtl+' Qtl':'',i.amount?'Amount: '+i.amount:''].filter(Boolean).join('\n')||'New bill saved to Google Drive.';
+    }
     const q=new URLSearchParams({title:'New bill '+inv+(i.amount?' - '+i.amount:''),tags:'receipt'});
     const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),5000);
     await fetch('https://ntfy.sh/'+NTFY_TOPIC+'?'+q.toString(),{method:'POST',body,signal:ctl.signal}).finally(()=>clearTimeout(to));
@@ -586,8 +601,12 @@ async function toDrive(d,fn){
   const b64=d.output('datauristring').split(',')[1];
   // Short summary for the notification email.
   let info=null;
-  try{const c=calc();info={party:$('bn').value.trim(),to:$('cn').value.trim(),vehicle:fmtVeh($('vn').value),date:$('dt').value.split('-').reverse().join('-'),
-    goods:rows().filter(x=>x.ds).map(x=>x.ds).join(', '),bags:c.tb||'',qtl:Math.round(c.tq*1000)/1000,amount:'Rs. '+fmt(c.t)}}catch(e){}
+  try{const c=calc(),V=id=>$(id).value.trim();
+    info={party:V('bn'),to:V('cn'),vehicle:fmtVeh($('vn').value),date:$('dt').value.split('-').reverse().join('-'),
+    goods:rows().filter(x=>x.ds).map(x=>x.ds).join(', '),bags:c.tb||'',qtl:Math.round(c.tq*1000)/1000,amount:'Rs. '+fmt(c.t),
+    bAddr:V('ba'),bState:V('bs'),bGst:V('bg'),cAddr:V('ca'),cState:V('cs'),cGst:V('cg2'),
+    same:V('bn')===V('cn')&&V('ba')===V('ca')&&V('bs')===V('cs')&&V('bg')===V('cg2'),
+    items:c.R.filter(x=>x.ds||x.q||x.r).map(x=>({ds:x.ds,bg:x.bg,q:x.q,r:x.r,v:x.v}))}}catch(e){}
   savePending(loadPending().concat([{fn,b64,info}]));
   m.textContent='⏳ Saving the bill to Google Drive…';
   if(await uploadPending()){
