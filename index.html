@@ -821,7 +821,7 @@ function build(){
   L(X0,TY,X1,TY);L(X0,TY+9,X1,TY+9);
   F('normal',8.5);['Sl','Description of Goods','HSN/SAC','Bags','Quantity','Rate','per','Amount'].forEach((h,i)=>T(h,(cx[i]+cx[i+1])/2,TY+5.5,{align:'center'}));
   F('normal',6.5);T('No.',16,TY+8,{align:'center'});
-  const TB=178;L(X0,TB,X1,TB);L(X0,TB+7,X1,TB+7);
+  const TB=172;L(X0,TB,X1,TB);L(X0,TB+7,X1,TB+7);
   for(let i=1;i<8;i++)L(cx[i],TY,cx[i],TB+7);
   let k=0;const um0=(R[0]&&R[0].um||'Qtl').toUpperCase();
   R.forEach(x=>{
@@ -846,9 +846,12 @@ function build(){
   F('normal',9);T([...new Set(R.filter(x=>x.ds||x.q).map(x=>x.hs).filter(Boolean))].join(', '),X0+1.5,HY+12);T(fmt(t),196.5,HY+12,{align:'right'});
   F('bold',9);T('Total',168,HY+18.5,{align:'right'});T(fmt(t),196.5,HY+18.5,{align:'right'});
   L(X0,HY+20,X1,HY+20);
-  F('normal',8.5);T('Tax Amount (in words) :',X0+1.5,HY+25);F('bold',9);T('NIL',47,HY+25);
+  F('normal',8.5);T('Tax Amount (in words) :',X0+1.5,HY+24.5);F('bold',9);T('NIL',47,HY+24.5);
+  // Exemption note
+  F('bold',8.5);T('GST EXEMPTED GOODS: Rice & By-products - Exempt under Notification No. 02/2017-Central Tax (Rate).',X0+1.5,HY+29.5);
+  T('E-WAY BILL NOT REQUIRED as per Rule 138(14) of CGST Rules, 2017.',X0+1.5,HY+33.5);
   // ---- PAN + declaration | bank + signatory
-  const BY=HY+28;L(XM,BY,XM,270);L(X0,BY,X1,BY);
+  const BY=HY+36;L(XM,BY,XM,270);L(X0,BY,X1,BY);
   F('normal',8.5);T("Company's PAN",X0+1.5,BY+5);F('bold',9);T(': CAMPM4268G',X0+27,BY+5);
   L(X0,BY+8,XM,BY+8);F('normal',8);T('Declaration',X0+1.5,BY+12.5);
   ['We declare that this invoice shows the actual price of','the goods described and that all particulars are true','and correct.'].forEach((l,i)=>T(l,X0+1.5,BY+17+i*3.8));
