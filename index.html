@@ -26,6 +26,9 @@ body{margin:0;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://
 .c h2{font-size:16px;margin:0 0 10px;color:var(--g)}.c h2::before{content:"🌾 "}
 .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .f{display:flex;flex-direction:column;gap:3px}.s{grid-column:1/-1}
+.edbtn{width:100%;margin:0 0 12px;font-weight:600}
+.editbar{display:flex;align-items:center;gap:10px;background:#fff3cd;color:#6b4e00;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:15px}.editbar[hidden],.edbtn[hidden]{display:none}.editbar span{flex:1}.editbar button{flex:none;padding:8px 14px}
+.hi{display:block;width:100%;text-align:left;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:0 0 8px;font-size:15px;line-height:1.4}.hi b{font-size:16px}.hi small{color:var(--mu)}
 .same{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;color:var(--tx);background:var(--t1,#fff3e0);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:0 0 12px;cursor:pointer}
 .same input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--g)}
 /* Phones: give the invoice number its own full-width row so all of it shows (e.g. HT/01DEC26/0214). */
@@ -71,6 +74,8 @@ button{font:inherit;border:0;border-radius:12px;padding:12px 16px;cursor:pointer
 <div class="hero"><img id="lg" alt="Hanuman"><div><div class="j">జై శ్రీ హనుమాన్ · Jai Shri Hanuman</div><h1>Hanuman Traders</h1><p>Rice Mill · Bill of Supply – fill the details and download the PDF</p></div></div>
 <div class="dv">🌾 🌾 🌾</div>
 
+<div id="eb" class="editbar" hidden><span>✏️ Editing bill <b id="ebn"></b>. It keeps the same number.</span><button id="ec" type="button" class="o">Cancel</button></div>
+<button id="eo" type="button" class="o edbtn">✏️ Edit an earlier bill</button>
 <div class="c"><h2>Invoice</h2><div class="g">
 <div class="f fi"><label>Invoice No.</label><input id="inv"></div>
 <div class="f"><label>Date of Issue</label><input id="dt" type="date"></div>
@@ -105,6 +110,8 @@ button{font:inherit;border:0;border-radius:12px;padding:12px 16px;cursor:pointer
 <datalist id="pl"></datalist>
 <div id="pv" class="mo" hidden><div class="mb"><h2>Check the bill</h2><div class="sub">Look through everything once. Tap Edit to change, or Confirm to download.</div><div id="pvb"></div>
 <div class="mbt"><button class="o" id="pe" type="button">✏️ Edit</button><button class="p" id="pc" type="button">✅ Confirm &amp; Download</button></div></div></div>
+<div id="hv" class="mo" hidden><div class="mb"><h2>Edit an earlier bill</h2><div class="sub">Bills made on this phone. Tap one to correct it. It keeps the same invoice number.</div><div id="hvb"></div>
+<div class="mbt"><button class="o" id="hc" type="button">Close</button></div></div></div>
 <div class="ft"><b>|| జై శ్రీ హనుమాన్ ||</b><br>Hanuman Traders · V.M. Banjar, Khammam</div>
 </div>
 
@@ -562,7 +569,8 @@ async function ntfyAlert(fn,info){
       body=[i.party?'To: '+i.party:'',i.vehicle?'Vehicle: '+i.vehicle:'',i.goods?'Goods: '+i.goods:'',
       (i.bags||i.qtl)?'Bags: '+i.bags+'  Qty: '+i.qtl+' Qtl':'',i.amount?'Amount: '+i.amount:''].filter(Boolean).join('\n')||'New bill saved to Google Drive.';
     }
-    const q=new URLSearchParams({title:'New bill '+inv+(i.amount?' - '+i.amount:''),tags:'receipt'});
+    const ed=/-EDITED$/.test(inv);
+    const q=new URLSearchParams({title:(ed?'EDITED bill '+inv.replace(/-EDITED$/,''):'New bill '+inv)+(i.amount?' - '+i.amount:''),tags:ed?'pencil':'receipt'});
     const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),5000);
     await fetch('https://ntfy.sh/'+NTFY_TOPIC+'?'+q.toString(),{method:'POST',body,signal:ctl.signal}).finally(()=>clearTimeout(to));
   }catch(e){}
@@ -642,6 +650,7 @@ function fmtVeh(v){
   return [m[1],m[2].padStart(2,'0'),m[3],m[4]].filter(Boolean).join(' ');
 }
 function resetForm(){
+  endEdit();
   $('inv').value='';$('vn').value='';$('dth').value='';
   $('items').innerHTML='';addItem();calc();
   $('dt').value=today();
@@ -897,6 +906,54 @@ $('same').addEventListener('change',()=>{
 BLK.b.forEach(id=>$(id).addEventListener('input',()=>{if($('same').checked)syncSame()}));
 try{$('same').checked=localStorage.getItem(SAMEK)==='1'}catch(e){}
 syncSame();
+// ---- Edit an earlier bill (bills made on this phone are kept here, newest first) ----
+const HIST='ht_hist_v1';let editInv='';
+const loadH=()=>{try{return JSON.parse(localStorage.getItem(HIST)||'[]')}catch(e){return []}};
+const saveH=L=>{try{localStorage.setItem(HIST,JSON.stringify(L.slice(0,40)))}catch(e){}};
+const FIELDS=()=>['dt','vn','dth'].concat(BLK.b,BLK.c);
+function formState(){
+  const f={};FIELDS().forEach(id=>f[id]=$(id).value);f.same=$('same').checked;
+  f.items=[...$('items').children].map(e=>({ds:e.querySelector('.ds').value,bg:e.querySelector('.bg').value,qt:e.querySelector('.qt').value,rt:e.querySelector('.rt').value}));
+  return f;
+}
+function rememberBill(inv){
+  if(!inv)return;
+  const L=loadH().filter(x=>x.inv!==inv);
+  L.unshift({inv,at:Date.now(),party:$('bn').value.trim(),amt:calc().t,f:formState()});saveH(L);
+}
+function endEdit(){editInv='';$('eb').hidden=true;$('eo').hidden=false;$('dt').readOnly=false}
+function loadBill(h){
+  resetForm();
+  const f=h.f||{};
+  FIELDS().forEach(id=>{if(f[id]!=null)$(id).value=f[id]});
+  $('same').checked=!!f.same;syncSame();
+  $('items').innerHTML='';
+  (f.items&&f.items.length?f.items:[{}]).forEach((it,i)=>{addItem();const e=$('items').children[i];
+    e.querySelector('.ds').value=it.ds||'';e.querySelector('.bg').value=it.bg||'';e.querySelector('.qt').value=it.qt||'';e.querySelector('.rt').value=it.rt||'';});
+  calc();
+  $('inv').value=h.inv;editInv=h.inv;$('dt').readOnly=true;
+  $('ebn').textContent=h.inv;$('eb').hidden=false;$('eo').hidden=true;
+  const m=$('m');m.classList.remove('er');m.textContent='✏️ Change what is wrong, then tap Download PDF. Bill '+h.inv+' keeps its number.';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function openHist(){
+  const L=loadH(),box=$('hvb');box.innerHTML='';
+  if(!L.length)box.innerHTML='<div class="wn">No bills yet on this phone. Bills made from now on will show here.</div>';
+  L.forEach(h=>{const b=document.createElement('button');b.type='button';b.className='hi';
+    const dt=(h.f&&h.f.dt||'').split('-').reverse().join('-');
+    b.innerHTML='<b>'+esc(h.inv)+'</b><br>'+esc(h.party||'—')+'<br><small>'+esc(dt)+(h.f&&h.f.vn?' · '+esc(fmtVeh(h.f.vn)):'')+' · Rs. '+fmt(h.amt||0)+'</small>';
+    b.onclick=()=>{
+      if(busy)return;
+      const dirty=!editInv&&rows().some(x=>x.ds||x.qs||x.rs||x.bg);
+      if(dirty&&!confirm('The bill you are typing will be cleared. Continue?'))return;
+      $('hv').hidden=true;loadBill(h);};
+    box.appendChild(b);});
+  $('hv').hidden=false;$('hv').querySelector('.mb').scrollTop=0;
+}
+$('eo').onclick=openHist;
+$('hc').onclick=()=>{$('hv').hidden=true};
+$('hv').addEventListener('click',e=>{if(e.target===$('hv'))$('hv').hidden=true});
+$('ec').onclick=()=>{if(busy)return;resetForm();$('m').textContent='Editing cancelled. Nothing was changed.'};
 function remember(){
   let L=loadP();
   [BLK.c,BLK.b].forEach(f=>{
@@ -932,7 +989,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 function showPv(){
   const {R,t,tq,tb}=calc();
   const w=cutWarnings();
-  if($('dt').value&&$('dt').value!==today())w.push('Date is '+$('dt').value.split('-').reverse().join('-')+', not today. Check it is correct.');
+  if(!editInv&&$('dt').value&&$('dt').value!==today())w.push('Date is '+$('dt').value.split('-').reverse().join('-')+', not today. Check it is correct.');
   if(!$('vn').value.trim())w.push('Vehicle No. is empty.');
   if(!$('cn').value.trim())w.push('Consignee (Shipped to) is empty.');
   [['bg','Receiver'],['cg2','Consignee']].forEach(([id,l])=>{
@@ -947,8 +1004,9 @@ function showPv(){
   let rowsH='';
   R.forEach((x,i)=>{if(!(x.ds||x.q||x.r))return;
     rowsH+='<tr><td>'+(i+1)+'</td><td>'+esc(x.ds)+'</td><td class="n">'+esc(x.bg)+'</td><td class="n">'+x.q+'</td><td class="n">'+fmt(x.r)+'</td><td class="n">'+fmt(x.v)+'</td></tr>'});
-  const reuse=lastIssued&&$('inv').value.trim()===lastIssued;
+  const reuse=!editInv&&lastIssued&&$('inv').value.trim()===lastIssued;
   $('pvb').innerHTML=
+    (editInv?'<div class="wn"><b>✏️ Corrected copy of bill '+esc(editInv)+'.</b><br>It keeps the same number. The new PDF is saved to Google Drive with "EDITED" in its name.</div>':'')+
     (reuse?'<div class="wn" style="background:#fde2dd;color:#8a1f11"><b>⚠️ Invoice No. '+esc(lastIssued)+' was already used for the bill you just made.</b><br>A new bill will get a NEW number. Only tick this if you are correcting that same bill:<br><label style="color:inherit;font-size:13px"><input type="checkbox" id="keepno" style="width:auto;margin:6px 6px 0 0">Correction – keep the same number</label></div>':'')+
     w.map(s=>'<div class="wn">⚠️ '+esc(s)+'</div>').join('')+
     '<div class="ps"><div><b>Invoice No.</b>'+(esc($('inv').value.trim())||'Given automatically on confirm')+'</div><div><b>Date · Vehicle</b>'+esc(dv)+' · '+(esc(fmtVeh($('vn').value))||'—')+($('dth').value.trim()?'<br>Despatch: '+esc($('dth').value.trim().toUpperCase()):'')+'</div>'+
@@ -992,23 +1050,23 @@ $('pc').onclick=async()=>{
   try{
     if(!window.jspdf){m.textContent='PDF library did not load. Check your connection and reload.';return}
     const keep=$('keepno');
-    if(lastIssued&&$('inv').value.trim()===lastIssued&&!(keep&&keep.checked))$('inv').value='';
+    if(!editInv&&lastIssued&&$('inv').value.trim()===lastIssued&&!(keep&&keep.checked))$('inv').value='';
     if(!await ensureNo())return;
     const d=build();
     const inv=($('inv').value||'bill').replace(/[^\w-]+/g,'_');
-    const fn='Bill_of_Supply_'+inv+'.pdf';
+    const fn='Bill_of_Supply_'+inv+(editInv?'-EDITED':'')+'.pdf';
     const dls=window.claude&&await window.claude.use('downloads');
-    lastIssued=$('inv').value.trim();lastSnap=snap();lastPdf={d,fn};clearRid();
+    lastIssued=$('inv').value.trim();lastSnap=snap();lastPdf={d,fn};if(!editInv)clearRid();
     // Save to Drive FIRST, then open the PDF. On iPhone, opening the PDF pauses this page and would cut off the upload.
     if(!dls){
-      remember();
+      remember();rememberBill(lastIssued);
       const ok=await toDrive(d,fn);
       d.save(fn);
-      if(ok){m.textContent='✅ Bill '+lastIssued+' saved to Google Drive. PDF opened. If it did not open, tap Download PDF again (same bill, no new number).';resetForm();}
+      if(ok){m.textContent='✅ '+(editInv?'Corrected bill ':'Bill ')+lastIssued+' saved to Google Drive. PDF opened. If it did not open, tap Download PDF again (same bill, no new number).';resetForm();}
       return;
     }
     const r=await dls.save({filename:fn,data:d.output('arraybuffer')});
-    remember();
+    remember();rememberBill(lastIssued);
     m.textContent=r.status==='saved'?'PDF saved.':'Done.';
     if(r.status==='saved')resetForm();
   }catch(e){m.textContent=e&&e.code==='declined'?'Download cancelled.':'Could not create the PDF: '+((e&&e.message)||'error')}
