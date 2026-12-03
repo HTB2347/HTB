@@ -828,7 +828,7 @@ function build(){
     nm.lines.forEach((l,i)=>T(l,x+1.5,PY+9.5+i*3.9));let yy=PY+9.5+(Math.max(nm.lines.length,1)-1)*3.9;
     F('normal',8.5);const ad=fitLines(d,addr1(a),PW.addr,8.5,6.5,2);d.setFontSize(ad.size);
     ad.lines.forEach(l=>{yy+=3.7;T(l,x+1.5,yy)});if(!ad.lines.length)yy+=3.7;
-    [['GSTIN/UIN',G],['PAN/IT No',gstOk(G)?G.slice(2,12):''],['State Name',S?(S+(code?', Code : '+code:'')):'']].concat(extra?[[extra,S]]:[])
+    [['GSTIN/UIN',G],['PAN/IT NO',gstOk(G)?G.slice(2,12):''],['STATE NAME',S?(S+(code?', CODE : '+code:'')):'']].concat(extra?[[extra,S]]:[])
       .forEach(([k,v])=>{yy+=4.1;F('normal',8.5);T(k,x+1.5,yy);T(': '+(v||''),x+25,yy)});
   };
   party(X0,'Buyer (Bill to)',BLK.b,'Place of Supply');
