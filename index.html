@@ -916,6 +916,12 @@ try{$('same').checked=localStorage.getItem(SAMEK)==='1'}catch(e){}
 syncSame();
 // ---- Edit an earlier bill (bills made on this phone are kept here, newest first) ----
 const HIST='ht_hist_v1';let editInv='';
+(function(){try{
+  if(localStorage.getItem('ht_series_v2'))return;
+  const L=JSON.parse(localStorage.getItem(HIST)||'[]');
+  L.forEach(h=>{const m=String(h.inv||'').match(/^(.*\/)(\d{4})$/);if(m&&+m[2]>=201&&+m[2]<=218)h.inv=m[1]+('000'+(+m[2]-190)).slice(-4)});
+  localStorage.setItem(HIST,JSON.stringify(L));localStorage.setItem('ht_series_v2','1');
+}catch(e){}})();
 const loadH=()=>{try{return JSON.parse(localStorage.getItem(HIST)||'[]')}catch(e){return []}};
 const saveH=L=>{try{localStorage.setItem(HIST,JSON.stringify(L.slice(0,40)))}catch(e){}};
 const FIELDS=()=>['dt','vn','dth'].concat(BLK.b,BLK.c);
@@ -1062,7 +1068,7 @@ $('pc').onclick=async()=>{
     if(!await ensureNo())return;
     const d=build();
     const inv=($('inv').value||'bill').replace(/[^\w-]+/g,'_');
-    const fn='Bill_of_Supply_'+inv+(editInv?'-EDITED':'')+'.pdf';
+    const fn=inv.replace(/[^\w-]+/g,'_')+(editInv?'-EDITED':'')+'.pdf';
     const dls=window.claude&&await window.claude.use('downloads');
     lastIssued=$('inv').value.trim();lastSnap=snap();lastPdf={d,fn};if(!editInv)clearRid();
     // Save to Drive FIRST, then open the PDF. On iPhone, opening the PDF pauses this page and would cut off the upload.
