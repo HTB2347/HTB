@@ -915,6 +915,7 @@ BLK.b.forEach(id=>$(id).addEventListener('input',()=>{if($('same').checked)syncS
 try{$('same').checked=localStorage.getItem(SAMEK)==='1'}catch(e){}
 syncSame();
 // ---- Edit an earlier bill (bills made on this phone are kept here, newest first) ----
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const HIST='ht_hist_v1';let editInv='';
 (function(){try{
   if(localStorage.getItem('ht_series_v2'))return;
@@ -1071,12 +1072,20 @@ $('pc').onclick=async()=>{
     const fn=inv.replace(/[^\w-]+/g,'_')+(editInv?'-EDITED':'')+'.pdf';
     const dls=window.claude&&await window.claude.use('downloads');
     lastIssued=$('inv').value.trim();lastSnap=snap();lastPdf={d,fn};if(!editInv)clearRid();
-    // Save to Drive FIRST, then open the PDF. On iPhone, opening the PDF pauses this page and would cut off the upload.
     if(!dls){
       remember();rememberBill(lastIssued);
-      const ok=await toDrive(d,fn);
-      d.save(fn);
-      if(ok){m.textContent='✅ '+(editInv?'Corrected bill ':'Bill ')+lastIssued+' saved to Google Drive. PDF opened. If it did not open, tap Download PDF again (same bill, no new number).';resetForm();}
+      const done=ok=>{if(ok){m.textContent='✅ '+(editInv?'Corrected bill ':'Bill ')+lastIssued+' saved to Google Drive. PDF opened. If it did not open, tap Download PDF again (same bill, no new number).';resetForm();}};
+      if(IOS){
+        // iPhone: save to Drive FIRST, then open the PDF. Opening the PDF pauses this page and would cut off the upload.
+        const ok=await toDrive(d,fn);
+        d.save(fn);done(ok);
+        return;
+      }
+      // Android: open the PDF straight away and save to Drive in the background.
+      // The bill is kept on the phone first (inside toDrive), so if saving fails it uploads by itself later.
+      const up=toDrive(d,fn);
+      $('pv').hidden=true;d.save(fn);
+      done(await up);
       return;
     }
     const r=await dls.save({filename:fn,data:d.output('arraybuffer')});
