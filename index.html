@@ -523,6 +523,11 @@ const $=id=>document.getElementById(id);
 let lastIssued='',lastSnap='',lastPdf=null,busy=false;
 // Everything on the form except the invoice number, to tell if the bill was changed.
 const snap=()=>JSON.stringify([...document.querySelectorAll('input,textarea')].filter(e=>e.id!=='inv'&&e.type!=='file'&&e.type!=='checkbox').map(e=>e.value.trim()));
+let lastWake=0;
+function wake(){
+  if(!DRIVE_URL||Date.now()-lastWake<60000)return;lastWake=Date.now();
+  fetch(DRIVE_URL+'?action=peek&key='+encodeURIComponent(DRIVE_KEY)+'&date='+encodeURIComponent($('dt').value)).catch(()=>{});
+}
 async function peekNo(){
   if(!DRIVE_URL||$('inv').value.trim())return;
   try{const r=await fetch(DRIVE_URL+'?action=peek&key='+encodeURIComponent(DRIVE_KEY)+'&date='+encodeURIComponent($('dt').value));
@@ -571,8 +576,8 @@ async function ntfyAlert(fn,info){
     }
     const ed=/-EDITED$/.test(inv);
     const q=new URLSearchParams({title:(ed?'EDITED bill '+inv.replace(/-EDITED$/,''):'New bill '+inv)+(i.amount?' - '+i.amount:''),tags:ed?'pencil':'receipt'});
-    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),5000);
-    await fetch('https://ntfy.sh/'+NTFY_TOPIC+'?'+q.toString(),{method:'POST',body,signal:ctl.signal}).finally(()=>clearTimeout(to));
+    // Sent in the background: the PDF does not wait for it. keepalive lets it finish even if the phone switches to the PDF.
+    fetch('https://ntfy.sh/'+NTFY_TOPIC+'?'+q.toString(),{method:'POST',body,keepalive:true}).catch(()=>{});
   }catch(e){}
 }
 function showRetry(){
@@ -608,7 +613,7 @@ async function uploadPending1(){
     }catch(e){return false}
     // Remove only this bill from the waiting list (a new bill may have been added meanwhile).
     savePending(loadPending().filter(x=>!(x.fn===p.fn&&x.b64===p.b64)));
-    await ntfyAlert(p.fn,p.info);
+    ntfyAlert(p.fn,p.info);
   }
   return true;
 }
@@ -631,7 +636,7 @@ async function toDrive(d,fn){
   if(!loadPending().some(x=>x.fn===fn)){
     try{
       const r=await fetch(DRIVE_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:DRIVE_KEY,name:fn,data:b64,info})});
-      if((await r.text()).trim()==='ok'){await ntfyAlert(fn,info);m.textContent='✅ Saved to Google Drive.';return true}
+      if((await r.text()).trim()==='ok'){ntfyAlert(fn,info);m.textContent='✅ Saved to Google Drive.';return true}
     }catch(e){}
     m.textContent='⚠️ PDF made, but NOT saved to Google Drive. Keep this PDF and send it to Saketh.';return false;
   }
@@ -710,6 +715,9 @@ $('add').onclick=addItem;
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 $('dt').value=today();
 addItem();calc();peekNo();$('dt').addEventListener('change',peekNo);
+// Wake the server while the form is being filled and when the check screen opens.
+document.addEventListener('focusin',wake);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
 // A bill that could not reach Drive earlier: try again by itself on open and whenever the internet comes back.
 let autoUp=false;
 async function autoUpload(){
@@ -1031,7 +1039,7 @@ $('dl').onclick=()=>{
     m.textContent='✅ Same bill '+lastIssued+' downloaded again. No new number was used.';
     return;
   }
-  peekNo();
+  peekNo();lastWake=0;wake();
   const errs=check();
   if(errs.length){
     m.classList.add('er');m.textContent='Please fix: '+errs.join(' · ');
