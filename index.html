@@ -579,7 +579,7 @@ async function ntfyAlert(fn,info){
     // Kept on the phone until ntfy confirms it got it, then removed. The PDF never waits for this.
     const Q=loadAlerts();Q.push({t:title,g:ed?'pencil':'receipt',b:body,at:Date.now(),n:0});saveAlerts(Q);
   }catch(e){}
-  flushAlerts();
+  return flushAlerts();
 }
 // ---- Alerts waiting to reach ntfy (e.g. the phone stopped Chrome in the background) ----
 const ALQ='ht_alerts_v1';
@@ -653,16 +653,13 @@ async function uploadPending1(){
     }catch(e){return false}
     // Remove only this bill from the waiting list (a new bill may have been added meanwhile).
     savePending(loadPending().filter(x=>!(x.fn===p.fn&&x.b64===p.b64)));
-    ntfyAlert(p.fn,p.info);
+    if(!p.al)ntfyAlert(p.fn,p.info); // al: alert already sent before the PDF opened
   }
   return true;
 }
 // Returns true when the PDF is in Drive. On failure the PDF is kept so Retry still works after a reload.
-async function toDrive(d,fn){
-  if(!DRIVE_URL)return true;
-  const m=$('m');
-  const b64=d.output('datauristring').split(',')[1];
-  // Short summary for the notification email.
+// Short summary of the bill for the ntfy alert.
+function billInfo(){
   let info=null;
   try{const c=calc(),V=id=>$(id).value.trim();
     info={party:V('bn'),to:V('cn'),vehicle:fmtVeh($('vn').value),date:$('dt').value.split('-').reverse().join('-'),
@@ -670,13 +667,25 @@ async function toDrive(d,fn){
     bAddr:V('ba'),bState:V('bs'),bGst:V('bg'),cAddr:V('ca'),cState:V('cs'),cGst:V('cg2'),
     same:V('bn')===V('cn')&&V('ba')===V('ca')&&V('bs')===V('cs')&&V('bg')===V('cg2'),
     items:c.R.filter(x=>x.ds||x.q||x.r).map(x=>({ds:x.ds,bg:x.bg,q:x.q,r:x.r,v:x.v}))}}catch(e){}
-  savePending(loadPending().concat([{fn,b64,info}]));
+  return info;
+}
+// Sends the alert BEFORE the PDF opens (the phone can stop Chrome once the PDF viewer is on screen).
+// Waits at most 2.5 s for ntfy; if it is slower, the alert stays on the phone and is resent later.
+async function alertFirst(fn,info){
+  try{await Promise.race([ntfyAlert(fn,info),new Promise(r=>setTimeout(r,2500))])}catch(e){}
+}
+async function toDrive(d,fn,info,al){
+  if(!DRIVE_URL)return true;
+  const m=$('m');
+  const b64=d.output('datauristring').split(',')[1];
+  if(info===undefined)info=billInfo();
+  savePending(loadPending().concat([al?{fn,b64,info,al:1}:{fn,b64,info}]));
   m.textContent='⏳ Saving the bill to Google Drive…';
   // Phone storage full or blocked: the bill could not be kept for Retry, so send it straight away.
   if(!loadPending().some(x=>x.fn===fn)){
     try{
       const r=await fetch(DRIVE_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:DRIVE_KEY,name:fn,data:b64,info})});
-      if((await r.text()).trim()==='ok'){ntfyAlert(fn,info);m.textContent='✅ Saved to Google Drive.';return true}
+      if((await r.text()).trim()==='ok'){if(!al)ntfyAlert(fn,info);m.textContent='✅ Saved to Google Drive.';return true}
     }catch(e){}
     m.textContent='⚠️ PDF made, but NOT saved to Google Drive. Keep this PDF and send it to Saketh.';return false;
   }
@@ -1115,15 +1124,19 @@ $('pc').onclick=async()=>{
     if(!dls){
       remember();rememberBill(lastIssued);
       const done=ok=>{if(ok){m.textContent='✅ '+(editInv?'Corrected bill ':'Bill ')+lastIssued+' saved to Google Drive. PDF opened. If it did not open, tap Download PDF again (same bill, no new number).';resetForm();}};
+      // Alert first, while this page is still on screen, so the phone cannot cut it off.
+      const info=billInfo();
+      m.textContent='⏳ Sending the alert…';
+      await alertFirst(fn,info);
       if(IOS){
         // iPhone: save to Drive FIRST, then open the PDF. Opening the PDF pauses this page and would cut off the upload.
-        const ok=await toDrive(d,fn);
+        const ok=await toDrive(d,fn,info,true);
         d.save(fn);done(ok);
         return;
       }
       // Android: open the PDF straight away and save to Drive in the background.
       // The bill is kept on the phone first (inside toDrive), so if saving fails it uploads by itself later.
-      const up=toDrive(d,fn);
+      const up=toDrive(d,fn,info,true);
       $('pv').hidden=true;d.save(fn);
       done(await up);
       return;
