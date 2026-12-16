@@ -1,0 +1,13 @@
+// HT Lekka offline copy of the app's own files. The books themselves are kept offline by Firestore.
+// Bump VERSION whenever any file changes, so phones pick up the new app.
+const VERSION = 'lekka-1';
+const FILES = ['./', 'index.html', 'style.css', 'config.js', 'manifest.json', 'js/calc.js', 'js/statement.js', 'js/app.js', 'js/backend.js', 'vendor/firebase.js'];
+self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+// Our files: use the network when it answers, else the saved copy. Everything else (Google) goes straight to the network.
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((ca) => ca.put(e.request, c)); } return r; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+});

@@ -1,0 +1,778 @@
+// HT Lekka – screens and actions. Runs after the sign-in in backend.js hands over `api`.
+function startLekka(api) {
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n = HTC.n;
+const inr = (v) => (n(v) < 0 ? '−₹' : '₹') + Math.abs(Math.round(n(v))).toLocaleString('en-IN');
+const num = (v) => Math.round(n(v)).toLocaleString('en-IN');
+const pad = (x) => String(x).padStart(2, '0');
+const now = new Date();
+const TODAY = `${pad(now.getDate())}-${pad(now.getMonth() + 1)}-${now.getFullYear()}`;
+const toIso = (d) => { const [a, b, c] = String(d || '').split('-'); return c ? `${c}-${b}-${a}` : ''; };
+const fromIso = (d) => { const [a, b, c] = String(d || '').split('-'); return c ? `${c}-${b}-${a}` : ''; };
+const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
+$('#today').textContent = TODAY;
+$('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
+function showUpd(at) { const t = new Date(at); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
+
+let lastTab = '';
+function homeTop() {
+  const br = brokerRates(); let m = 0, k = 0, b = 0, cnt = 0; const mm = TODAY.slice(3);
+  for (const L of Object.values(D.loads)) { const c = HTC.loadCalc(L, br); m += c.margin; k += c.kirayi; b += c.brok; if (String(L.date).slice(3) === mm) cnt++; }
+  const G = Object.values(HTC.ledgers(D)); const dr = G.filter((x) => x.side === 'Dr').reduce((s, x) => s + x.balance, 0), cr = G.filter((x) => x.side === 'Cr').reduce((s, x) => s + x.balance, 0);
+  const c = (l, v, cls = '', href = '') => `<a class="card kpi" ${href ? `href="${href}"` : ''} style="text-decoration:none;color:inherit;display:block"><div class="l">${l}</div><div class="v ${cls}">${v}</div></a>`;
+  return `<div class="homek">${c('Parties owe us', inr(dr), 'dr', '#parties')}${c('We owe parties', inr(cr), 'cr', '#parties')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : '', '#dashboard')}${c('Trips this month', cnt, '', '#trips')}</div>`;
+}
+function viewMore() {
+  const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dashboard', '▲', 'Dashboard', 'all trips, profit ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#log', '✎', 'Change log')}</div>
+   <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
+   <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
+   <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
+}
+const D = { loads: {}, money: {}, goods: {}, bills: {}, log: {}, accounts: {} };
+const loaded = new Set();
+let db = api.db, sample = api.ai, tab = 'pending', busy = false, openParty = null;
+const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
+const brokerRates = () => { const b = {}; for (const a of Object.values(D.accounts)) b[a.name] = n(a.brokerage); return b; };
+const accNames = () => Object.values(D.accounts).map((a) => a.name).sort((a, b) => a.localeCompare(b));
+const accKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const canonAcc = (s) => { const t = String(s || '').trim().replace(/\s+/g, ' '); if (!t) return t; const k = accKey(t); return accNames().find((x) => accKey(x) === k) || t; };
+function detNames(broker) {
+  const d = new Set();
+  for (const L of Object.values(D.loads)) for (const x of (L.sales || []).concat(L.purchases || [])) if (x.detail && (!broker || x.acc === broker)) d.add(x.detail.trim());
+  return [...d].sort((a, b) => a.localeCompare(b));
+}
+function addPickers() {
+  const names = accNames();
+  for (const inp of document.querySelectorAll('input[list=accs], input[list=dets]')) {
+    if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
+    const isDet = inp.getAttribute('list') === 'dets';
+    let br = ''; if (isDet && inp.dataset.e === 'party') { try { br = (EN && EN.broker) || ''; } catch (e) { br = ''; } } else if (isDet && inp.dataset.m === 'party') { try { br = (M && M.broker) || ''; } catch (e) { br = ''; } }
+    const list = isDet ? detNames(br) : names;
+    if (isDet && !list.length) continue;
+    const sel = document.createElement('select'); sel.className = 'accpick'; sel.setAttribute('aria-label', isDet ? 'Pick a party behind the broker' : 'Pick from all ledgers');
+    sel.innerHTML = '<option value="">' + (isDet ? '▾ Pick party' + (br ? ' of ' + esc(br) : '') : '▾ Pick from all ledgers') + ' (' + list.length + ')</option>' + list.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    sel.style.marginTop = '4px';
+    inp.after(sel);
+  }
+}
+const nextNo = () => Math.max(0, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
+const uid = () => '-' + Math.random().toString(36).slice(2, 6);
+const loadsSorted = () => Object.values(D.loads).sort((a, b) => n(a.no) - n(b.no));
+
+function fillLists() {
+  $('#accs').innerHTML = accNames().map((a) => `<option value="${esc(a)}">`).join('');
+  const dets = new Set();
+  for (const L of Object.values(D.loads)) for (const x of (L.sales || []).concat(L.purchases || [])) if (x.detail) dets.add(x.detail);
+  $('#dets').innerHTML = [...dets].sort().map((d) => `<option value="${esc(d)}">`).join('');
+}
+
+async function addLog(where, what, oldv, newv) {
+  const max = Math.max(0, ...Object.values(D.log).map((l) => n(l.n)));
+  const id = 'l' + String(max + 1).padStart(4, '0') + uid(); // unique even if two phones save at once
+  const _d = new Date(); const doc = { n: max + 1, when: TODAY, at: String(_d.getHours()).padStart(2, '0') + ':' + String(_d.getMinutes()).padStart(2, '0'), where, what, old: oldv || '–', new: newv || '–' };
+  D.log[id] = doc;
+  await db.doc('log/' + id).set(doc);
+}
+async function ensureAccounts(names) {
+  const have = new Set(accNames());
+  let i = Object.keys(D.accounts).length;
+  for (const nm of names) {
+    if (!nm || have.has(nm) || [...have].some((x) => accKey(x) === accKey(nm))) continue;
+    i++; const id = 'a' + String(i).padStart(3, '0') + Date.now().toString(36).slice(-3);
+    const doc = { name: nm, folio: '', brokerage: 0 };
+    D.accounts[id] = doc; have.add(nm);
+    await db.doc('accounts/' + id).set(doc);
+  }
+}
+
+/* ---------- Sale bills from Drive (bill app saves them in the HT bills folder) ---------- */
+const gd = api.drive; // reads the bill app's PDFs in the HT bills folder (through our Apps Script)
+let SB = { waiting: [], ignored: [] }, sbBusy = false, twBusy = false;
+const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
+const fileIdOf = (u) => (String(u || '').match(/\/file\/d\/([^/?]+)/) || [])[1] || '';
+const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
+const soft = () => { if (!busy) render(); else setBadge(); };
+function knownSale() {
+  const ids = new Set(), nos = new Map();
+  for (const L of Object.values(D.loads)) for (const b of L.sale_bills || []) { const id = fileIdOf(b.url); if (id) ids.add(id); nos.set(String(b.no), L.no); }
+  for (const b of SB.waiting) { ids.add(b.fid); if (!nos.has(String(b.no))) nos.set(String(b.no), null); }
+  for (const id of SB.ignored || []) ids.add(id);
+  return { ids, nos };
+}
+function parseSaleBill(text, f) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const inv = t.match(/HT\/(\d{2})([A-Z]{3})(\d{2})\/(\d{3,5})/) || String(f.title || '').match(/HT_(\d{2})([A-Z]{3})(\d{2})_(\d{3,5})/);
+  if (!inv || !MON[inv[2]]) return null;
+  const veh = (t.match(/Vehicle No\.[\s:]*(?:Road\s*)?([A-Z]{2}\s?\d{1,2}\s?[A-Z]{0,3}\s?\d{3,4})\b/) || [])[1] || '';
+  const tot = t.match(/Total\s+(?:\d+\s+)?([\d.]+)\s*QTL\s+Rs\.\s*([\d,]+(?:\.\d+)?)/i);
+  const buyer = ((t.match(/Buyer \(Bill to\)\s+(.+?)\s+GSTIN/) || [])[1] || '').trim(), cons = ((t.match(/Consignee \(Ship to\)\s+(.+?)\s+GSTIN/) || [])[1] || '').trim();
+  const tc = (s) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  return { fid: f.id, no: inv[4], date: `${inv[1]}-${MON[inv[2]]}-20${inv[3]}`, vehicle: veh.toUpperCase().replace(/\s+/g, ''), qtl: tot ? +tot[1] : 0, amount: tot ? +tot[2].replace(/,/g, '') : 0,
+    party: buyer ? tc(buyer) + (cons && cons !== buyer ? ' → ' + tc(cons) : '') : '', url: `https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view`, title: String(f.title || '') };
+}
+const matchTrips = (b) => loadsSorted().filter((L) => L.date === b.date && L.lorry === b.vehicle && !(L.sale_bills || []).some((x) => String(x.no) === String(b.no)));
+async function attachSale(no, b, how) {
+  const cur = D.loads[String(no)]; if (!cur) return;
+  const L = JSON.parse(JSON.stringify(cur));
+  const rec = { no: b.no, date: b.date, qtl: b.qtl, amount: b.amount, party: b.party, url: b.url };
+  const had = (L.sale_bills || []).find((x) => String(x.no) === String(b.no));
+  L.sale_bills = (L.sale_bills || []).filter((x) => String(x.no) !== String(b.no)).concat(rec);
+  await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
+  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), how, had ? 'Bill ' + had.no : 'No sale bill', `Bill ${b.no} (${b.date}, ${vehFmt(b.vehicle) || 'no vehicle'})`);
+}
+async function saveSB() { await db.doc('meta/salebills').set({ waiting: SB.waiting, ignored: SB.ignored || [] }); }
+async function tryWaiting() {
+  if (!db || twBusy || !SB.waiting.length || loaded.size < 6) return;
+  twBusy = true;
+  try {
+    const left = []; let n = 0;
+    for (const b of SB.waiting) { const m = matchTrips(b); if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); n++; } else left.push(b); }
+    if (n) { SB.waiting = left; await saveSB(); toast(n + ' sale bill' + (n > 1 ? 's' : '') + ' attached to the new trip'); }
+  } catch (e) { /* tried again on the next change */ }
+  twBusy = false;
+}
+async function syncSaleBills() {
+  if (sbBusy || !gd || loaded.size < 6) return;
+  sbBusy = true;
+  let added = 0, waiting = 0, changed = false;
+  try {
+    const files = (await gd.list()).filter((f) => f && f.id && /^HT_.*\.pdf$/i.test(f.title || '')); // newest first
+    const K = knownSale();
+    for (const f of files.reverse()) {
+      if (K.ids.has(f.id)) continue;
+      const b = parseSaleBill(await gd.text(f.id), f);
+      K.ids.add(f.id); changed = true;
+      if (!b) { SB.ignored = (SB.ignored || []).concat(f.id); continue; }
+      if (K.nos.has(String(b.no))) {
+        const tn = K.nos.get(String(b.no));
+        if (tn == null) SB.waiting = SB.waiting.filter((x) => String(x.no) !== String(b.no)).concat(b);
+        else if (/EDITED/i.test(f.title || '')) await attachSale(tn, b, 'Sale bill replaced by edited copy');
+        else SB.ignored = (SB.ignored || []).concat(f.id);
+        continue;
+      }
+      const m = matchTrips(b);
+      if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); added++; K.nos.set(String(b.no), m[0].no); }
+      else { SB.waiting.push(b); waiting++; K.nos.set(String(b.no), null); }
+    }
+    if (changed) await saveSB();
+    if (added || waiting) toast((added ? `${added} new sale bill${added > 1 ? 's' : ''} attached. ` : '') + (SB.waiting.length ? `${SB.waiting.length} waiting for a matching trip (see Home).` : ''));
+  } catch (e) {
+    console.warn('Drive bills check failed', e);
+    if (changed) await saveSB().catch(() => {});
+  }
+  sbBusy = false; soft();
+}
+function sbWaitingHtml() {
+  return SB.waiting.map((b, i) => {
+    const same = loadsSorted().filter((L) => L.lorry === b.vehicle).sort((x, y) => Math.abs(+HTC.dkey(x.date) - +HTC.dkey(b.date)) - Math.abs(+HTC.dkey(y.date) - +HTC.dkey(b.date)));
+    const rest = loadsSorted().slice().reverse().filter((L) => L.lorry !== b.vehicle);
+    const opt = (L) => `<option value="${esc(L.no)}">#${esc(L.no)} · ${esc(L.date)} · ${esc(L.lorry || 'no vehicle')} · ${esc((L.sales || []).map((x) => x.detail || x.acc).join(' + '))}</option>`;
+    return `<div class="card pend"><div class="row"><span class="k">Sale bill not matched</span><span class="sp"></span><span class="muted">${esc(b.date)}</span></div>
+     <div style="margin:4px 0 2px"><b>Bill ${esc(b.no)}</b> · ${esc(vehFmt(b.vehicle) || 'no vehicle')}</div><div class="muted">${esc(b.party)}${b.qtl ? ' · ' + esc(b.qtl) + ' Qtl · ' + inr(b.amount) : ''}</div>
+     <div class="muted" style="margin-top:4px">No trip has the same date and vehicle yet. It attaches by itself when you enter that trip, or pick the trip here.</div>
+     ${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;margin-top:6px;padding:6px 12px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}
+     <div class="row" style="margin-top:8px"><select id="sbsel${i}" style="flex:1;width:auto"><option value="">Choose trip…</option>${same.length ? `<optgroup label="Same vehicle">${same.map(opt).join('')}</optgroup>` : ''}<optgroup label="Other trips">${rest.map(opt).join('')}</optgroup></select><button data-act="sbattach" data-i="${i}">Attach</button><button class="ghost" data-act="sbignore" data-i="${i}">Ignore</button></div></div>`;
+  }).join('');
+}
+
+/* ---------- Pending ---------- */
+function viewPending() {
+  const P = HTC.pending(D);
+  if (!P.length && !SB.waiting.length) return `<div class="card"><h2>Nothing pending</h2><p class="muted">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
+  return `<h2 style="margin-bottom:10px">${P.length + SB.waiting.length} pending</h2>` + sbWaitingHtml() + P.map((p, i) => `
+    <div class="card pend">
+      <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
+      <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
+      <div class="muted">${esc(p.lorry || '')}${p.lorry ? ' · ' : ''}${esc(p.detail)}</div>
+      ${p.bill ? `<div class="row" style="margin-top:8px"><button class="alt" data-act="matchbill" data-id="${esc(p.bill)}">Match to trips</button></div>`
+        : `<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
+           <button data-act="fill" data-i="${i}">Save</button></div>`}
+    </div>`).join('');
+}
+async function fillPending(i) {
+  const p = HTC.pending(D)[i]; const el = $('#pv' + i); if (!p || !el) return;
+  let v = el.value.trim(); if (!v) return toast('Type the value first');
+  if (p.field !== 'lorry') { v = Number(v.replace(/,/g, '')); if (!(v > 0)) return toast('Enter a number'); } else v = v.toUpperCase().replace(/\s+/g, '');
+  const L = JSON.parse(JSON.stringify(D.loads[String(p.load)]));
+  const path = p.field.split('.');
+  if (path.length === 1) L[path[0]] = v; else L[path[0]][+path[1]][path[2]] = v;
+  if (path[2] === 'kg' && path[0] === 'sales' && /weight pending/i.test(L.note || '')) L.note = '';
+  await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
+  const what = p.field === 'lorry' ? 'Vehicle' : (path[0] === 'sales' ? 'Sale ' : 'Purchase ') + (path[2] === 'kg' ? 'weight' : 'rate') + ' – ' + p.party;
+  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), what, '0 (pending)', p.field === 'lorry' ? v : (path[2] === 'kg' ? num(v) + ' kg' : '₹' + num(v) + '/q'));
+  toast('Saved'); render();
+}
+
+const sameDay = (date, lorry, except) => { const l = String(lorry || '').toUpperCase().replace(/\s+/g, ''); if (!l) return null; return loadsSorted().find((L) => L.date === date && L.lorry === l && n(L.no) !== n(except)) || null; };
+/* ---------- Add: load form ---------- */
+let F = null, M = null, mode = 'entry';
+const blankLoad = () => ({ no: null, date: TODAY, lorry: '', item: 'Nukalu', note: '', kirayi_override: null, sales: [{ acc: '', detail: '', kg: '', rate: '' }], purchases: [{ acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }] });
+function lineHtml(side, x, i) {
+  const pre = `${side}.${i}`;
+  return `<div class="line"><div class="row"><b>${side === 'sales' ? 'Sold to (karchu)' : 'Bought from (jama)'} ${i + 1}</b><span class="sp"></span><button class="ghost" data-act="rmline" data-side="${side}" data-i="${i}" aria-label="Remove line">✕</button></div>
+   <label>Account</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Vinayaka Brokers">
+   <label>Mill / buyer behind it (optional)</label><input list="dets" data-f="${pre}.detail" value="${esc(x.detail)}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">
+   <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-f="${pre}.kg" value="${esc(x.kg)}" placeholder="leave blank if not known"></div>
+   <div><label>Rate ₹/q</label><input inputmode="decimal" data-f="${pre}.rate" value="${esc(x.rate)}"></div>
+   ${side === 'purchases' ? `<div><label>Extra ₹ (mamulu/hamali)</label><input inputmode="decimal" data-f="${pre}.extra" value="${esc(x.extra)}"></div>` : ''}</div></div>`;
+}
+function loadFormHtml() {
+  const L = F;
+  return `<div class="card"><h3>${L.no ? 'Edit trip #' + esc(L.no) : 'New trip'}</h3>
+   <div class="grid"><div><label>Date</label><input type="date" data-f="date" value="${esc(toIso(L.date))}"></div>
+   <div><label>Lorry no.</label><input autocapitalize="characters" data-f="lorry" value="${esc(L.lorry)}" placeholder="blank if not known"></div>
+   <div><label>Item</label><select data-f="item">${ITEMS.map((i) => `<option ${i === L.item ? 'selected' : ''}>${i}</option>`).join('')}</select></div></div>
+   ${L.sales.map((x, i) => lineHtml('sales', x, i)).join('')}<button class="alt" data-act="addline" data-side="sales">＋ Add sale line</button>
+   ${L.purchases.map((x, i) => lineHtml('purchases', x, i)).join('')}<button class="alt" data-act="addline" data-side="purchases">＋ Add purchase line</button>
+   <label>Note</label><input data-f="note" value="${esc(L.note)}">
+   <div class="row" style="margin-top:12px"><button data-act="reviewload">Check & save</button>${L.no ? '<button class="ghost" data-act="cancel">Cancel</button>' : ''}</div>
+   <div id="review"></div></div>`;
+}
+function cleanLoad(L) {
+  const c = JSON.parse(JSON.stringify(L));
+  c.lorry = String(c.lorry || '').toUpperCase().replace(/\s+/g, '');
+  c.sales = c.sales.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: x.detail.trim(), kg: n(x.kg), rate: n(x.rate) }));
+  c.purchases = c.purchases.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: x.detail.trim(), kg: n(x.kg), rate: n(x.rate), extra: n(x.extra), date: x.date || '' }));
+  return c;
+}
+function summaryHtml(c) {
+  const k = HTC.loadCalc(c, brokerRates());
+  const known = new Set(accNames());
+  const newA = [...new Set(c.sales.concat(c.purchases).map((x) => x.acc))].filter((a) => !known.has(a));
+  return `<div class="doubt" style="margin-top:12px"><b>Check before saving</b><br>${esc(c.date)} · ${esc(c.lorry || 'vehicle pending')} · ${esc(c.item)}<br>
+   ${c.sales.map((x) => `Karchu: ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)} = ${inr(HTC.lineValue(x))}`).join('<br>')}<br>
+   ${c.purchases.map((x) => `Jama: ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${x.extra ? ' + ₹' + x.extra : ''} = ${inr(HTC.lineValue(x))}`).join('<br>')}<br>
+   Margin ${inr(k.margin)} · kirayi ${inr(k.kirayi)} · brokerage ${inr(k.brok)} · profit <b>${inr(k.profit)}</b>
+   ${newA.length ? `<br><b>New account(s) will be opened:</b> ${newA.map(esc).join(', ')}` : ''}</div>
+   ${(() => { const m = !c.no && sameDay(c.date, c.lorry); return m ? `<div class="doubt" style="margin-top:8px">Trip #${esc(m.no)} already has lorry ${esc(m.lorry)} on ${esc(m.date)}.</div><div class="row" style="margin-top:8px"><button class="warn" data-act="saveload" data-join="${esc(m.no)}">Add to trip #${esc(m.no)}</button><button class="ghost" data-act="saveload">Save as new trip</button></div>` : `<div class="row" style="margin-top:8px"><button class="warn" data-act="saveload">Confirm & save</button></div>`; })()}`;
+}
+async function joinLines(no, sales, purchases, how) {
+  const L = JSON.parse(JSON.stringify(D.loads[String(no)]));
+  L.sales = (L.sales || []).concat(sales); L.purchases = (L.purchases || []).concat(purchases);
+  await ensureAccounts(sales.concat(purchases).map((x) => x.acc));
+  await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
+  await addLog(`Load #${L.no} ${L.lorry}`.trim(), how, '–', sales.map((x) => `sold ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}`).concat(purchases.map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', '));
+  return L;
+}
+async function saveLoad(joinNo) {
+  const c = cleanLoad(F);
+  if (!c.sales.length && !c.purchases.length) return toast('Add at least one line');
+  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to trip #${joinNo}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
+  const isNew = !c.no;
+  const old = isNew ? null : D.loads[String(c.no)];
+  await ensureAccounts(c.sales.concat(c.purchases).map((x) => x.acc));
+  if (isNew) c.no = await db.newTrip(c, nextNo()); else await db.doc('loads/' + c.no).set(c);
+  D.loads[String(c.no)] = c;
+  const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
+  await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : desc(old), desc(c));
+  toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = isNew ? '#pending' : '#dashboard'; render();
+}
+
+/* ---------- Add: money form ---------- */
+const MTYPES = { Paid: ['Paid', 'Paid (mill a/c / cash)'], Received: ['Received', 'Received (mill a/c / cash)'], 'Mamulu (jama)': ['Received', 'Mamulu'], 'Advance (jama)': ['Received', 'Advance'], 'OD withdrawn': ['OD withdrawn', 'Hanuman Traders OD a/c'] };
+const blankMoney = () => ({ date: TODAY, kind: 'Paid', broker: '', acc: '', party: '', amount: '', note: '' });
+function moneyFormHtml() {
+  return `<div class="card"><h3>Payment / receipt</h3>
+   <div class="grid"><div><label>Date</label><input type="date" data-m="date" value="${esc(toIso(M.date))}"></div>
+   <div><label>Type</label><select data-m="kind">${Object.keys(MTYPES).map((k) => `<option ${k === M.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+   <div><label>Amount ₹</label><input inputmode="decimal" data-m="amount" value="${esc(M.amount)}"></div></div>
+   ${M.kind === 'OD withdrawn' ? '' : `<label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0"><button type="button" class="${!M.broker ? 'on' : ''}" data-act="mpick" data-v="">None</button>${brokers().map((bn) => `<button type="button" class="${M.broker === bn ? 'on' : ''}" data-act="mpick" data-v="${esc(bn)}">${esc(bn.replace(/ \(.*\)/, ''))}</button>`).join('')}</div>`}
+   ${M.kind === 'OD withdrawn' ? '' : M.broker ? `<label>Party behind the broker</label><input list="dets" data-m="party" value="${esc(M.party || '')}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : `<label>Party</label><input list="accs" data-m="acc" value="${esc(M.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
+   <label>Note (bank, transfer, etc.)</label><input data-m="note" value="${esc(M.note)}">
+   <div class="row" style="margin-top:12px"><button data-act="savemoney">Check & save</button></div><div id="mreview"></div></div>`;
+}
+async function saveMoney(confirmed) {
+  const [type, part] = MTYPES[M.kind]; const amt = n(String(M.amount).replace(/,/g, ''));
+  const acc = type === 'OD withdrawn' ? 'Hanuman Traders OD a/c' : M.broker ? M.broker : canonAcc(M.acc);
+  const section = type !== 'OD withdrawn' && M.broker ? String(M.party || '').trim() : '';
+  if (!amt || !acc) return toast('Fill party and amount');
+  if (M.broker && !section) return toast('Choose the party behind ' + M.broker);
+  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; return; }
+  if (type !== 'OD withdrawn') await ensureAccounts([acc]);
+  const seq = Math.max(0, ...Object.values(D.money).map((m) => n(m.seq))) + 1;
+  const id = 'm' + String(seq).padStart(3, '0') + uid();
+  const doc = { date: M.date, type, acc, amount: amt, note: M.note.trim() || (part === 'Mamulu' || part === 'Advance' ? part : ''), part: part === 'Hanuman Traders OD a/c' ? acc : part, seq };
+  if (section) doc.section = section;
+  await db.doc('money/' + id).set(doc); D.money[id] = doc;
+  await addLog(acc + (section ? ' – ' + section : ''), `${M.kind}${doc.note && doc.note !== part ? ' – ' + doc.note : ''} (${M.date})`, '–', inr(amt));
+  toast('Saved'); M = blankMoney(); render();
+}
+
+/* ---------- Add: one book entry (like one block in the day book) ---------- */
+let EN = null;
+const brokers = () => Object.values(D.accounts).filter((a) => a.broker === true || n(a.brokerage) > 0).map((a) => a.name).sort();
+const blankEntry = (keep) => ({ date: keep ? keep.date : TODAY, side: keep ? keep.side : 'karchu', item: keep ? keep.item : 'Nukalu', broker: '', party: '', kg: '', rate: '', lorry: keep ? keep.lorry : '', join: true });
+const pill = (key, val, label, cur) => `<button class="${cur === val ? 'on' : ''}" data-act="epick" data-k="${key}" data-v="${esc(val)}" type="button">${esc(label)}</button>`;
+function entryHtml() {
+  const e = EN, lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
+  const m = sameDay(e.date, lorry);
+  return `<div class="card"><h3>Book entry</h3><p class="muted">Fill one entry the way it is written in the day book. Blank weight goes to Pending.</p>
+   <div class="grid"><div><label>Date</label><input type="date" data-e="date" value="${esc(toIso(e.date))}"></div>
+   <div><label>Vehicle no.</label><input autocapitalize="characters" data-e="lorry" value="${esc(e.lorry)}" placeholder="e.g. TG04T5434"></div></div>
+   <label>Karchu / Jama</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('side', 'karchu', 'Karchu (sold to)', e.side)}${pill('side', 'jama', 'Jama (bought from)', e.side)}</div>
+   <label>Item</label><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0">${ITEMS.map((t) => pill('item', t, t, e.item)).join('')}</div>
+   <label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('broker', '', 'None', e.broker)}${brokers().map((bn) => pill('broker', bn, bn.replace(/ \(.*\)/, ''), e.broker)).join('')}</div>
+   <label>${e.broker ? 'Party behind the broker (mill / poultry / agency)' : 'Party'}</label><input list="${e.broker ? 'dets' : 'accs'}" data-e="party" value="${esc(e.party)}" placeholder="${e.broker ? 'e.g. Vaibhava Lakshmi Poultry, Bayyanagudem' : 'e.g. Murali Krishna RI TLD'}">
+   <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-e="kg" value="${esc(e.kg)}" placeholder="blank if not known"></div>
+   <div><label>Rate ₹/q</label><input inputmode="decimal" data-e="rate" value="${esc(e.rate)}"></div></div>
+   ${m ? `<label class="row" style="color:var(--ink);margin:10px 0 0"><input type="checkbox" data-act="ejoin" ${e.join ? 'checked' : ''} style="width:22px;min-height:22px"> Add to trip #${esc(m.no)} (same vehicle, same day)</label>` : ''}
+   <div class="row" style="margin-top:12px"><button data-act="reventry">Check & save</button></div><div id="ereview"></div></div>`;
+}
+function entryLine() {
+  const e = EN; const kg = n(String(e.kg).replace(/,/g, '')), rate = n(String(e.rate).replace(/,/g, ''));
+  const acc = e.broker || canonAcc(e.party), detail = e.broker ? e.party.trim() : '';
+  return e.side === 'karchu' ? { acc, detail, kg, rate } : { acc, detail, kg, rate, extra: 0, date: '' };
+}
+function reviewEntry() {
+  const e = EN, x = entryLine(), lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
+  if (!x.acc) return toast('Choose the party');
+  if (!x.rate) return toast('Enter the rate');
+  const m = e.join && sameDay(e.date, lorry);
+  const isNewAcc = !accNames().includes(x.acc);
+  $('#ereview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(e.date)} · ${esc(lorry || 'vehicle pending')} · ${esc(e.item)}<br><b>${e.side === 'karchu' ? 'Karchu' : 'Jama'}:</b> ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)} = ${inr(HTC.lineValue(x))}<br>${m ? `Will be added to <b>trip #${esc(m.no)}</b>.` : 'Will be a <b>new trip</b>.'}${isNewAcc ? `<br><b>New account will be opened:</b> ${esc(x.acc)}` : ''}</div>
+   <div class="row" style="margin-top:8px"><button class="warn" data-act="saveentry">Confirm & save</button></div>`;
+}
+async function saveEntry() {
+  const e = EN, x = entryLine(), lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
+  const m = e.join && sameDay(e.date, lorry);
+  if (m) await joinLines(m.no, e.side === 'karchu' ? [x] : [], e.side === 'jama' ? [x] : [], 'Entry added to existing load (same vehicle, same day)');
+  else {
+    const L = { no: null, date: e.date, lorry, item: e.item, note: '', kirayi_override: null, sales: e.side === 'karchu' ? [x] : [], purchases: e.side === 'jama' ? [x] : [] };
+    await ensureAccounts([x.acc]);
+    const no = L.no = await db.newTrip(L, nextNo()); D.loads[String(no)] = L;
+    await addLog(`Load #${no} ${lorry}`.trim() + ' (new)', 'Load added (entry form)', '–', `${e.side === 'karchu' ? 'sold' : 'bought'} ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}`);
+  }
+  toast('Entry saved'); EN = blankEntry(EN); render();
+}
+function viewAdd() {
+  busy = true;
+  if (mode === 'load' && !F) F = blankLoad();
+  if (mode === 'money' && !M) M = blankMoney();
+  if (mode === 'entry' && !EN) EN = blankEntry();
+  const tabs = [['entry', 'Book entry'], ['money', 'Payment']];
+  const seg = `<div class="seg">${tabs.map(([k, t]) => `<button class="${mode === k ? 'on' : ''}" data-act="mode" data-m="${k}">${t}</button>`).join('')}</div>`;
+  return seg.replace('class="seg"', 'class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"') + (mode === 'entry' ? entryHtml() : mode === 'load' ? loadFormHtml() : moneyFormHtml());
+}
+
+/* ---------- Bills ---------- */
+let B = null, bfilter = '', plfilter = '', plshow = 'all';
+const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">#${esc(no)}</button>`;
+function showLoad(no) {
+  const L = D.loads[String(no)]; if (!L) return;
+  document.querySelector('.loadview')?.remove();
+  const c = HTC.loadCalc(L, brokerRates());
+  const kb = new Map(); for (const [bid, b] of Object.entries(D.bills)) for (const l of b.links || []) kb.set(l.load + '|' + l.acc, { ...b, _id: bid });
+  const row = (l, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${l}</span><b class="n">${v}</b></div>`;
+  const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + esc(x.detail) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q = <b>${inr(HTC.lineValue(x))}</b></div>`).join('') || '<p class="muted">No sale line.</p>';
+  const sbs = (L.sale_bills || []).map((b) => `<div class="line" style="border-style:solid"><span class="okc" style="font-weight:800">✓ Our bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl · ${inr(b.amount)}</span><br><span class="muted">${esc(b.party)}</span>${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<br><a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;margin-top:6px;padding:6px 12px;min-height:32px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}</div>`).join('') || '<span class="badge">Our bill pending</span>';
+  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${n(x.extra) ? ' + ₹' + num(x.extra) : ''} = <b>${inr(HTC.lineValue(x))}</b><br>${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : '<span class="badge">Bill pending</span>'}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
+  const el = document.createElement('div'); el.className = 'loadview'; el.dataset.no = String(no); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Trip ' + no);
+  el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
+   <div class="card"><h2>Trip #${esc(L.no)}</h2><p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
+   <div class="card"><h3>Sold to (karchu)</h3>${sl}<h3 style="margin-top:12px">Our sale bill</h3>${sbs}</div>
+   <div class="card"><h3>Bought from (jama)</h3>${pl}</div>
+   <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${row('Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.pv))}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
+  document.body.appendChild(el); el.scrollTop = 0; el.querySelector('button').focus();
+}
+const blankBill = () => ({ id: null, no: '', date: TODAY, supplier: '', vehicle: '', qtl: '', rate: '', amount: '', links: [] });
+function purchaseLines() {
+  const out = [];
+  for (const L of loadsSorted()) for (const x of L.purchases || []) out.push({ load: L.no, acc: x.acc, date: x.date || L.date, lorry: L.lorry, item: L.item, kg: x.kg });
+  return out;
+}
+function billedSet(exceptId) { const s = new Set(); for (const [id, b] of Object.entries(D.bills)) if (id !== exceptId) for (const l of b.links || []) s.add(l.load + '|' + l.acc); return s; }
+function viewBills() {
+  if (B) {
+    busy = true;
+    const done = billedSet(B.id), sel = new Set(B.links.map((l) => l.load + '|' + l.acc));
+    const f = bfilter.toLowerCase();
+    const lines = purchaseLines().filter((p) => sel.has(p.load + '|' + p.acc) || (!done.has(p.load + '|' + p.acc) && (!f || (p.acc + ' ' + p.lorry + ' ' + p.date).toLowerCase().includes(f))));
+    return `<div class="card"><h3>${B.id ? 'Bill ' + esc(B.no) : 'New purchase bill'}</h3><p class="muted">For the stock register only. Bill weights never go into the ledgers.</p>
+     ${B.image ? `<div class="row" style="margin:6px 0"><button class="alt" data-act="viewbill" data-img="${esc(B.image)}">🧾 View bill</button><span class="muted">Choose a new photo below only to replace it.</span></div>` : ''}
+     ${sample || assets ? `<label>Bill photo</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0">${sample ? '<button class="alt" data-act="readbill" id="billbtn">Read bill photo</button>' : ''}<span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
+     <div class="grid"><div><label>Bill no.</label><input data-b="no" value="${esc(B.no)}"></div><div><label>Bill date</label><input type="date" data-b="date" value="${esc(toIso(B.date))}"></div>
+     <div><label>Vehicle</label><input autocapitalize="characters" data-b="vehicle" value="${esc(B.vehicle)}"></div><div><label>Qtl</label><input inputmode="decimal" data-b="qtl" value="${esc(B.qtl)}"></div>
+     <div><label>Rate ₹/q</label><input inputmode="decimal" data-b="rate" value="${esc(B.rate)}"></div><div><label>Amount ₹</label><input inputmode="decimal" data-b="amount" value="${esc(B.amount)}"></div></div>
+     <label>Supplier (as on bill)</label><input data-b="supplier" value="${esc(B.supplier)}">
+     <h3 style="margin-top:14px">Attach to purchases</h3><input placeholder="Filter by party, lorry or date" data-act="bfilter" value="${esc(bfilter)}" style="margin:6px 0">
+     <div class="scroll" style="max-height:340px;overflow-y:auto">${lines.map((p) => { const k = p.load + '|' + p.acc; return `<label class="row" style="color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);padding:6px 0;margin:0"><input type="checkbox" data-act="blink" data-k="${esc(k)}" ${sel.has(k) ? 'checked' : ''} style="width:22px;min-height:22px"> #${esc(p.load)} · ${esc(p.date)} · ${esc(p.lorry || '–')} · ${esc(p.acc)} · ${num(p.kg)} kg</label>`; }).join('') || '<p class="muted">No purchases without a bill match this filter.</p>'}</div>
+     <div class="row" style="margin-top:12px"><button class="warn" data-act="savebill">Save bill</button><button class="ghost" data-act="cancelbill">Cancel</button></div></div>`;
+  }
+  const bills = Object.entries(D.bills).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
+  const total = purchaseLines().length, att = billedSet(null).size;
+  const kb = new Map(); for (const [id, b] of bills) for (const l of b.links || []) { const k = l.load + '|' + l.acc; const o = kb.get(k); kb.set(k, o ? { id, b: { ...o.b, no: o.b.no + ', ' + b.no, image: o.b.image || b.image } } : { id, b }); }
+  const PL = purchaseLines().sort((a, b) => n(b.load) - n(a.load));
+  const f2 = plfilter.toLowerCase().replace(/\s+/g, '');
+  const shownPL = PL.filter((p) => { const has = kb.has(p.load + '|' + p.acc); if (plshow === 'pending' && has) return false; if (plshow === 'billed' && !has) return false; return !f2 || ('#' + p.load + p.date + p.lorry + p.acc + p.item + (has ? kb.get(p.load + '|' + p.acc).b.no : '')).toLowerCase().replace(/\s+/g, '').includes(f2); });
+  const unmatched = bills.filter(([, b]) => !(b.links || []).length);
+  return `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>
+   <div class="grid" style="margin-bottom:10px"><div class="card kpi"><div class="l">Purchase lines</div><div class="v">${total}</div></div><div class="card kpi"><div class="l">Bill received</div><div class="v okc">${att}</div></div><div class="card kpi"><div class="l">Bill pending</div><div class="v cr">${total - att}</div></div></div>
+   <div class="seg">${[['all', 'All'], ['pending', 'Pending'], ['billed', 'Bill ✓']].map(([k, t]) => `<button class="${plshow === k ? 'on' : ''}" data-act="plshow" data-v="${k}">${t}</button>`).join('')}</div>
+   <input placeholder="Filter by party, lorry, date or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
+   <div class="card scroll" style="padding:6px"><table class="stack"><thead><tr><th>Trip</th><th>Date</th><th>Lorry</th><th>Bought from</th><th>Item</th><th class="n">Kg (book)</th><th>Bill</th></tr></thead><tbody>
+   ${shownPL.map((p) => { const m = kb.get(p.load + '|' + p.acc); return `<tr><td>${loadBtn(p.load)}</td><td>${esc(p.date)}</td><td>${esc(p.lorry || '–')}</td><td>${esc(p.acc)}</td><td>${esc(p.item)}</td><td class="n">${p.kg ? num(p.kg) : 'pending'}</td><td>${m ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(m.b.no)}</span>${m.b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(m.b.image)}">View</button>` : ''}` : '<span class="badge">Pending</span>'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No purchase line matches.</td></tr>'}
+   </tbody></table></div>
+   ${unmatched.length ? `<h3 style="margin:14px 0 8px">Bills not matched to a load yet</h3>` : ''}
+   ${unmatched.map(([id, b]) => `<div class="card ${(b.links || []).length ? '' : 'pend'}"><div class="row"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)}</span><span class="sp"></span>${b.image ? `<button class="alt" data-act="viewbill" data-img="${esc(b.image)}">🧾 View bill</button>` : ''}${(b.links || []).length ? '' : `<button class="ghost" data-act="editbill" data-id="${esc(id)}">Edit</button>`}</div>
+     <div>${esc(b.supplier)} · ${esc(b.vehicle)} · ${esc(b.qtl)} Qtl @ ₹${num(b.rate)} = ${inr(b.amount)}</div>
+     <div class="muted">${(b.links || []).length ? 'Trips: ' + b.links.map((l) => '#' + esc(l.load) + ' ' + esc(l.acc)).join(', ') : 'Not matched yet'}</div></div>`).join('')}`;
+}
+async function readBill() {
+  const f = billFile; if (!f) return toast('Choose a photo first');
+  const st = $('#billst'); $('#billbtn').disabled = true; st.textContent = 'Reading…';
+  try {
+    const r = await sample.json('Read this Indian bill of supply for broken rice. Return ONLY JSON {"no":"","date":"DD-MM-YYYY","supplier":"name and town of the mill that issued it","vehicle":"","qtl":number,"rate":number,"amount":number}. Use 0 or "" when unclear.', { images: [f], modelTier: 'complex' });
+    Object.assign(B, { no: r.no || B.no, date: r.date || B.date, supplier: r.supplier || B.supplier, vehicle: String(r.vehicle || B.vehicle).toUpperCase().replace(/\s+/g, ''), qtl: r.qtl || B.qtl, rate: r.rate || B.rate, amount: r.amount || B.amount });
+    if (!bfilter && r.supplier) bfilter = String(r.supplier).split(/\s+/).find((w) => w.length > 3 && !/^(sri|m\/s|rice|industries)$/i.test(w)) || '';
+    render();
+  } catch (e) { st.textContent = e.code === 'rate_limited' ? 'Busy, try again in a minute.' : (e.message || 'Could not read the photo.'); $('#billbtn').disabled = false; }
+}
+async function saveBill() {
+  if (!B.no) return toast('Enter the bill number');
+  const isNew = !B.id; const id = B.id || 'b' + String(Object.keys(D.bills).length + 1).padStart(3, '0') + Date.now().toString(36).slice(-3);
+  let image = B.image || '';
+  if (billFile && assets) { try { const a = await assets.upload(billFile); image = a.id; } catch (e) { toast('Bill saved, but the photo could not be uploaded: ' + (e.message || 'try again')); } }
+  const doc = { no: String(B.no), date: B.date, supplier: B.supplier, vehicle: B.vehicle, qtl: n(B.qtl), rate: n(B.rate), amount: n(B.amount), links: B.links };
+  if (image) doc.image = image;
+  await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
+  await addLog(doc.links.length ? 'Loads ' + doc.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(doc.links.map((l) => l.acc))].join(', ') : doc.supplier, isNew ? 'Purchase bill added' : 'Purchase bill updated', isNew ? 'No bill' : '–', `${doc.no} (${doc.qtl} Qtl, ${inr(doc.amount)})`);
+  B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved'); render();
+}
+
+/* ---------- Ledger PDF ---------- */
+const downloads = api.downloads, assets = api.photos; let billFile = null;
+async function uploadBillPhoto(id, f) {
+  if (!assets) return toast('Photo upload is not available here');
+  toast('Uploading photo…');
+  try {
+    const a = await assets.upload(f);
+    const doc = { ...D.bills[id], image: a.id };
+    await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
+    await addLog('Bill ' + doc.no + ' (' + doc.supplier + ')', 'Bill photo uploaded', 'No photo', 'Photo saved');
+    toast('Bill photo saved'); render(); const lv = document.querySelector('.loadview'); if (lv && lv.dataset.no) showLoad(lv.dataset.no);
+  } catch (e) { toast('Could not upload the photo: ' + (e.message || 'try again')); }
+}
+function showBill(id) {
+  const o = document.createElement('div'); o.className = 'billview'; o.setAttribute('role', 'dialog');
+  const bar = document.createElement('div'); bar.className = 'row'; const t = document.createElement('b'); t.textContent = 'Bill photo'; t.style.color = '#fff';
+  const sp = document.createElement('span'); sp.className = 'sp'; const x = document.createElement('button'); x.textContent = '✕ Close'; x.onclick = () => o.remove();
+  bar.append(t, sp, x); const img = document.createElement('img'); img.alt = 'Bill photo'; assets.url(id).then((u) => { img.src = u; }, () => img.onerror());
+  img.onerror = () => { const p = document.createElement('p'); p.style.color = '#fff'; p.textContent = 'Could not load the photo.'; img.replaceWith(p); };
+  o.append(bar, img); o.onclick = (e) => { if (e.target === o) o.remove(); }; document.body.appendChild(o);
+}
+const loadScript = (src) => new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Could not load the PDF maker')); document.head.appendChild(s); });
+async function ledgerPdf(acc) {
+  const btn = $('#pdfbtn'); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
+  try {
+    await loadScript('vendor/jspdf.umd.min.js');
+    await loadScript('vendor/html2canvas.min.js');
+    const blob = await ST.pdf(acc, D, esc, TODAY);
+    await downloads.save({ filename: `Statement - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`, data: blob });
+    toast('PDF ready');
+  } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
+  if (btn) { btn.disabled = false; btn.textContent = 'Download statement PDF'; }
+}
+/* ---------- Parties ---------- */
+let pfilter = '';
+function viewParties() {
+  const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
+  if (openParty && LG[openParty]) {
+    const x = LG[openParty];
+    return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="back">← Parties</button><span class="sp"></span>${downloads ? '<button data-act="ledgerpdf" id="pdfbtn">Download statement PDF</button>' : ''}</div>
+     <div class="card"><h2>${esc(x.acc)}</h2><p class="muted">Folio ${esc(folio[x.acc] || '–')} · Jama ${inr(x.jama)} · Karchu ${inr(x.karchu)}</p>
+     <div class="kpi"><div class="v ${x.side === 'Dr' ? 'dr' : x.side === 'Cr' ? 'cr' : 'okc'}">${x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' ' + x.side}</div><div class="l">${x.side === 'Dr' ? 'Party owes Hanuman Traders' : x.side === 'Cr' ? 'Hanuman Traders owes party' : 'Nil balance'}</div></div></div>
+     <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
+     ${x.rows.map((e, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(e.bal) > 0.5 ? inr(Math.abs(e.bal)) + (e.bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
+     </tbody></table></div>`;
+  }
+  const all = Object.values(LG).sort((a, b) => a.acc.localeCompare(b.acc));
+  const dr = all.filter((x) => x.side === 'Dr'), cr = all.filter((x) => x.side === 'Cr');
+  const f = pfilter.toLowerCase(), shown = all.filter((x) => !f || x.acc.toLowerCase().includes(f) || String(folio[x.acc] || '') === f);
+  return `<div class="grid" style="margin-bottom:12px"><div class="card kpi"><div class="l">Parties owe us (Dr)</div><div class="v dr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${dr.length} accounts</div></div>
+    <div class="card kpi"><div class="l">We owe parties (Cr)</div><div class="v cr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${cr.length} accounts</div></div>
+    <div class="card kpi"><div class="l">Settled</div><div class="v okc">${all.length - dr.length - cr.length}</div><div class="l">of ${all.length} accounts</div></div></div>
+    <input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="margin-bottom:8px">
+    <div class="card list" style="padding:4px 10px">${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'dr' : x.side === 'Cr' ? 'cr' : 'okc'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
+}
+
+
+/* ---------- Trips ---------- */
+let tfilter = '';
+function viewTrips() {
+  const br = brokerRates(), all = loadsSorted().slice().reverse();
+  const f = tfilter.toLowerCase().replace(/\s+/g, '');
+  const txt = (L) => ['#' + L.no, L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
+  const shown = all.filter((L) => !f || txt(L).includes(f));
+  return `<div class="row" style="margin-bottom:6px"><h2>Trips</h2><span class="sp"></span></div><p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length + ' trips' : 'Showing ' + shown.length + ' of ' + all.length + ' trips'}, newest first. Tap a trip to see its details or edit it.</p>
+    <input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
+    <div class="card list" style="padding:4px 10px">${shown.map((L) => { const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
+      return `<button class="rowbtn" data-act="openload" data-no="${esc(L.no)}"><span style="width:2.8em;font-weight:800;color:var(--g)">#${esc(L.no)}</span><span class="sp"><b>${esc((L.sales || []).map((x) => x.acc + (x.detail ? ' – ' + x.detail : '')).join(' + ') || 'No sale line')}</b><br><span class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg${(L.sale_bills || []).length ? ' · <span class="okc">✓ Bill ' + esc(L.sale_bills.map((b) => b.no).join(', ')) + '</span>' : ''}</span>${wp ? '<br><span class="cr" style="font-size:13px;font-weight:600">Weight pending</span>' : ''}</span><span class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}<br><span class="muted">profit</span></span></button>`; }).join('') || '<p class="muted">No trip matches.</p>'}</div>`;
+}
+
+/* ---------- Vehicles ---------- */
+let vfilter = '', openVeh = null;
+const vehFmt = (v) => { const m = String(v || '').match(/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{3,4})$/); return m ? [m[1], m[2], m[3], m[4]].filter(Boolean).join(' ') : (v || ''); };
+const kgOf = (lines) => (lines || []).reduce((s, x) => s + n(x.kg), 0);
+function vehicleMap() {
+  const m = new Map();
+  for (const L of loadsSorted()) { const k = L.lorry || '(no vehicle)'; if (!m.has(k)) m.set(k, []); m.get(k).push(L); }
+  return m;
+}
+function viewVehicles() {
+  const V = vehicleMap();
+  const lineTxt = (x) => `${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} (${x.kg ? num(x.kg) + ' kg' : 'kg –'} @ ₹${num(x.rate)}/q)`;
+  if (openVeh && V.has(openVeh)) {
+    const Ls = V.get(openVeh).slice().sort((a, b) => HTC.dkey(a.date).localeCompare(HTC.dkey(b.date)) || n(a.no) - n(b.no));
+    const ts = Ls.reduce((s, L) => s + kgOf(L.sales), 0), tp = Ls.reduce((s, L) => s + kgOf(L.purchases), 0);
+    const items = [...new Set(Ls.map((L) => L.item))].join(', ');
+    return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="vback">← Vehicles</button></div>
+     <div class="card"><h2>${esc(vehFmt(openVeh))}</h2><p class="muted">${Ls.length} trip${Ls.length === 1 ? '' : 's'} · ${esc(Ls[0].date)} to ${esc(Ls[Ls.length - 1].date)} · ${esc(items)}</p>
+     <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div></div>
+     <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th>Trip #</th><th>Date</th><th>Item</th><th>Sold to</th><th>Bought from</th><th class="n">Sold kg</th><th class="n">Bought kg</th><th class="n">Kg gap</th></tr></thead><tbody>
+     ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = s - p; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map(lineTxt).join('<br>') || '–'}</td><td>${(L.purchases || []).map(lineTxt).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
+     <tr style="font-weight:800"><td></td><td></td><td></td><td></td><td></td><td>Total</td><td class="n">${num(ts)}</td><td class="n">${num(tp)}</td><td class="n">${num(ts - tp)}</td></tr>
+     </tbody></table></div>`;
+  }
+  const f = vfilter.toLowerCase().replace(/\s+/g, '');
+  const all = [...V.entries()].map(([k, Ls]) => ({ k, Ls, last: Ls.reduce((m, L) => HTC.dkey(L.date) > HTC.dkey(m) ? L.date : m, Ls[0].date), first: Ls.reduce((m, L) => HTC.dkey(L.date) < HTC.dkey(m) ? L.date : m, Ls[0].date), kg: Ls.reduce((s, L) => s + kgOf(L.sales), 0) }))
+    .sort((a, b) => b.Ls.length - a.Ls.length || HTC.dkey(b.last).localeCompare(HTC.dkey(a.last)));
+  const shown = all.filter((x) => !f || x.k.toLowerCase().includes(f));
+  return `<h2 style="margin-bottom:6px">Vehicles</h2><p class="muted" style="margin:0 0 10px">${all.length} vehicles · ${loadsSorted().length} trips. Tap a vehicle to see every trip it made.</p>
+    <input placeholder="Search vehicle no., e.g. 4947" data-act="vfilter" value="${esc(vfilter)}" style="margin-bottom:8px">
+    <div class="card list" style="padding:4px 10px">${shown.map((x) => `<button class="rowbtn" data-act="veh" data-v="${esc(x.k)}"><span class="sp"><b>${esc(vehFmt(x.k))}</b><br><span class="muted">${x.Ls.length} trip${x.Ls.length === 1 ? '' : 's'} · ${esc(x.first)}${x.first !== x.last ? ' to ' + esc(x.last) : ''}</span></span><span class="n">${num(x.kg)} kg<br><span class="muted">sold</span></span></button>`).join('') || '<p class="muted">No vehicle matches.</p>'}</div>`;
+}
+
+/* ---------- Dashboard ---------- */
+const tripWord = (s) => String(s ?? '').replace(/\bLoads\b/g, 'Trips').replace(/\bloads\b/g, 'trips').replace(/\bLoad\b/g, 'Trip').replace(/\bload\b/g, 'trip');
+let dsort = 'no-desc', dfilter = '';
+const DSORTS = [['no-desc', 'Trip # (newest first)'], ['no-asc', 'Trip # (oldest first)'], ['date-desc', 'Date (newest first)'], ['date-asc', 'Date (oldest first)'], ['lorry', 'Lorry (A to Z)'], ['item', 'Item (A to Z)'], ['sold', 'Sold to (A to Z)'], ['sk-desc', 'Sold kg (high to low)'], ['gap-asc', 'Kg gap (low to high)'], ['sv-desc', 'Sale ₹ (high to low)'], ['profit-desc', 'Profit (high to low)'], ['profit-asc', 'Profit (low to high)'], ['pq-desc', 'Profit ₹/q (high to low)'], ['pq-asc', 'Profit ₹/q (low to high)']];
+function dashRows(C) {
+  const f = dfilter.toLowerCase().replace(/\s+/g, '');
+  const txt = (L) => [L.no, L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
+  const R = C.filter(([L]) => !f || txt(L).includes(f));
+  const pq = (c) => c.sk ? c.profit / (c.sk / 100) : -Infinity;
+  const sold = (L) => (L.sales || []).map((x) => x.acc).join(' + ');
+  const by = { 'no-desc': (a, b) => n(b[0].no) - n(a[0].no), 'no-asc': (a, b) => n(a[0].no) - n(b[0].no),
+    'date-desc': (a, b) => HTC.dkey(b[0].date).localeCompare(HTC.dkey(a[0].date)) || n(b[0].no) - n(a[0].no), 'date-asc': (a, b) => HTC.dkey(a[0].date).localeCompare(HTC.dkey(b[0].date)) || n(a[0].no) - n(b[0].no),
+    lorry: (a, b) => String(a[0].lorry || '').localeCompare(String(b[0].lorry || '')) || n(a[0].no) - n(b[0].no), item: (a, b) => String(a[0].item).localeCompare(String(b[0].item)) || n(a[0].no) - n(b[0].no),
+    sold: (a, b) => sold(a[0]).localeCompare(sold(b[0])) || n(a[0].no) - n(b[0].no), 'sk-desc': (a, b) => b[1].sk - a[1].sk, 'gap-asc': (a, b) => a[1].gap - b[1].gap, 'sv-desc': (a, b) => b[1].sv - a[1].sv,
+    'profit-desc': (a, b) => b[1].profit - a[1].profit, 'profit-asc': (a, b) => a[1].profit - b[1].profit, 'pq-desc': (a, b) => pq(b[1]) - pq(a[1]), 'pq-asc': (a, b) => pq(a[1]) - pq(b[1]) };
+  return R.slice().sort(by[dsort] || by['no-desc']);
+}
+function viewDash() {
+  const br = brokerRates(), Ls = loadsSorted(), C = Ls.map((L) => [L, HTC.loadCalc(L, br)]);
+  const t = C.reduce((s, [, c]) => ({ sv: s.sv + c.sv, pv: s.pv + c.pv, m: s.m + c.margin, k: s.k + c.kirayi, b: s.b + c.brok }), { sv: 0, pv: 0, m: 0, k: 0, b: 0 });
+  const mon = (ty) => Object.values(D.money).filter((m) => m.type === ty).reduce((s, m) => s + n(m.amount), 0);
+  const pend = HTC.pending(D).filter((p) => /weight/.test(p.kind)).length;
+  const k = (l, v, sub, cls = '') => `<div class="card kpi"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</div>`;
+  return `<div class="grid">${k('Trips till today', Ls.length, pend ? pend + ' waiting for weight' : 'all weights entered')}${k('Sales (karchu)', inr(t.sv))}${k('Purchases (jama)', inr(t.pv))}${k('Gross margin', inr(t.m), '', t.m < 0 ? 'dr' : 'okc')}
+    ${k('Kirayi', inr(t.k), '₹500/₹800 per ton')}${k('Brokerage', inr(t.b), 'Vinayaka ₹10/q · Soma ₹20/q')}${k('Net profit', inr(t.m - t.k - t.b), 'margin − kirayi − brokerage', t.m - t.k - t.b < 0 ? 'dr' : 'okc')}
+    ${(() => { const G = Object.values(HTC.ledgers(D)); const dr = G.filter((x) => x.side === 'Dr'), cr = G.filter((x) => x.side === 'Cr'); return k('Parties owe us (Dr)', inr(dr.reduce((s, x) => s + x.balance, 0)), dr.length + ' accounts, same as Parties tab', 'dr') + k('We owe parties (Cr)', inr(cr.reduce((s, x) => s + x.balance, 0)), cr.length + ' accounts, same as Parties tab', 'cr'); })()}</div>
+    <div class="card"><h3>All trips</h3><p class="muted">Kg gap = sold − bought. ${(() => { const s = dashRows(C).length; return s === C.length ? C.length + ' trips' : 'Showing ' + s + ' of ' + C.length + ' trips'; })()}</p>
+    <div class="grid" style="margin-bottom:8px"><div><label for="dsort">Sort by</label><select id="dsort" data-act="dsort">${DSORTS.map(([v, l]) => `<option value="${v}" ${v === dsort ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    <div><label for="dfilter">Filter</label><input id="dfilter" data-act="dfilter" value="${esc(dfilter)}" placeholder="Party, lorry, item or date"></div></div><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Lorry</th><th>Item</th><th>Sold to</th><th class="n">Sold kg</th><th>Bought from</th><th class="n">Bought kg</th><th class="n">Kg gap</th><th class="n">Sale ₹</th><th class="n">Purchase ₹</th><th class="n">Margin ₹</th><th class="n">Kirayi ₹</th><th class="n">Brokerage ₹</th><th class="n">Profit ₹</th><th class="n">Profit ₹/q</th></tr></thead><tbody>
+    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + (n(x.extra) ? ' + ₹' + num(x.extra) : '') + ')').join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+
+let lfilter = '';
+function viewLog() {
+  const q = lfilter.trim().toLowerCase();
+  const all = Object.values(D.log).sort((a, b) => n(b.n) - n(a.n));
+  const rows = q ? all.filter((l) => [l.n, l.when, l.where, l.what, l.old, l.new].join(' ').toLowerCase().includes(q)) : all;
+  return `<div class="row" style="margin-bottom:6px"><h2>Change log</h2></div><p class="muted" style="margin:0 0 10px">Every change made in the books, newest first. ${rows.length === all.length ? all.length + ' changes' : 'Showing ' + rows.length + ' of ' + all.length}.</p>
+    <input placeholder="Search party, trip #, date or what changed" data-act="lfilter" value="${esc(lfilter)}" style="margin-bottom:8px">
+    <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Trip / party</th><th>What changed</th><th>Old</th><th>New</th></tr></thead><tbody>
+    ${rows.map((l) => `<tr><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${esc(tripWord(l.where))}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+/* ---------- who owes us longest ---------- */
+function dayNum(d) { const [dd, mm, yy] = String(d || '').split('-').map(Number); return yy ? Date.UTC(yy, mm - 1, dd) / 864e5 : NaN; }
+function owesLongest() {
+  const today = dayNum(TODAY), G = Object.values(HTC.ledgers(D)).filter((x) => x.side === 'Dr' && x.balance >= 1);
+  if (!G.length) return '';
+  const rows = G.map((x) => {
+    const paid = x.rows.filter((e) => !e.qty && e.jama > 0 && !e.lorry);
+    const last = paid.length ? paid[paid.length - 1].date : '';
+    const since = last || (x.rows.find((e) => e.karchu > 0) || {}).date || '';
+    return { acc: x.acc, bal: x.balance, last, days: Math.max(0, Math.round(today - dayNum(since))) };
+  }).sort((a, b) => b.days - a.days || b.bal - a.bal).slice(0, 5);
+  return `<div class="card"><div class="row" style="margin-bottom:4px"><h3>Who owes us longest</h3><span class="sp"></span><a href="#parties" class="muted" style="text-decoration:none">All parties ›</a></div>
+   ${rows.map((r) => `<button class="rowbtn" data-act="goparty" data-a="${esc(r.acc)}" style="width:100%;background:transparent;color:var(--ink);text-align:left;border-bottom:1px solid var(--line);border-radius:0;display:flex;gap:10px;padding:11px 2px;font-weight:400;min-height:0"><span style="flex:1"><b style="font-weight:600">${esc(r.acc)}</b><br><span class="muted">${r.last ? 'Last payment ' + esc(r.last) + ' · ' + r.days + ' days ago' : 'No payment yet · ' + r.days + ' days'}</span></span><span class="n dr" style="font-weight:600">${inr(r.bal)}</span></button>`).join('')}</div>`;
+}
+
+/* ---------- backup ---------- */
+async function downloadBackup() {
+  if (!downloads) return toast('Download is not available in this view');
+  const data = { app: 'HT Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB };
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  await downloads.save({ filename: `HT Lekka backup ${TODAY}.json`, data: blob });
+  toast('Backup saved');
+}
+
+/* ---------- stock register (bill quantities only; trips without our sale bill left out) ---------- */
+let stItem = '';
+function stockRows() {
+  const loads = D.loads, out = [];
+  const hasSale = (no) => { const L = loads[String(no)]; return !!(L && (L.sale_bills || []).length); };
+  for (const b of Object.values(D.bills)) {
+    const links = (b.links || []).filter((l) => hasSale(l.load));
+    if (!links.length || !n(b.qtl)) continue;
+    const L = loads[String(links[0].load)] || {};
+    out.push({ date: b.date, k: HTC.dkey(b.date), side: 'P', no: b.no, party: b.supplier || links[0].acc, qtl: n(b.qtl), item: L.item || '', trips: [...new Set(links.map((l) => l.load))].join(', ') });
+  }
+  for (const L of Object.values(loads)) for (const sb of (L.sale_bills || [])) {
+    if (!n(sb.qtl)) continue;
+    out.push({ date: sb.date || L.date, k: HTC.dkey(sb.date || L.date), side: 'S', no: sb.no, party: sb.party || (L.sales || []).map((x) => x.acc).join(' + '), qtl: n(sb.qtl), item: L.item, trips: String(L.no) });
+  }
+  return out.filter((r) => !stItem || r.item === stItem).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.side === 'P' ? -1 : 1));
+}
+function stockDays() {
+  const days = []; let stock = 0;
+  for (const r of stockRows()) {
+    let d = days[days.length - 1];
+    if (!d || d.date !== r.date) { d = { date: r.date, open: stock, P: [], S: [], p: 0, s: 0 }; days.push(d); }
+    if (r.side === 'P') { d.P.push(r); d.p += r.qtl; stock += r.qtl; } else { d.S.push(r); d.s += r.qtl; stock -= r.qtl; }
+    d.close = stock;
+  }
+  return days;
+}
+const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function viewStock() {
+  const days = stockDays().reverse();
+  const items = [...new Set(Object.values(D.loads).map((L) => L.item))];
+  const lst = (A) => A.map((r) => `${esc(r.no)} · ${esc(r.party)} · ${q2(r.qtl)} q <span class="muted">(trip ${esc(r.trips)})</span>`).join('<br>');
+  return `<div class="row" style="margin-bottom:6px"><a class="btn ghost" href="#more" style="text-decoration:none">‹ More</a><span class="sp"></span>${downloads ? '<button class="alt" data-act="stockcsv">⬇ Download</button>' : ''}</div>
+   <h2>Stock register</h2><p class="muted" style="margin:4px 0 10px">Quantities in quintals from purchase bills and our sale bills only. Trips without our sale bill are left out. Newest first.</p>
+   <div class="seg" style="grid-template-columns:repeat(${items.length + 1},minmax(0,1fr))"><button class="${stItem === '' ? 'on' : ''}" data-act="stitem" data-v="">All</button>${items.map((i) => `<button class="${stItem === i ? 'on' : ''}" data-act="stitem" data-v="${esc(i)}">${esc(i)}</button>`).join('')}</div>
+   ${days.length ? days.map((d) => `<div class="card"><div class="row"><h3>${esc(d.date)}</h3><span class="sp"></span><span class="muted">Opening ${q2(d.open)} q</span></div>
+     ${d.P.length ? `<p style="margin:8px 0 0"><b>Purchase +${q2(d.p)} q</b><br>${lst(d.P)}</p>` : ''}
+     ${d.S.length ? `<p style="margin:8px 0 0"><b>Sale −${q2(d.s)} q</b><br>${lst(d.S)}</p>` : ''}
+     <p style="margin:8px 0 0;text-align:right"><b>Closing ${q2(d.close)} q</b></p></div>`).join('') : '<div class="card"><p class="muted">No bills yet.</p></div>'}`;
+}
+async function downloadStock() {
+  if (!downloads) return toast('Download is not available in this view');
+  const c = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [['Date', 'Opening stock (qtl)', 'Purchase (qtl)', 'Purchase bill no. – party', 'Sale (qtl)', 'Sale bill no. – party', 'Closing stock (qtl)'].map(c).join(',')];
+  for (const d of stockDays()) lines.push([d.date, q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
+  await downloads.save({ filename: `HT Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
+  toast('Stock register saved');
+}
+
+/* ---------- render + events ---------- */
+function fitKpis() {
+  for (const v of document.querySelectorAll('.kpi .v')) { let f = 24; v.style.fontSize = f + 'px'; while (v.scrollWidth > v.clientWidth && f > 11) { f -= 1; v.style.fontSize = f + 'px'; } }
+}
+addEventListener('resize', () => fitKpis());
+function render() {
+  const h = (location.hash || '#pending').slice(1);
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'dashboard', 'log', 'more', 'stock'].includes(h) ? h : 'pending';
+  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
+  document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
+  setBadge();
+  if (!db) return;
+  if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
+  fillLists();
+  if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
+  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + owesLongest() + viewPending() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : viewDash();
+  addPickers();
+  if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
+  lastTab = tab;
+  fitKpis();
+}
+// search boxes: which variable each one sets
+const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, bfilter: (v) => bfilter = v };
+function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (let i = 0; i < p.length - 1; i++) o = o[isNaN(p[i]) ? p[i] : +p[i]]; o[p[p.length - 1]] = v; }
+document.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (t.tagName === 'INPUT' && (t.dataset.e === 'lorry' || t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
+  if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
+  else if (t.dataset.e && EN) EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value;
+  else if (t.dataset.m && M) M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value;
+  else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
+  else if (t.dataset.act in FILTERS) { FILTERS[t.dataset.act](t.value); const pos = t.selectionStart; render(); const i = $(`[data-act=${t.dataset.act}]`); i.focus(); i.setSelectionRange(pos, pos); }
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.classList && t.classList.contains('accpick')) { const inp = t.previousElementSibling; if (inp && t.value) { inp.value = t.value; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } t.value = ''; return; }
+  if (t.tagName === 'INPUT' && t.getAttribute('list') === 'accs') { const c = canonAcc(t.value); if (c !== t.value) { t.value = c; t.dispatchEvent(new Event('input', { bubbles: true })); } }
+  if (t.dataset.m === 'kind') render();
+  if (t.dataset.act === 'dsort') { dsort = t.value; render(); }
+  if (t.classList && t.classList.contains('billup')) { const f = t.files[0]; if (f) uploadBillPhoto(t.dataset.id, f); }
+  if (t.classList && t.classList.contains('billfile')) { billFile = t.files[0] || null; const st = $('#billst'); if (st) st.textContent = billFile ? 'Photo chosen: ' + (billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''; }
+  if (t.dataset.act === 'ejoin' && EN) EN.join = t.checked;
+  if (EN && (t.dataset.e === 'lorry' || t.dataset.e === 'date') && tab === 'add') render();
+  if (t.dataset.act === 'blink' && B) { const [load, acc] = t.dataset.k.split('|'); B.links = B.links.filter((l) => !(String(l.load) === load && l.acc === acc)); if (t.checked) B.links.push({ load: +load, acc }); }
+});
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
+  const a = b.dataset.act;
+  if (a === 'mpick') { if (M) { M.broker = b.dataset.v; M.party = ''; } render(); return; }
+  if (a === 'goparty') { const acc = b.dataset.a; location.hash = '#parties'; setTimeout(() => { openParty = acc; render(); window.scrollTo(0, 0); }, 60); return; }
+  if (a === 'stitem') { stItem = b.dataset.v; render(); return; }
+  if (a === 'signout') { ev.preventDefault(); await api.signOut(); return; }
+  if (a === 'backup') { ev.preventDefault(); await downloadBackup(); return; }
+  if (a === 'stockcsv') { ev.preventDefault(); await downloadStock(); return; }
+  try {
+    if (a === 'fill') await fillPending(+b.dataset.i);
+    else if (a === 'mode') { mode = b.dataset.m; render(); }
+    else if (a === 'plshow') { plshow = b.dataset.v; render(); }
+    else if (a === 'openload') showLoad(b.dataset.no);
+    else if (a === 'closeload') document.querySelector('.loadview')?.remove();
+    else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = ''; render(); }
+    else if (a === 'reventry') reviewEntry();
+    else if (a === 'saveentry') { b.disabled = true; await saveEntry(); }
+    else if (a === 'addline') { F[b.dataset.side].push(b.dataset.side === 'sales' ? { acc: '', detail: '', kg: '', rate: '' } : { acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }); render(); }
+    else if (a === 'rmline') { F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
+    else if (a === 'reviewload') $('#review').innerHTML = summaryHtml(cleanLoad(F));
+    else if (a === 'saveload') { b.disabled = true; await saveLoad(b.dataset.join ? +b.dataset.join : null); }
+    else if (a === 'cancel') { F = null; busy = false; mode = 'entry'; location.hash = '#dashboard'; }
+    else if (a === 'savemoney') await saveMoney(false);
+    else if (a === 'savemoney2') { b.disabled = true; await saveMoney(true); }
+    else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); mode = 'load'; location.hash = '#add'; render(); }
+    else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
+    else if (a === 'editbill' || a === 'matchbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; bfilter = ''; location.hash = '#bills'; render(); }
+    else if (a === 'viewbill') showBill(b.dataset.img);
+    else if (a === 'cancelbill') { billFile = null; B = null; busy = false; render(); }
+    else if (a === 'readbill') await readBill();
+    else if (a === 'savebill') { b.disabled = true; await saveBill(); }
+    else if (a === 'party') { openParty = b.dataset.a; render(); window.scrollTo(0, 0); }
+    else if (a === 'back') { openParty = null; render(); }
+    else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
+    else if (a === 'vback') { openVeh = null; render(); }
+    else if (a === 'ledgerpdf') await ledgerPdf(openParty);
+    else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to trip #' + sel.value); render(); }
+    else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
+  } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
+});
+let swY = null;
+document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });
+addEventListener('hashchange', () => { document.querySelector('.loadview')?.remove(); openParty = null; openVeh = null; render(); window.scrollTo(0, 0); });
+
+
+// Phone view of wide tables: label each cell with its column name.
+new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
+
+/* ---------- start: listen to the database ---------- */
+for (const c of Object.keys(D)) {
+  db.collection(c).onSnapshot((snap) => {
+    const m = {}; for (const d of snap.docs) m[d.id] = d.data(); D[c] = m; loaded.add(c);
+    if (c === 'loads') setTimeout(() => tryWaiting(), 400);
+    if (!busy) render(); else soft();
+  }, (e) => { console.warn('Could not read ' + c, e); loaded.add(c); render(); toast('Could not read ' + c + ': ' + (e.code || e.message)); });
+}
+db.doc('meta/updated').onSnapshot((s) => { if (s.exists) showUpd(s.data().at); }, () => {});
+db.doc('meta/salebills').onSnapshot((s) => { if (s.exists) { const d = s.data() || {}; SB = { waiting: Array.isArray(d.waiting) ? d.waiting : [], ignored: Array.isArray(d.ignored) ? d.ignored : [] }; } soft(); }, () => {});
+api.onStatus(() => { if (tab === 'more') render(); });
+if (gd) {
+  // new sale bills from Drive: on open, every 15 minutes, and when the app comes back to the screen
+  const go = () => { if (loaded.size >= 6) { syncSaleBills.last = Date.now(); syncSaleBills(); } else setTimeout(go, 1000); };
+  setTimeout(go, 1500);
+  setInterval(() => { if (document.visibilityState === 'visible') go(); }, 15 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - (syncSaleBills.last || 0) > 5 * 60 * 1000) go(); });
+}
+render();
+}
