@@ -1,6 +1,6 @@
 // HT Lekka offline copy of the app's own files. The books themselves are kept offline by Firestore.
 // Bump VERSION whenever any file changes, so phones pick up the new app.
-const VERSION = 'lekka-3';
+const VERSION = 'lekka-4';
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'manifest.json', 'js/calc.js', 'js/statement.js', 'js/app.js', 'js/backend.js', 'vendor/firebase.js'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
