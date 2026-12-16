@@ -15,6 +15,7 @@
  */
 const P = PropertiesService.getScriptProperties();
 const prop = (k) => P.getProperty(k) || '';
+const auth = () => ({ Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': prop('PROJECT_ID') });
 const out = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 
 function whoIs(token) {
@@ -69,7 +70,7 @@ function readCollection(name) {
   const base = 'https://firestore.googleapis.com/v1/projects/' + prop('PROJECT_ID') + '/databases/(default)/documents/' + name + '?pageSize=300';
   const docs = {}; let page = '';
   do {
-    const r = UrlFetchApp.fetch(base + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+    const r = UrlFetchApp.fetch(base + (page ? '&pageToken=' + encodeURIComponent(page) : ''), { headers: auth() });
     const j = JSON.parse(r.getContentText());
     (j.documents || []).forEach((d) => { docs[d.name.split('/').pop()] = plain({ mapValue: { fields: d.fields || {} } }); });
     page = j.nextPageToken || '';
@@ -114,7 +115,7 @@ function createAll(writes) {
   let made = 0, kept = 0;
   for (let i = 0; i < writes.length; i += 20) {
     const body = { writes: writes.slice(i, i + 20).map((w) => ({ update: { name: root + w.path, fields: value(w.data).mapValue.fields }, currentDocument: { exists: false } })) };
-    const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    const r = UrlFetchApp.fetch(url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), headers: auth(), muteHttpExceptions: true });
     const j = JSON.parse(r.getContentText());
     if (r.getResponseCode() !== 200) throw new Error(r.getContentText());
     (j.status || []).forEach((s) => { if (!s.code) made++; else kept++; });
