@@ -189,6 +189,7 @@ onAuthStateChanged(auth, async (user) => {
     // offline: carry on with the copy on this phone
   }
   started = true;
+  document.documentElement.classList.remove('locked');
   view.innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>';
   window.startLekka({
     db, ai, photos, downloads, drive, email: user.email,
