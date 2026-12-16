@@ -23,9 +23,8 @@ function homeTop() {
   const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
   const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
   const c = (l, v, cls = '', href = '', sub = '') => `<a class="card kpi" ${href ? `href="${href}"` : ''} style="text-decoration:none;color:inherit;display:block"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</a>`;
-  const s2 = (l, v, cls = '', sub = '') => `<div class="card kpi small"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</div>`;
-  return `<div class="homek">${c('Parties owe us', inr(dr), 'dr', '#parties', DR.length + ' accounts')}${c('We owe parties', inr(cr), 'cr', '#parties', CR.length + ' accounts')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : 'okc', '', 'margin − kirayi − brokerage')}${c('Trips this month', cnt, '', '#trips', all + ' trips in all' + (pend ? ' · ' + pend + ' waiting for weight' : ''))}</div>
-    <div class="grid kpi2">${s2('Sales (karchu)', inr(sv))}${s2('Purchases (jama)', inr(pv))}${s2('Gross margin', inr(m), m < 0 ? 'dr' : 'okc')}${s2('Kirayi', inr(k), '', '₹500/₹800 per ton')}${s2('Brokerage', inr(b), '', 'Vinayaka ₹10/q · Soma ₹20/q')}</div>`;
+    return `<div class="homek">${c('Parties owe us', inr(dr), 'dr', '#parties', DR.length + ' accounts')}${c('We owe parties', inr(cr), 'cr', '#parties', CR.length + ' accounts')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : 'okc', '', 'margin − kirayi − brokerage')}${c('Trips this month', cnt, '', '#trips', all + ' trips in all' + (pend ? ' · ' + pend + ' waiting for weight' : ''))}</div>
+    <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>`;
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
@@ -184,8 +183,8 @@ function sbWaitingHtml() {
 /* ---------- Pending ---------- */
 function viewPending() {
   const P = HTC.pending(D);
-  if (!P.length && !SB.waiting.length) return `<div class="card"><h2>Nothing pending</h2><p class="muted">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
-  return `<h2 style="margin-bottom:10px">${P.length + SB.waiting.length} pending</h2>` + sbWaitingHtml() + P.map((p, i) => `
+  if (!P.length && !SB.waiting.length) return `<div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
+  return `<h3 class="colh">Pending <span class="pill">${P.length + SB.waiting.length}</span></h3>` + sbWaitingHtml() + P.map((p, i) => `
     <div class="card pend">
       <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
@@ -504,15 +503,18 @@ function viewParties() {
 
 /* ---------- Trips ---------- */
 let tfilter = '';
+let tview = 'list';
 function viewTrips() {
+  const seg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:320px">${[['list', 'List'], ['table', 'Table']].map(([k, t]) => `<button class="${tview === k ? 'on' : ''}" data-act="tview" data-v="${k}">${t}</button>`).join('')}</div>`;
+  if (tview === 'table') return `<div class="row" style="margin-bottom:6px"><h2>Trips</h2></div>${seg}${tripsTable()}`;
   const br = brokerRates(), all = loadsSorted().slice().reverse();
   const f = tfilter.toLowerCase().replace(/\s+/g, '');
   const txt = (L) => ['#' + L.no, L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
   const shown = all.filter((L) => !f || txt(L).includes(f));
   return `<div class="row" style="margin-bottom:6px"><h2>Trips</h2><span class="sp"></span></div><p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length + ' trips' : 'Showing ' + shown.length + ' of ' + all.length + ' trips'}, newest first. Tap a trip to see its details or edit it.</p>
-    <input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
+    ${seg}<input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
     <div class="card list" style="padding:4px 10px">${shown.map((L) => { const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
-      return `<button class="rowbtn" data-act="openload" data-no="${esc(L.no)}"><span style="width:2.8em;font-weight:800;color:var(--g)">#${esc(L.no)}</span><span class="sp"><b>${esc((L.sales || []).map((x) => x.acc + (x.detail ? ' – ' + x.detail : '')).join(' + ') || 'No sale line')}</b><br><span class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg${(L.sale_bills || []).length ? ' · <span class="okc">✓ Bill ' + esc(L.sale_bills.map((b) => b.no).join(', ')) + '</span>' : ''}</span>${wp ? '<br><span class="cr" style="font-size:13px;font-weight:600">Weight pending</span>' : ''}</span><span class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}<br><span class="muted">profit</span></span></button>`; }).join('') || '<p class="muted">No trip matches.</p>'}</div>`;
+      return `<button class="rowbtn" data-act="openload" data-no="${esc(L.no)}"><span style="width:2.8em;font-weight:800;color:var(--g)">#${esc(L.no)}</span><span class="sp"><b>${esc((L.sales || []).map((x) => x.acc + (x.detail ? ' – ' + x.detail : '')).join(' + ') || 'No sale line')}</b><br><span class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg${(L.sale_bills || []).length ? ' · <span class="okc">✓ Bill ' + esc(L.sale_bills.map((b) => b.no).join(', ')) + '</span>' : ''}</span>${wp ? '<br><span class="cr" style="font-size:13px;font-weight:600">Weight pending</span>' : ''}</span>${wp ? '<span class="n muted">—</span>' : `<span class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}<br><span class="muted">profit</span></span>`}</button>`; }).join('') || '<p class="muted">No trip matches.</p>'}</div>`;
 }
 
 /* ---------- Vehicles ---------- */
@@ -561,7 +563,7 @@ function dashCharts(C) {
     tip: `Trip #${L.no} · ${L.date} · ${vehFmt(L.lorry) || 'no vehicle'}\n${L.item} · ${num(c.sk)} kg sold\nProfit ${inr(c.profit)}${c.sk ? ` (${c.profit < 0 ? '−₹' : '₹'}${Math.abs(c.profit / (c.sk / 100)).toFixed(0)}/q)` : ''}` }));
   const loss = last.filter(([, c]) => c.profit < 0).length;
   const profitCard = `<div class="card"><div class="row"><h3>Profit per trip</h3><span class="sp"></span><select data-act="ptrips" aria-label="How many trips" style="width:auto">${[[20, 'Last 20'], [40, 'Last 40'], [0, 'All trips']].map(([v, l]) => `<option value="${v}" ${v === ptrips ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <p class="muted">${last.length} trips · ${loss ? `<span class="dr">${loss} in loss</span>` : 'none in loss'}${skipped ? ` · ${skipped} waiting for weight not shown` : ''}. Tap a bar to open the trip.</p>${LC.signedBars(pts)}</div>`;
+    <p class="muted">${last.length} trips · ${loss ? `<span class="dr">${loss} in loss</span>` : 'none in loss'}${skipped ? ` · ${skipped} waiting for weight` : ''}</p>${LC.signedBars(pts)}</div>`;
 
   // 9. buy vs sale rate per day, for one item
   const items = ITEMS.filter((it) => C.some(([L]) => L.item === it));
@@ -574,24 +576,22 @@ function dashCharts(C) {
   const D9 = [...days.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, v]) => ({ d: v.d, buy: wavg(v.buy), sale: wavg(v.sale) }));
   const r = (v) => (v == null ? '–' : '₹' + Math.round(v).toLocaleString('en-IN') + '/q');
   const rateCard = `<div class="card"><div class="row"><h3>Buy rate vs sale rate</h3><span class="sp"></span><select data-act="ritem" aria-label="Item" style="width:auto">${items.map((x) => `<option ${x === it ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
-    <p class="muted">${esc(it)}, average ₹ per quintal each day (weighted by kg). The gap is our margin.</p>
+    <p class="muted">₹ per quintal, daily average</p>
     ${LC.lines(D9.map((x) => shortDate(x.d)), [{ name: 'Bought at', cls: 'c1', vals: D9.map((x) => x.buy) }, { name: 'Sold at', cls: 'c2', vals: D9.map((x) => x.sale) }],
       D9.map((x) => `${x.d} · ${it}\nBought at ${r(x.buy)}\nSold at ${r(x.sale)}${x.buy != null && x.sale != null ? `\nMargin ${x.sale - x.buy < 0 ? '−' : ''}₹${Math.abs(Math.round(x.sale - x.buy))}/q` : ''}`))}</div>`;
 
   // 10. item-wise share of sold quantity, with profit per item
   const per = ITEMS.map((x, i) => { const R = C.filter(([L]) => L.item === x); return { x, cls: 'c' + (i + 1), kg: R.reduce((s, [, c]) => s + c.sk, 0), profit: R.filter(([L]) => !waitW(L)).reduce((s, [, c]) => s + c.profit, 0), trips: R.length }; }).filter((p) => p.trips);
   const totKg = per.reduce((s, p) => s + p.kg, 0);
-  const itemCard = `<div class="card"><h3>Item-wise share</h3><p class="muted">Share of quantity sold, and profit from each item.</p>
-    ${LC.donut(per.map((p) => ({ label: p.x, v: p.kg, cls: p.cls, tip: `${p.x}\n${num(p.kg / 100)} q sold in ${p.trips} trip${p.trips === 1 ? '' : 's'}\nProfit ${inr(p.profit)}` })), `${num(totKg / 100)} q|sold in all`)}
-    <table style="margin-top:10px"><thead><tr><th>Item</th><th class="n">Trips</th><th class="n">Sold (q)</th><th class="n">Profit</th><th class="n">₹/q</th></tr></thead><tbody>${per.map((p) => `<tr><td>${esc(p.x)}</td><td class="n">${p.trips}</td><td class="n">${num(p.kg / 100)}</td><td class="n ${p.profit < 0 ? 'dr' : 'okc'}">${inr(p.profit)}</td><td class="n">${p.kg ? inr(p.profit / (p.kg / 100)) : '–'}</td></tr>`).join('')}</tbody></table></div>`;
+  const itemCard = `<div class="card"><h3>Item-wise share</h3><p class="muted">Quantity sold · profit in brackets</p>
+    ${LC.donut(per.map((p) => ({ label: p.x + ' (' + LC.inrS(p.profit) + ')', v: p.kg, cls: p.cls, tip: `${p.x}\n${num(p.kg / 100)} q sold in ${p.trips} trip${p.trips === 1 ? '' : 's'}\nProfit ${inr(p.profit)}${p.kg ? ' (' + inr(p.profit / (p.kg / 100)) + '/q)' : ''}` })), `${num(totKg / 100)} q|sold in all`)}</div>`;
 
   // 11. vehicle report
   const V = new Map();
   for (const [L, c] of C) { const k = L.lorry || '(vehicle pending)'; const v = V.get(k) || { k, trips: 0, kg: 0, kir: 0, profit: 0 }; v.trips++; v.kg += c.sk; if (!waitW(L)) { v.kir += c.kirayi; v.profit += c.profit; } V.set(k, v); }
   const VR = [...V.values()].sort((a, b) => b.trips - a.trips || b.kg - a.kg);
-  const vehCard = `<div class="card"><div class="row"><h3>Vehicle report</h3><span class="sp"></span><a href="#vehicles" class="muted" style="text-decoration:none">Vehicles ›</a></div><p class="muted">${VR.length} vehicles. Kirayi is our estimate (₹500/₹800 per ton).${skipped ? ' Kirayi and profit leave out trips waiting for weight.' : ''}</p>
-    ${LC.hbars(VR.slice(0, 8).map((v) => ({ label: vehFmt(v.k) || v.k, v: v.trips, text: v.trips + ' trip' + (v.trips === 1 ? '' : 's'), tip: `${vehFmt(v.k) || v.k}\n${v.trips} trips · ${num(v.kg)} kg sold\nKirayi ${inr(v.kir)} · Profit ${inr(v.profit)}` })))}
-    <div class="scroll" style="margin-top:10px"><table style="font-size:14px"><thead><tr><th>Vehicle</th><th class="n">Trips</th><th class="n">Sold kg</th><th class="n">Kirayi</th><th class="n">Profit</th></tr></thead><tbody>${VR.map((v) => `<tr><td>${esc(vehFmt(v.k) || v.k)}</td><td class="n">${v.trips}</td><td class="n">${num(v.kg)}</td><td class="n">${v.kir ? inr(v.kir) : '–'}</td><td class="n ${v.profit < 0 ? 'dr' : 'okc'}">${inr(v.profit)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  const vehCard = `<div class="card"><div class="row"><h3>Top vehicles</h3><span class="sp"></span><a href="#vehicles" class="muted" style="text-decoration:none">All ${VR.length} ›</a></div><p class="muted">Trips per vehicle</p>
+    ${LC.hbars(VR.slice(0, 7).map((v) => ({ label: vehFmt(v.k) || v.k, v: v.trips, text: v.trips + ' trip' + (v.trips === 1 ? '' : 's'), tip: `${vehFmt(v.k) || v.k}\n${v.trips} trips · ${num(v.kg)} kg sold\nKirayi ${inr(v.kir)} · Profit ${inr(v.profit)}` })))}</div>`;
 
   return `<div class="charts">${profitCard}${rateCard}${itemCard}${vehCard}</div>`;
 }
@@ -602,12 +602,13 @@ function todayCard() {
   const T = Object.values(D.loads).filter((L) => L.date === TODAY || (L.purchases || []).some((x) => x.date === TODAY)).sort((a, b) => n(a.no) - n(b.no));
   const M = Object.values(D.money).filter((m) => m.date === TODAY);
   const sum = (ty) => M.filter((m) => m.type === ty).reduce((s, m) => s + n(m.amount), 0);
-  const P = HTC.pending(D);
-  const k = (l, v, cls = '') => `<div><div class="l muted">${l}</div><div style="font-weight:800" class="${cls}">${v}</div></div>`;
-  return `<div class="card today"><div class="row"><h3>Today · ${esc(TODAY)}</h3></div>
-    <div class="grid" style="margin:8px 0">${k('Trips', T.length)}${k('Received', inr(sum('Received')), 'okc')}${k('Paid', inr(sum('Paid')), 'cr')}${k('Pending items', P.length, P.length ? 'dr' : '')}</div>
-    ${T.length ? `<div class="muted">Trips</div><ul>${T.map((L) => { const c = HTC.loadCalc(L, br); return `<li>${loadBtn(L.no)} ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${esc((L.sales || []).map((x) => x.acc).join(' + '))}${c.sk ? ' · ' + num(c.sk) + ' kg' : ''}</li>`; }).join('')}</ul>` : '<p class="muted" style="margin:0">No trips entered today yet.</p>'}
-    ${M.length ? `<div class="muted" style="margin-top:8px">Money</div><ul>${M.map((m) => `<li>${esc(m.type)} · ${esc(m.acc)} · <b>${inr(m.amount)}</b>${m.note ? ' · ' + esc(m.note) : ''}</li>`).join('')}</ul>` : ''}</div>`;
+  const rec = sum('Received'), paid = sum('Paid');
+  const stats = [[T.length + (T.length === 1 ? ' trip' : ' trips'), ''], [inr(rec) + ' received', rec ? 'okc' : 'muted'], [inr(paid) + ' paid', paid ? '' : 'muted']];
+  const rows = T.map((L) => { const c = HTC.loadCalc(L, br); return `<div class="trow">${loadBtn(L.no)}<span class="sp">${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br><span class="muted">${esc((L.sales || []).map((x) => x.acc).join(' + '))}</span></span><span class="n">${c.sk ? num(c.sk) + ' kg' : '<span class="cr">kg pending</span>'}</span></div>`; })
+    .concat(M.map((m) => `<div class="trow"><span class="tag ${m.type === 'Received' ? 'okc' : ''}">${esc(m.type)}</span><span class="sp">${esc(m.acc)}${m.note ? `<br><span class="muted">${esc(m.note)}</span>` : ''}</span><span class="n"><b>${inr(m.amount)}</b></span></div>`));
+  return `<div class="card today"><div class="row"><h3>Today</h3><span class="muted">${esc(TODAY)}</span></div>
+    <div class="tstats">${stats.map(([t, c]) => `<span class="${c}">${t}</span>`).join('')}</div>
+    ${rows.length ? `<div class="tlist">${rows.join('')}</div>` : '<p class="muted" style="margin:6px 0 0">Nothing entered today yet.</p>'}</div>`;
 }
 
 /* ---------- Dashboard ---------- */
@@ -628,12 +629,15 @@ function dashRows(C) {
   return R.slice().sort(by[dsort] || by['no-desc']);
 }
 function viewDash() {
-  const br = brokerRates(), Ls = loadsSorted(), C = Ls.map((L) => [L, HTC.loadCalc(L, br)]);
-  return `${dashCharts(C)}
-    <div class="card"><h3>All trips</h3><p class="muted">Kg gap = sold − bought. ${(() => { const s = dashRows(C).length; return s === C.length ? C.length + ' trips' : 'Showing ' + s + ' of ' + C.length + ' trips'; })()}</p>
+  const br = brokerRates(), C = loadsSorted().map((L) => [L, HTC.loadCalc(L, br)]);
+  return dashCharts(C);
+}
+function tripsTable() {
+  const br = brokerRates(), C = loadsSorted().map((L) => [L, HTC.loadCalc(L, br)]);
+  return `    <div class="card"><h3>All trips</h3><p class="muted">Kg gap = sold − bought. ${(() => { const s = dashRows(C).length; return s === C.length ? C.length + ' trips' : 'Showing ' + s + ' of ' + C.length + ' trips'; })()}</p>
     <div class="grid" style="margin-bottom:8px"><div><label for="dsort">Sort by</label><select id="dsort" data-act="dsort">${DSORTS.map(([v, l]) => `<option value="${v}" ${v === dsort ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div><label for="dfilter">Filter</label><input id="dfilter" data-act="dfilter" value="${esc(dfilter)}" placeholder="Party, lorry, item or date"></div></div><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Lorry</th><th>Item</th><th>Sold to</th><th class="n">Sold kg</th><th>Bought from</th><th class="n">Bought kg</th><th class="n">Kg gap</th><th class="n">Sale ₹</th><th class="n">Purchase ₹</th><th class="n">Margin ₹</th><th class="n">Kirayi ₹</th><th class="n">Brokerage ₹</th><th class="n">Profit ₹</th><th class="n">Profit ₹/q</th></tr></thead><tbody>
-    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + (n(x.extra) ? ' + ₹' + num(x.extra) : '') + ')').join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td></tr>`).join('')}
+    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + (n(x.extra) ? ' + ₹' + num(x.extra) : '') + ')').join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td>${(L.sales || []).some((x) => !n(x.kg)) ? '<td class="n muted" colspan="2">weight pending</td>' : `<td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td>`}</tr>`).join('')}
     </tbody></table></div></div>`;
 }
 
@@ -736,7 +740,7 @@ function render() {
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
   if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
-  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + todayCard() + viewPending() + viewDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : viewDash();
+  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + `<div class="homecols"><div>${todayCard()}</div><div>${viewPending()}</div></div>` + viewDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : viewDash();
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -781,6 +785,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'fill') await fillPending(+b.dataset.i);
     else if (a === 'mode') { mode = b.dataset.m; render(); }
     else if (a === 'plshow') { plshow = b.dataset.v; render(); }
+    else if (a === 'tview') { tview = b.dataset.v; render(); }
     else if (a === 'openload') showLoad(b.dataset.no);
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
     else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = ''; render(); }
