@@ -93,4 +93,14 @@ html.locked .fab,html.locked nav.tabs,html.locked #refreshbtn{display:none}
 .lc-hl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lc-ht{height:12px;background:var(--s2);border-radius:0 4px 4px 0}.lc-ht span{display:block;height:100%;background:var(--g);border-radius:0 4px 4px 0}
 .lc-tip{position:fixed;z-index:30;display:none;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.35;padding:7px 10px;border-radius:8px;max-width:280px;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .today .row{gap:10px}.today ul{margin:6px 0 0;padding-left:18px}.today li{margin:2px 0}
-.kpi2{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.kpi2 .card{margin:0}.kpi.small .v{font-size:19px}
+.sumrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:12px 4px;margin-bottom:12px}
+.sumrow>div{display:flex;flex-direction:column;padding:0 14px;border-left:1px solid var(--line)}.sumrow>div:first-child{border-left:0}
+.sumrow b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}.sumrow .muted{font-size:13px}
+@media(max-width:700px){.sumrow{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}.sumrow>div{border-left:0;padding:0 10px}.sumrow>div:last-child{grid-column:1/-1}}
+.homecols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;align-items:start}.homecols>div>.card:last-child{margin-bottom:0}.homecols .card{margin-top:0}
+.colh{display:flex;align-items:center;gap:8px;margin:2px 0 10px}.pill{background:var(--bad);color:#fff;font-size:12px;border-radius:10px;padding:1px 8px}
+.today .row{align-items:baseline;gap:8px}.tstats{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 4px;font-weight:700}
+.tlist{border-top:1px solid var(--line);margin-top:8px}.trow{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.trow:last-child{border-bottom:0}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--s2);min-width:72px;text-align:center}
+.top h1{white-space:nowrap}#refreshbtn{white-space:nowrap}
+@media (max-width:480px){#refreshbtn{font-size:0!important;padding:6px 9px!important}#refreshbtn::first-letter{font-size:16px}#lastupd{font-size:11px!important}}
