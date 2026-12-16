@@ -7,6 +7,7 @@ window.LEKKA_CONFIG = {
     projectId: 'ht-lekka',
     appId: '1:1082704784838:web:d77f75d9c94891493996c7',
   },
+  recaptchaKey: '6LcGMUkuAAAAAECpS6OUKcF8onvdcVhTOUXaI66c', // public site key; App Check for Gemini
   aiModel: 'gemini-3.8-flash', // reads purchase-bill photos (free tier, no billing needed)
   driveScript: '', // Apps Script web app URL (apps-script/Code.gs) that lists our sale bills in Drive
 };
