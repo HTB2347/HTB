@@ -17,15 +17,19 @@ function showUpd(at) { const t = new Date(at); if (isNaN(t)) return; $('#lastupd
 
 let lastTab = '';
 function homeTop() {
-  const br = brokerRates(); let m = 0, k = 0, b = 0, cnt = 0; const mm = TODAY.slice(3);
-  for (const L of Object.values(D.loads)) { const c = HTC.loadCalc(L, br); m += c.margin; k += c.kirayi; b += c.brok; if (String(L.date).slice(3) === mm) cnt++; }
-  const G = Object.values(HTC.ledgers(D)); const dr = G.filter((x) => x.side === 'Dr').reduce((s, x) => s + x.balance, 0), cr = G.filter((x) => x.side === 'Cr').reduce((s, x) => s + x.balance, 0);
-  const c = (l, v, cls = '', href = '') => `<a class="card kpi" ${href ? `href="${href}"` : ''} style="text-decoration:none;color:inherit;display:block"><div class="l">${l}</div><div class="v ${cls}">${v}</div></a>`;
-  return `<div class="homek">${c('Parties owe us', inr(dr), 'dr', '#parties')}${c('We owe parties', inr(cr), 'cr', '#parties')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : '', '#dashboard')}${c('Trips this month', cnt, '', '#trips')}</div>`;
+  const br = brokerRates(), mm = TODAY.slice(3); let sv = 0, pv = 0, m = 0, k = 0, b = 0, cnt = 0, all = 0;
+  for (const L of Object.values(D.loads)) { const c = HTC.loadCalc(L, br); all++; sv += c.sv; pv += c.pv; m += c.margin; k += c.kirayi; b += c.brok; if (String(L.date).slice(3) === mm) cnt++; }
+  const pend = HTC.pending(D).filter((p) => /weight/.test(p.kind)).length;
+  const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
+  const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
+  const c = (l, v, cls = '', href = '', sub = '') => `<a class="card kpi" ${href ? `href="${href}"` : ''} style="text-decoration:none;color:inherit;display:block"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</a>`;
+  const s2 = (l, v, cls = '', sub = '') => `<div class="card kpi small"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</div>`;
+  return `<div class="homek">${c('Parties owe us', inr(dr), 'dr', '#parties', DR.length + ' accounts')}${c('We owe parties', inr(cr), 'cr', '#parties', CR.length + ' accounts')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : 'okc', '', 'margin − kirayi − brokerage')}${c('Trips this month', cnt, '', '#trips', all + ' trips in all' + (pend ? ' · ' + pend + ' waiting for weight' : ''))}</div>
+    <div class="grid kpi2">${s2('Sales (karchu)', inr(sv))}${s2('Purchases (jama)', inr(pv))}${s2('Gross margin', inr(m), m < 0 ? 'dr' : 'okc')}${s2('Kirayi', inr(k), '', '₹500/₹800 per ton')}${s2('Brokerage', inr(b), '', 'Vinayaka ₹10/q · Soma ₹20/q')}</div>`;
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dashboard', '▲', 'Dashboard', 'all trips, profit ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -267,7 +271,7 @@ async function saveLoad(joinNo) {
   D.loads[String(c.no)] = c;
   const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
   await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : desc(old), desc(c));
-  toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = isNew ? '#pending' : '#dashboard'; render();
+  toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
 }
 
 /* ---------- Add: money form ---------- */
@@ -625,14 +629,7 @@ function dashRows(C) {
 }
 function viewDash() {
   const br = brokerRates(), Ls = loadsSorted(), C = Ls.map((L) => [L, HTC.loadCalc(L, br)]);
-  const t = C.reduce((s, [, c]) => ({ sv: s.sv + c.sv, pv: s.pv + c.pv, m: s.m + c.margin, k: s.k + c.kirayi, b: s.b + c.brok }), { sv: 0, pv: 0, m: 0, k: 0, b: 0 });
-  const mon = (ty) => Object.values(D.money).filter((m) => m.type === ty).reduce((s, m) => s + n(m.amount), 0);
-  const pend = HTC.pending(D).filter((p) => /weight/.test(p.kind)).length;
-  const k = (l, v, sub, cls = '') => `<div class="card kpi"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</div>`;
-  return `<div class="grid">${k('Trips till today', Ls.length, pend ? pend + ' waiting for weight' : 'all weights entered')}${k('Sales (karchu)', inr(t.sv))}${k('Purchases (jama)', inr(t.pv))}${k('Gross margin', inr(t.m), '', t.m < 0 ? 'dr' : 'okc')}
-    ${k('Kirayi', inr(t.k), '₹500/₹800 per ton')}${k('Brokerage', inr(t.b), 'Vinayaka ₹10/q · Soma ₹20/q')}${k('Net profit', inr(t.m - t.k - t.b), 'margin − kirayi − brokerage', t.m - t.k - t.b < 0 ? 'dr' : 'okc')}
-    ${(() => { const G = Object.values(HTC.ledgers(D)); const dr = G.filter((x) => x.side === 'Dr'), cr = G.filter((x) => x.side === 'Cr'); return k('Parties owe us (Dr)', inr(dr.reduce((s, x) => s + x.balance, 0)), dr.length + ' accounts, same as Parties tab', 'dr') + k('We owe parties (Cr)', inr(cr.reduce((s, x) => s + x.balance, 0)), cr.length + ' accounts, same as Parties tab', 'cr'); })()}</div>
-    ${dashCharts(C)}
+  return `${dashCharts(C)}
     <div class="card"><h3>All trips</h3><p class="muted">Kg gap = sold − bought. ${(() => { const s = dashRows(C).length; return s === C.length ? C.length + ' trips' : 'Showing ' + s + ' of ' + C.length + ' trips'; })()}</p>
     <div class="grid" style="margin-bottom:8px"><div><label for="dsort">Sort by</label><select id="dsort" data-act="dsort">${DSORTS.map(([v, l]) => `<option value="${v}" ${v === dsort ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div><label for="dfilter">Filter</label><input id="dfilter" data-act="dfilter" value="${esc(dfilter)}" placeholder="Party, lorry, item or date"></div></div><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Lorry</th><th>Item</th><th>Sold to</th><th class="n">Sold kg</th><th>Bought from</th><th class="n">Bought kg</th><th class="n">Kg gap</th><th class="n">Sale ₹</th><th class="n">Purchase ₹</th><th class="n">Margin ₹</th><th class="n">Kirayi ₹</th><th class="n">Brokerage ₹</th><th class="n">Profit ₹</th><th class="n">Profit ₹/q</th></tr></thead><tbody>
@@ -731,7 +728,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'dashboard', 'log', 'more', 'stock'].includes(h) ? h : 'pending';
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -739,7 +736,7 @@ function render() {
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
   if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
-  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + todayCard() + viewPending() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : viewDash();
+  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + todayCard() + viewPending() + viewDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : viewDash();
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -793,7 +790,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rmline') { F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
     else if (a === 'reviewload') $('#review').innerHTML = summaryHtml(cleanLoad(F));
     else if (a === 'saveload') { b.disabled = true; await saveLoad(b.dataset.join ? +b.dataset.join : null); }
-    else if (a === 'cancel') { F = null; busy = false; mode = 'entry'; location.hash = '#dashboard'; }
+    else if (a === 'cancel') { F = null; busy = false; mode = 'entry'; location.hash = '#pending'; }
     else if (a === 'savemoney') await saveMoney(false);
     else if (a === 'savemoney2') { b.disabled = true; await saveMoney(true); }
     else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); mode = 'load'; location.hash = '#add'; render(); }

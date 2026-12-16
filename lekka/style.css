@@ -93,3 +93,4 @@ html.locked .fab,html.locked nav.tabs,html.locked #refreshbtn{display:none}
 .lc-hl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lc-ht{height:12px;background:var(--s2);border-radius:0 4px 4px 0}.lc-ht span{display:block;height:100%;background:var(--g);border-radius:0 4px 4px 0}
 .lc-tip{position:fixed;z-index:30;display:none;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.35;padding:7px 10px;border-radius:8px;max-width:280px;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.2)}
 .today .row{gap:10px}.today ul{margin:6px 0 0;padding-left:18px}.today li{margin:2px 0}
+.kpi2{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.kpi2 .card{margin:0}.kpi.small .v{font-size:19px}
