@@ -51,6 +51,7 @@ h2{font-size:24px;font-weight:700;letter-spacing:-.3px}
 .tabs a.on{color:var(--ink)}.tabs a.on b{color:var(--g)}
 .fab{display:flex;position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--g);color:#fff;align-items:center;justify-content:center;font-size:30px;line-height:1;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:7}
 html.ontab-add .fab{display:none}
+html.locked .fab,html.locked nav.tabs,html.locked #refreshbtn{display:none}
 #view.enter{animation:nlin .22s ease-out}
 @keyframes nlin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .loadview{top:6vh;border-radius:18px 18px 0 0;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);animation:nlup .26s ease-out;padding-top:26px}
