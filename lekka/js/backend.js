@@ -5,7 +5,7 @@ import {
   initializeApp, getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, setDoc, updateDoc, getDoc, getDocFromServer, onSnapshot, runTransaction,
   connectAuthEmulator, connectFirestoreEmulator, signInWithCredential,
-  getAI, getGenerativeModel, GoogleAIBackend, initializeAppCheck, ReCaptchaV3Provider,
+  getAI, getGenerativeModel, GoogleAIBackend, initializeAppCheck, ReCaptchaEnterpriseProvider,
 } from '../vendor/firebase.js';
 
 const C = window.LEKKA_CONFIG || {};
@@ -23,9 +23,9 @@ if (!C.firebase || !C.firebase.apiKey) {
 }
 
 const app = initializeApp(C.firebase);
-// App Check: proves to Google that Gemini requests come from our own site (invisible reCAPTCHA v3).
+// App Check: proves to Google that Gemini requests come from our own site (invisible reCAPTCHA, Fraud Defense).
 if (C.recaptchaKey && !C.emulator) {
-  try { initializeAppCheck(app, { provider: new ReCaptchaV3Provider(C.recaptchaKey), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check', e); }
+  try { initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(C.recaptchaKey), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check', e); }
 }
 const auth = getAuth(app);
 // Keeps a copy of the books on this phone, so it opens and saves without internet.
