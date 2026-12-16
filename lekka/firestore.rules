@@ -1,0 +1,19 @@
+rules_version = '2';
+// HT Lekka database rules (paste into Firebase console → Firestore → Rules).
+// The real e-mail addresses are typed in the console only; this public copy has placeholders.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['OWNER@gmail.com', 'FATHER@gmail.com'];
+    }
+    // Change log and bill photos: can be added and read, never changed or deleted.
+    match /log/{id} { allow read, create: if allowed(); }
+    match /photos/{id} { allow read, create: if allowed() && request.resource.data.data is string && request.resource.data.data.size() < 1000000; }
+    // The books: read, add, change. Nothing can ever be deleted.
+    match /{col}/{id} {
+      allow read, create, update: if allowed() && col in ['loads', 'money', 'goods', 'bills', 'accounts', 'meta'];
+    }
+  }
+}
