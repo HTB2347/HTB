@@ -9,6 +9,6 @@ window.LEKKA_CONFIG = {
   },
   recaptchaKey: '6LcGMUkuAAAAAECpS6OUKcF8onvdcVhTOUXaI66c', // public site key; App Check for Gemini
   aiModel: 'gemini-3.8-flash', // reads purchase-bill photos (free tier, no billing needed)
-  driveScript: '', // Apps Script web app URL (apps-script/Code.gs) that lists our sale bills in Drive
+  driveScript: 'https://script.google.com/macros/s/AKfycbzaqOqZufKBVS35BGQi-DnwksBdBs37TL_AQbjuBmsU9_O-ciA0gchFxNCfqLdlofYfkQ/exec', // Apps Script web app URL (apps-script/Code.gs) that lists our sale bills in Drive
 };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
