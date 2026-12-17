@@ -2,9 +2,8 @@
 // bill-photo reading (Gemini), downloads and the sale bills in Drive.
 // It hands one `api` object to startLekka() in app.js once the person is signed in.
 import {
-  initializeApp, getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  initializeApp, getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, setDoc, updateDoc, getDoc, getDocFromServer, onSnapshot, runTransaction,
-  connectAuthEmulator, connectFirestoreEmulator, signInWithCredential,
   getAI, getGenerativeModel, GoogleAIBackend, initializeAppCheck, ReCaptchaEnterpriseProvider,
 } from '../vendor/firebase.js';
 
@@ -24,17 +23,12 @@ if (!C.firebase || !C.firebase.apiKey) {
 
 const app = initializeApp(C.firebase);
 // App Check: proves to Google that Gemini requests come from our own site (invisible reCAPTCHA, Fraud Defense).
-if (C.recaptchaKey && !C.emulator) {
+if (C.recaptchaKey) {
   try { initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(C.recaptchaKey), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check', e); }
 }
 const auth = getAuth(app);
 // Keeps a copy of the books on this phone, so it opens and saves without internet.
 const fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
-
-if (C.emulator) { // testing on a computer only, never on the live site
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099'); connectFirestoreEmulator(fs, '127.0.0.1', 8080);
-  if (C.testEmail) signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: C.testEmail, email: C.testEmail, email_verified: true })));
-}
 
 /* ---------- database, same shape the app always used: db.doc(path) and db.collection(name) ---------- */
 // A save is applied on this phone at once. If the internet is slow or off we stop waiting
@@ -173,11 +167,10 @@ provider.setCustomParameters({ prompt: 'select_account' });
 async function signIn() {
   try { await signInWithPopup(auth, provider); }
   catch (e) {
-    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, provider);
+    if (e.code === 'auth/popup-blocked') toast('Allow pop-ups for this page, then tap Sign in again.');
     else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Sign-in failed: ' + e.code);
   }
 }
-getRedirectResult(auth).catch(() => {});
 let started = false;
 const listeners = new Set();
 addEventListener('online', () => listeners.forEach((f) => f())); addEventListener('offline', () => listeners.forEach((f) => f()));
