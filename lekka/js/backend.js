@@ -127,6 +127,16 @@ if (C.aiModel) {
 /* ---------- downloads (statement PDF, backup, stock register) ---------- */
 const downloads = {
   async save({ filename, data }) {
+    // Phones (iPhone): open the share sheet with the real file, so the PDF is saved or sent as a file
+    // and never opened as a blob: page (Safari prints that address on the page when shared from there).
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    if (mobile && navigator.canShare) {
+      const file = new File([data], filename, { type: data.type || 'application/octet-stream' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: filename }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+    }
     const url = URL.createObjectURL(data), a = document.createElement('a');
     a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
