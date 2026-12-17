@@ -479,6 +479,7 @@ async function ledgerPdf(acc) {
 }
 /* ---------- Parties ---------- */
 let pfilter = '';
+let pside = 'all';
 function viewParties() {
   const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
   if (openParty && LG[openParty]) {
@@ -492,12 +493,15 @@ function viewParties() {
   }
   const all = Object.values(LG).sort((a, b) => a.acc.localeCompare(b.acc));
   const dr = all.filter((x) => x.side === 'Dr'), cr = all.filter((x) => x.side === 'Cr');
-  const f = pfilter.toLowerCase(), shown = all.filter((x) => !f || x.acc.toLowerCase().includes(f) || String(folio[x.acc] || '') === f);
+  const f = pfilter.toLowerCase(), shown = all.filter((x) => (pside === 'all' || x.side === pside) && (!f || x.acc.toLowerCase().includes(f) || String(folio[x.acc] || '') === f));
+  if (pside === 'Dr' || pside === 'Cr') shown.sort((a, b) => b.balance - a.balance);
+  const nil = all.length - dr.length - cr.length;
+  const seg = `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));max-width:560px;margin-bottom:8px">${[['all', 'All', all.length], ['Dr', 'Debtors', dr.length], ['Cr', 'Creditors', cr.length], ['Nil', 'Settled', nil]].map(([k, t, c]) => `<button class="${pside === k ? 'on' : ''}" data-act="pside" data-v="${k}">${t} (${c})</button>`).join('')}</div>`;
   return `<div class="grid" style="margin-bottom:12px"><div class="card kpi"><div class="l">Parties owe us (Dr)</div><div class="v dr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${dr.length} accounts</div></div>
     <div class="card kpi"><div class="l">We owe parties (Cr)</div><div class="v cr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${cr.length} accounts</div></div>
     <div class="card kpi"><div class="l">Settled</div><div class="v okc">${all.length - dr.length - cr.length}</div><div class="l">of ${all.length} accounts</div></div></div>
-    <input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="margin-bottom:8px">
-    <div class="card list" style="padding:4px 10px">${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'dr' : x.side === 'Cr' ? 'cr' : 'okc'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
+    ${seg}<input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="margin-bottom:8px">
+    <div class="card list" style="padding:4px 10px">${shown.length ? '' : '<p class="muted">No party matches.</p>'}${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'dr' : x.side === 'Cr' ? 'cr' : 'okc'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
 }
 
 
@@ -786,6 +790,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'mode') { mode = b.dataset.m; render(); }
     else if (a === 'plshow') { plshow = b.dataset.v; render(); }
     else if (a === 'tview') { tview = b.dataset.v; render(); }
+    else if (a === 'pside') { pside = b.dataset.v; render(); }
     else if (a === 'openload') showLoad(b.dataset.no);
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
     else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = ''; render(); }
