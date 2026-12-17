@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-17T08:12:00Z';
+const APP_RELEASED = '2026-12-17T15:08:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
@@ -468,13 +468,25 @@ function showBill(id) {
   img.onerror = () => { const p = document.createElement('p'); p.style.color = '#fff'; p.textContent = 'Could not load the photo.'; img.replaceWith(p); };
   o.append(bar, img); o.onclick = (e) => { if (e.target === o) o.remove(); }; document.body.appendChild(o);
 }
-const loadScript = (src) => new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Could not load the PDF maker')); document.head.appendChild(s); });
+// Loads a library once. Same promise for every caller, so a second tap waits for the first load;
+// a failed load is forgotten so the next tap tries again.
+const loadScript = (src, ready) => {
+  loadScript.p = loadScript.p || {};
+  if (ready && ready()) return Promise.resolve();
+  if (!loadScript.p[src]) loadScript.p[src] = new Promise((ok, bad) => {
+    const s = document.createElement('script'); s.src = src;
+    s.onload = () => (!ready || ready()) ? ok() : bad(new Error('PDF maker did not start, tap again'));
+    s.onerror = () => bad(new Error('Could not load the PDF maker, check internet and tap again'));
+    document.head.appendChild(s);
+  }).catch((e) => { delete loadScript.p[src]; document.querySelectorAll(`script[src="${src}"]`).forEach((x) => x.remove()); throw e; });
+  return loadScript.p[src];
+};
 /* ---------- Party statement PDF ---------- */
 async function ledgerPdf(acc) {
   const btn = $('#pdfbtn'); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
   try {
-    await loadScript('vendor/jspdf.umd.min.js');
-    await loadScript('vendor/html2canvas.min.js');
+    await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+    await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
     const blob = await ST.pdf(acc, D, esc, TODAY);
     await downloads.save({ filename: `Statement - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`, data: blob });
     toast('PDF ready');
