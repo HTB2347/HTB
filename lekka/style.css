@@ -104,3 +104,4 @@ html.locked .fab,html.locked nav.tabs,html.locked #refreshbtn{display:none}
 .tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--s2);min-width:72px;text-align:center}
 .top h1{white-space:nowrap}#refreshbtn{white-space:nowrap}
 @media (max-width:480px){#refreshbtn{font-size:0!important;padding:6px 9px!important}#refreshbtn::first-letter{font-size:16px}#lastupd{font-size:11px!important}}
+.bdr{color:var(--ok)}.bcr{color:var(--bad)}

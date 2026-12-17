@@ -23,7 +23,7 @@ function homeTop() {
   const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
   const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
   const c = (l, v, cls = '', href = '', sub = '') => `<a class="card kpi" ${href ? `href="${href}"` : ''} style="text-decoration:none;color:inherit;display:block"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</a>`;
-    return `<div class="homek">${c('Parties owe us', inr(dr), 'dr', '#parties', DR.length + ' accounts')}${c('We owe parties', inr(cr), 'cr', '#parties', CR.length + ' accounts')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : 'okc', '', 'margin − kirayi − brokerage')}${c('Trips this month', cnt, '', '#trips', all + ' trips in all' + (pend ? ' · ' + pend + ' waiting for weight' : ''))}</div>
+    return `<div class="homek">${c('Parties owe us', inr(dr), 'bdr', '#parties', DR.length + ' accounts')}${c('We owe parties', inr(cr), 'bcr', '#parties', CR.length + ' accounts')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : 'okc', '', 'margin − kirayi − brokerage')}${c('Trips this month', cnt, '', '#trips', all + ' trips in all' + (pend ? ' · ' + pend + ' waiting for weight' : ''))}</div>
     <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>`;
 }
 function viewMore() {
@@ -486,7 +486,7 @@ function viewParties() {
     const x = LG[openParty];
     return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="back">← Parties</button><span class="sp"></span>${downloads ? '<button data-act="ledgerpdf" id="pdfbtn">Download statement PDF</button>' : ''}</div>
      <div class="card"><h2>${esc(x.acc)}</h2><p class="muted">Folio ${esc(folio[x.acc] || '–')} · Jama ${inr(x.jama)} · Karchu ${inr(x.karchu)}</p>
-     <div class="kpi"><div class="v ${x.side === 'Dr' ? 'dr' : x.side === 'Cr' ? 'cr' : 'okc'}">${x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' ' + x.side}</div><div class="l">${x.side === 'Dr' ? 'Party owes Hanuman Traders' : x.side === 'Cr' ? 'Hanuman Traders owes party' : 'Nil balance'}</div></div></div>
+     <div class="kpi"><div class="v ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' ' + x.side}</div><div class="l">${x.side === 'Dr' ? 'Party owes Hanuman Traders' : x.side === 'Cr' ? 'Hanuman Traders owes party' : 'Nil balance'}</div></div></div>
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
      ${x.rows.map((e, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(e.bal) > 0.5 ? inr(Math.abs(e.bal)) + (e.bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
      </tbody></table></div>`;
@@ -497,11 +497,11 @@ function viewParties() {
   if (pside === 'Dr' || pside === 'Cr') shown.sort((a, b) => b.balance - a.balance);
   const nil = all.length - dr.length - cr.length;
   const seg = `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));max-width:560px;margin-bottom:8px">${[['all', 'All', all.length], ['Dr', 'Debtors', dr.length], ['Cr', 'Creditors', cr.length], ['Nil', 'Settled', nil]].map(([k, t, c]) => `<button class="${pside === k ? 'on' : ''}" data-act="pside" data-v="${k}">${t} (${c})</button>`).join('')}</div>`;
-  return `<div class="grid" style="margin-bottom:12px"><div class="card kpi"><div class="l">Parties owe us (Dr)</div><div class="v dr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${dr.length} accounts</div></div>
-    <div class="card kpi"><div class="l">We owe parties (Cr)</div><div class="v cr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${cr.length} accounts</div></div>
-    <div class="card kpi"><div class="l">Settled</div><div class="v okc">${all.length - dr.length - cr.length}</div><div class="l">of ${all.length} accounts</div></div></div>
+  return `<div class="grid" style="margin-bottom:12px"><div class="card kpi"><div class="l">Parties owe us (Dr)</div><div class="v bdr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${dr.length} accounts</div></div>
+    <div class="card kpi"><div class="l">We owe parties (Cr)</div><div class="v bcr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${cr.length} accounts</div></div>
+    <div class="card kpi"><div class="l">Settled</div><div class="v">${all.length - dr.length - cr.length}</div><div class="l">of ${all.length} accounts</div></div></div>
     ${seg}<input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="margin-bottom:8px">
-    <div class="card list" style="padding:4px 10px">${shown.length ? '' : '<p class="muted">No party matches.</p>'}${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'dr' : x.side === 'Cr' ? 'cr' : 'okc'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
+    <div class="card list" style="padding:4px 10px">${shown.length ? '' : '<p class="muted">No party matches.</p>'}${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
 }
 
 
