@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-17T07:28:00Z';
+const APP_RELEASED = '2026-12-17T08:12:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
@@ -447,7 +447,7 @@ async function saveBill() {
   B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved'); render();
 }
 
-/* ---------- Ledger PDF ---------- */
+/* ---------- Bill photos ---------- */
 const downloads = api.downloads, assets = api.photos; let billFile = null;
 async function uploadBillPhoto(id, f) {
   if (!assets) return toast('Photo upload is not available here');
@@ -469,6 +469,7 @@ function showBill(id) {
   o.append(bar, img); o.onclick = (e) => { if (e.target === o) o.remove(); }; document.body.appendChild(o);
 }
 const loadScript = (src) => new Promise((ok, bad) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Could not load the PDF maker')); document.head.appendChild(s); });
+/* ---------- Party statement PDF ---------- */
 async function ledgerPdf(acc) {
   const btn = $('#pdfbtn'); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
   try {
@@ -557,7 +558,7 @@ function viewVehicles() {
     <div class="card list" style="padding:4px 10px">${shown.map((x) => `<button class="rowbtn" data-act="veh" data-v="${esc(x.k)}"><span class="sp"><b>${esc(vehFmt(x.k))}</b><br><span class="muted">${x.Ls.length} trip${x.Ls.length === 1 ? '' : 's'} · ${esc(x.first)}${x.first !== x.last ? ' to ' + esc(x.last) : ''}</span></span><span class="n">${num(x.kg)} kg<br><span class="muted">sold</span></span></button>`).join('') || '<p class="muted">No vehicle matches.</p>'}</div>`;
 }
 
-/* ---------- Dashboard charts ---------- */
+/* ---------- Home charts ---------- */
 let ritem = '', ptrips = 40;
 const wavg = (lines) => { let kg = 0, v = 0, cnt = 0, plain = 0; for (const x of lines || []) { if (!n(x.rate)) continue; cnt++; plain += n(x.rate); if (n(x.kg)) { kg += n(x.kg); v += n(x.kg) * n(x.rate); } } return kg ? v / kg : cnt ? plain / cnt : null; };
 const shortDate = (d) => String(d || '').slice(0, 5);
@@ -618,7 +619,7 @@ function todayCard() {
     ${rows.length ? `<div class="tlist">${rows.join('')}</div>` : '<p class="muted" style="margin:6px 0 0">Nothing entered today yet.</p>'}</div>`;
 }
 
-/* ---------- Dashboard ---------- */
+/* ---------- Trips table (Trips tab) ---------- */
 const tripWord = (s) => String(s ?? '').replace(/\bLoads\b/g, 'Trips').replace(/\bloads\b/g, 'trips').replace(/\bLoad\b/g, 'Trip').replace(/\bload\b/g, 'trip');
 let dsort = 'no-desc', dfilter = '';
 const DSORTS = [['no-desc', 'Trip # (newest first)'], ['no-asc', 'Trip # (oldest first)'], ['date-desc', 'Date (newest first)'], ['date-asc', 'Date (oldest first)'], ['lorry', 'Lorry (A to Z)'], ['item', 'Item (A to Z)'], ['sold', 'Sold to (A to Z)'], ['sk-desc', 'Sold kg (high to low)'], ['gap-asc', 'Kg gap (low to high)'], ['sv-desc', 'Sale ₹ (high to low)'], ['profit-desc', 'Profit (high to low)'], ['profit-asc', 'Profit (low to high)'], ['pq-desc', 'Profit ₹/q (high to low)'], ['pq-asc', 'Profit ₹/q (low to high)']];
@@ -657,21 +658,6 @@ function viewLog() {
     <input placeholder="Search party, trip #, date or what changed" data-act="lfilter" value="${esc(lfilter)}" style="margin-bottom:8px">
     <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Trip / party</th><th>What changed</th><th>Old</th><th>New</th></tr></thead><tbody>
     ${rows.map((l) => `<tr><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${esc(tripWord(l.where))}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`).join('')}</tbody></table></div></div>`;
-}
-
-/* ---------- who owes us longest ---------- */
-function dayNum(d) { const [dd, mm, yy] = String(d || '').split('-').map(Number); return yy ? Date.UTC(yy, mm - 1, dd) / 864e5 : NaN; }
-function owesLongest() {
-  const today = dayNum(TODAY), G = Object.values(HTC.ledgers(D)).filter((x) => x.side === 'Dr' && x.balance >= 1);
-  if (!G.length) return '';
-  const rows = G.map((x) => {
-    const paid = x.rows.filter((e) => !e.qty && e.jama > 0 && !e.lorry);
-    const last = paid.length ? paid[paid.length - 1].date : '';
-    const since = last || (x.rows.find((e) => e.karchu > 0) || {}).date || '';
-    return { acc: x.acc, bal: x.balance, last, days: Math.max(0, Math.round(today - dayNum(since))) };
-  }).sort((a, b) => b.days - a.days || b.bal - a.bal).slice(0, 5);
-  return `<div class="card"><div class="row" style="margin-bottom:4px"><h3>Who owes us longest</h3><span class="sp"></span><a href="#parties" class="muted" style="text-decoration:none">All parties ›</a></div>
-   ${rows.map((r) => `<button class="rowbtn" data-act="goparty" data-a="${esc(r.acc)}" style="width:100%;background:transparent;color:var(--ink);text-align:left;border-bottom:1px solid var(--line);border-radius:0;display:flex;gap:10px;padding:11px 2px;font-weight:400;min-height:0"><span style="flex:1"><b style="font-weight:600">${esc(r.acc)}</b><br><span class="muted">${r.last ? 'Last payment ' + esc(r.last) + ' · ' + r.days + ' days ago' : 'No payment yet · ' + r.days + ' days'}</span></span><span class="n dr" style="font-weight:600">${inr(r.bal)}</span></button>`).join('')}</div>`;
 }
 
 /* ---------- backup ---------- */
