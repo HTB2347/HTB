@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-18T04:24:00Z';
+const APP_RELEASED = '2026-12-18T05:54:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
@@ -493,9 +493,33 @@ async function ledgerPdf(acc) {
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
   if (btn) { btn.disabled = false; btn.textContent = 'Download statement PDF'; }
 }
+/* ---------- All-parties balance PDF (follows the Parties filter and search) ---------- */
+const PSIDE = { all: 'All parties', Dr: 'Karchu – parties owe us', Cr: 'Jama – we owe parties', Nil: 'Settled parties' };
+async function partiesPdf() {
+  const btn = $('#ppdfbtn'); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
+  try {
+    const { shown, folio } = partiesShown();
+    if (!shown.length) throw new Error('no party in this list');
+    await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+    await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
+    const view = PSIDE[pside] + (pfilter ? ` (search: ${pfilter})` : '');
+    const blob = await ST.summaryPdf(shown, folio, esc, TODAY, view);
+    await downloads.save({ filename: `Party balances - ${PSIDE[pside].split(' – ')[0]} - ${TODAY}.pdf`, data: blob });
+    toast('PDF ready');
+  } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
+  if (btn) { btn.disabled = false; btn.textContent = '⬇ PDF'; }
+}
 /* ---------- Parties ---------- */
 let pfilter = '';
 let pside = 'all';
+// The parties the list shows now: chosen filter (All/Karchu/Jama/Settled) and search.
+function partiesShown(LG, folio) {
+  if (!LG) { LG = HTC.ledgers(D); folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio; }
+  const all = Object.values(LG).sort((a, b) => a.acc.localeCompare(b.acc));
+  const f = pfilter.toLowerCase(), shown = all.filter((x) => (pside === 'all' || x.side === pside) && (!f || x.acc.toLowerCase().includes(f) || String(folio[x.acc] || '') === f));
+  if (pside === 'Dr' || pside === 'Cr') shown.sort((a, b) => b.balance - a.balance);
+  return { all, shown, folio };
+}
 function viewParties() {
   const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
   if (openParty && LG[openParty]) {
@@ -507,16 +531,14 @@ function viewParties() {
      ${x.rows.map((e, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(e.bal) > 0.5 ? inr(Math.abs(e.bal)) + (e.bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
      </tbody></table></div>`;
   }
-  const all = Object.values(LG).sort((a, b) => a.acc.localeCompare(b.acc));
+  const { all, shown } = partiesShown(LG, folio);
   const dr = all.filter((x) => x.side === 'Dr'), cr = all.filter((x) => x.side === 'Cr');
-  const f = pfilter.toLowerCase(), shown = all.filter((x) => (pside === 'all' || x.side === pside) && (!f || x.acc.toLowerCase().includes(f) || String(folio[x.acc] || '') === f));
-  if (pside === 'Dr' || pside === 'Cr') shown.sort((a, b) => b.balance - a.balance);
   const nil = all.length - dr.length - cr.length;
   const seg = `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));max-width:560px;margin-bottom:8px">${[['all', 'All', all.length], ['Dr', 'Karchu', dr.length], ['Cr', 'Jama', cr.length], ['Nil', 'Settled', nil]].map(([k, t, c]) => `<button class="${pside === k ? 'on' : ''}" data-act="pside" data-v="${k}">${t} (${c})</button>`).join('')}</div>`;
   return `<div class="grid" style="margin-bottom:12px"><div class="card kpi"><div class="l">Parties owe us (Karchu)</div><div class="v bdr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${dr.length} accounts</div></div>
     <div class="card kpi"><div class="l">We owe parties (Jama)</div><div class="v bcr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${cr.length} accounts</div></div>
     <div class="card kpi"><div class="l">Settled</div><div class="v">${all.length - dr.length - cr.length}</div><div class="l">of ${all.length} accounts</div></div></div>
-    ${seg}<input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="margin-bottom:8px">
+    ${seg}<div class="row" style="margin-bottom:8px;gap:8px;flex-wrap:nowrap"><input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="flex:1;min-width:0">${downloads ? '<button data-act="partiespdf" id="ppdfbtn" title="Download a PDF of the parties in this list" style="white-space:nowrap">⬇ PDF</button>' : ''}</div>
     <div class="card list" style="padding:4px 10px">${shown.length ? '' : '<p class="muted">No party matches.</p>'}${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
 }
 
@@ -816,6 +838,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
+    else if (a === 'partiespdf') await partiesPdf();
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to trip #' + sel.value); render(); }
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
