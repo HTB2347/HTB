@@ -43,7 +43,7 @@ const ST = (() => {
  <div>for <b class=g>HANUMAN TRADERS</b><div class=sig>Authorised Signatory<br><span style="font-size:8pt;color:#555">(Prop. Mittapalli Suneetha)</span></div></div></div>`;
   }
   // blocks: {t:'row', h:html} rows go in a table; {t:'div', h:html, keep:true} plain blocks
-  function paginate(host, headHtml, blocks, endHtml, footH) {
+  function paginate(host, headHtml, blocks, endHtml, th = TH, note = 'This is a computer generated statement.') {
     const pages = []; let page, box, tbody;
     const newPage = (first) => {
       page = document.createElement('div'); page.className = 'stp'; host.appendChild(page); pages.push(page);
@@ -51,7 +51,7 @@ const ST = (() => {
       box = page.querySelector('.box'); tbody = null;
     };
     const fits = () => page.scrollHeight <= page.clientHeight;
-    const table = () => { const t = document.createElement('table'); t.innerHTML = TH + '<tbody></tbody>'; box.appendChild(t); tbody = t.querySelector('tbody'); };
+    const table = () => { const t = document.createElement('table'); t.innerHTML = th + '<tbody></tbody>'; box.appendChild(t); tbody = t.querySelector('tbody'); };
     newPage(true);
     for (const b of blocks) {
       if (b.t === 'row') {
@@ -65,7 +65,7 @@ const ST = (() => {
       }
     }
     const e = document.createElement('div'); e.innerHTML = endHtml; box.appendChild(e);
-    const small = document.createElement('div'); small.className = 'small'; small.textContent = 'This is a computer generated statement.'; page.appendChild(small);
+    const small = document.createElement('div'); small.className = 'small'; small.textContent = note; page.appendChild(small);
     if (!fits()) { e.remove(); small.remove(); newPage(false); box.appendChild(e); page.appendChild(small); }
     return pages;
   }
@@ -115,15 +115,31 @@ const ST = (() => {
     blocks.push({ t: 'div', h: `<div class=sec>SUMMARY – PARTY-WISE BALANCE</div><table><thead><tr><th style="width:6%">No.</th><th>Party</th><th style="width:12%" class=c>Vehicles</th><th style="width:30%" class=r><span style="font-weight:normal;font-size:7.8pt">Cr = Jama &nbsp;·&nbsp; Dr = Karchu</span><br>Balance (₹)</th></tr></thead><tbody>${summ.map((s, i) => `<tr><td class=c>${i + 1}</td><td>${esc(s[0])}</td><td class=c>${s[1]}</td><td class=r>${bs(s[2])}</td></tr>`).join('')}<tr class=gt><td></td><td>${esc(party)} – TOTAL</td><td class=c>${summ.reduce((a, s) => a + s[1], 0)}</td><td class=r>${bs(G)}</td></tr></tbody></table>` });
     return { title: 'STATEMENT OF ACCOUNT – PARTY-WISE', head: header(esc, today, 'STATEMENT OF ACCOUNT – PARTY-WISE', party, addr, folio, period, bs(G)), blocks, end: ending(esc, label, Math.abs(G)), broker: true };
   }
-  async function pdf(acc, D, esc, today) {
-    const s = build(acc, D, esc, today);
+  async function make(s) {
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:718px;z-index:-1';
     const st = document.createElement('style'); st.textContent = CSS.replace('${FOOT}', s.broker ? '74' : '100'); host.appendChild(st); document.body.appendChild(host);
     try {
       const imgs = []; host.insertAdjacentHTML('beforeend', '<div class=stp style="height:auto"><img src="' + LOGO + '"></div>'); await new Promise((r) => { const im = host.querySelector('img'); if (im.complete) r(); else { im.onload = r; im.onerror = r; } }); host.lastElementChild.remove();
-      const pages = paginate(host, s.head, s.blocks, s.end);
+      const pages = paginate(host, s.head, s.blocks, s.end, s.th, s.note);
       return await render(pages);
     } finally { host.remove(); }
   }
-  return { pdf, build };
+  const pdf = (acc, D, esc, today) => make(build(acc, D, esc, today));
+  // All-parties balance summary. list = ledgers shown on the Parties tab ({acc, jama, karchu, balance, side}).
+  function summary(list, folio, esc, today, view) {
+    const th = `<thead><tr><th style="width:6%" class=c>No.</th><th style="width:8%" class=c>Folio</th><th>Party</th><th style="width:16%" class=r>Credit / Jama<br>(₹)</th><th style="width:16%" class=r>Debit / Karchu<br>(₹)</th><th style="width:19%" class=r>Balance (₹)</th></tr></thead>`;
+    const dr = list.filter((x) => x.side === 'Dr'), cr = list.filter((x) => x.side === 'Cr');
+    const sDr = dr.reduce((a, x) => a + x.balance, 0), sCr = cr.reduce((a, x) => a + x.balance, 0), net = sDr - sCr;
+    const tj = list.reduce((a, x) => a + x.jama, 0), tk = list.reduce((a, x) => a + x.karchu, 0);
+    const head = `<style>.stp td{padding:3.5px 3px}</style><div class=stop><span>GSTIN: 36CAMPM4268G1ZC</span><span>Cell : 9885090705, 8106777006</span></div><div class="box">
+ <div class=head><img src="${LOGO}"><div class=t><h1>HANUMAN TRADERS</h1><div class=a>V.M.BANJAR, Penuballi Mandal, Khammam Dt., T.S. – 507302</div><div class=p>Prop. : Mittapalli Suneetha</div></div></div>
+ <div class=title>PARTY BALANCES – SUMMARY</div><div class=info><div><span class=lbl>Showing</span>: <b>${esc(view)}</b><br><span class=lbl>Parties</span>: <b>${list.length}</b><br><span class=lbl>As on</span>: <b>${esc(today)}</b></div>
+ <div><span class=lbl style="width:150px">Parties owe us (Karchu)</span>: <b>₹ ${inr(sDr)}</b> <span style="color:#555">(${dr.length})</span><br><span class=lbl style="width:150px">We owe parties (Jama)</span>: <b>₹ ${inr(sCr)}</b> <span style="color:#555">(${cr.length})</span><br><span class=lbl style="width:150px">Net balance</span>: <b>₹ ${bs(net)}</b></div></div></div>`;
+    const blocks = list.map((x, i) => ({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td class=c>${esc(folio[x.acc] || '')}</td><td>${esc(x.acc)}</td><td class=r>${x.jama ? inr(x.jama) : ''}</td><td class=r>${x.karchu ? inr(x.karchu) : ''}</td><td class=r>${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</td></tr>` }));
+    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td></td><td class=r>Total</td><td class=r>${inr(tj)}</td><td class=r>${inr(tk)}</td><td class=r>${bs(net)}</td></tr>` });
+    const end = '';
+    return { head, blocks, end, th, note: 'Prepared from the books of Hanuman Traders. Computer generated.' };
+  }
+  const summaryPdf = (list, folio, esc, today, view) => make(summary(list, folio, esc, today, view));
+  return { pdf, build, summaryPdf };
 })();

@@ -31,12 +31,18 @@ const auth = getAuth(app);
 const fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
 
 /* ---------- database, same shape the app always used: db.doc(path) and db.collection(name) ---------- */
-// A save is applied on this phone at once. If the internet is slow or off we stop waiting
-// after a few seconds; Firestore sends it by itself when the connection is back.
+// A save is applied on this phone at once. If the server is slow to confirm we stop waiting
+// after a few seconds; Firestore sends it by itself. The "no internet" note shows only when the
+// phone really is offline; a slow connection (just opened, weak signal) gets a softer note,
+// and a "Saved ✓" when the server confirms.
+let slowNote = false;
 async function written(p) {
   p.catch((e) => toast('Could not save: ' + (e.code === 'permission-denied' ? 'not allowed' : e.message)));
-  const ok = await Promise.race([p.then(() => true), sleep(4000).then(() => false)]);
-  if (!ok) toast('Saved on this phone. It will reach the server when the internet is back.');
+  const ok = await Promise.race([p.then(() => true), sleep(6000).then(() => false)]);
+  if (ok || slowNote) return;
+  slowNote = true;
+  toast(navigator.onLine ? 'Saved on this phone. Sending to the server (slow connection)…' : 'Saved on this phone. It will reach the server when the internet is back.');
+  p.then(() => { slowNote = false; toast('Saved ✓ reached the server'); }, () => { slowNote = false; });
 }
 const touch = () => written(setDoc(doc(fs, 'meta/updated'), { at: new Date().toISOString() }));
 const snapOf = (s) => ({ id: s.id, exists: s.exists(), data: () => s.data() });
