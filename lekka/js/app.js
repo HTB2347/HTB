@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-18T11:56:00Z';
+const APP_RELEASED = '2026-12-18T12:10:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
@@ -31,7 +31,7 @@ function homeTop() {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -702,6 +702,45 @@ function tripsTable() {
 }
 
 let lfilter = '';
+/* ---------- Payments (paid / received) list, with edit ---------- */
+let payfilter = '', payside = 'all', payfrom = '', payto = '';
+function viewPayments() {
+  const all = Object.entries(D.money).filter(([, m]) => m.type === 'Paid' || m.type === 'Received')
+    .sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)) || n(b[1].seq) - n(a[1].seq));
+  const f = payfilter.toLowerCase().replace(/[\s,₹]/g, ''), fk = payfrom ? HTC.dkey(fromIso(payfrom)) : '', tk = payto ? HTC.dkey(fromIso(payto)) : '';
+  const shown = all.filter(([, m]) => (payside === 'all' || m.type === payside) && (!fk || HTC.dkey(m.date) >= fk) && (!tk || HTC.dkey(m.date) <= tk)
+    && (!f || [m.acc, m.section, m.note, m.amount, m.date].join(' ').toLowerCase().replace(/[\s,₹]/g, '').includes(f)));
+  const sum = (t) => shown.filter(([, m]) => m.type === t).reduce((a, [, m]) => a + n(m.amount), 0);
+  const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['all', 'All'], ['Paid', 'Paid (Karchu)'], ['Received', 'Received (Jama)']].map(([k, t]) => `<button class="${payside === k ? 'on' : ''}" data-act="payside" data-v="${k}">${t}</button>`).join('')}</div>`;
+  return `<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div><h2>Payments</h2>
+   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} payments and receipts, newest first. Paid ${inr(sum('Paid'))} · Received ${inr(sum('Received'))}</p>
+   ${seg}<input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
+   <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><div><label>From</label><input type="date" data-act="payfrom" value="${esc(payfrom)}"></div><div><label>To</label><input type="date" data-act="payto" value="${esc(payto)}"></div></div>
+   <div class="card list" style="padding:4px 12px">${shown.map(([id, m]) => `<div class="row" style="border-bottom:1px solid var(--line);padding:10px 0;gap:10px;align-items:center;flex-wrap:nowrap"><div class="sp" style="min-width:0"><b>${esc(m.acc)}</b>${m.section ? '<br><span class="muted">' + esc(m.section) + '</span>' : ''}<br><span class="muted">${esc(m.date)} · ${m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}${m.note && m.note !== m.part ? ' · ' + esc(m.note) : ''}</span></div><b class="n ${m.type === 'Paid' ? 'bdr' : 'bcr'}" style="white-space:nowrap">${inr(m.amount)}</b><button class="alt" style="padding:6px 10px;min-height:32px;white-space:nowrap" data-act="payedit" data-id="${esc(id)}">✎ Edit</button></div>`).join('') || '<p class="muted">No payment matches.</p>'}</div>`;
+}
+function showPayEdit(id) {
+  const m = D.money[id]; if (!m) return;
+  document.querySelector('.loadview')?.remove();
+  const el = document.createElement('div'); el.className = 'loadview'; el.dataset.pay = id; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Edit payment');
+  el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button></div>
+   <div class="card"><h3>Edit payment</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
+   <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" value="${esc(m.amount)}"></div></div>
+   <label>Note</label><input id="pe-note" value="${esc(m.note || '')}">
+   <div class="row" style="margin-top:12px"><button class="warn" data-act="paysave" data-id="${esc(id)}">Save changes</button><button class="ghost" data-act="closeload">Cancel</button></div>
+   <p class="muted" style="margin-top:8px">The old and new values go in the Change log.</p></div></div>`;
+  document.body.appendChild(el); el.scrollTop = 0;
+}
+async function savePay(id) {
+  const m = D.money[id]; if (!m) return;
+  const date = fromIso($('#pe-date').value), amount = n(String($('#pe-amt').value).replace(/,/g, '')), note = $('#pe-note').value.trim();
+  if (!date || !amount) return toast('Fill date and amount');
+  const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']);
+  if (!ch.length) { document.querySelector('.loadview')?.remove(); return toast('No change'); }
+  const doc = { ...m, date, amount, note };
+  await db.doc('money/' + id).set(doc); D.money[id] = doc;
+  await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} edited (${ch.map((c) => c[0]).join(', ')})`, ch.map((c) => c[1]).join(' · '), ch.map((c) => c[2]).join(' · '));
+  document.querySelector('.loadview')?.remove(); toast('Payment updated'); render();
+}
 function viewLog() {
   const q = lfilter.trim().toLowerCase();
   const all = Object.values(D.log).sort((a, b) => n(b.n) - n(a.n));
@@ -777,7 +816,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -785,14 +824,14 @@ function render() {
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
   if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
-  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + `<div class="homecols"><div>${todayCard()}</div><div>${viewPending()}</div></div>` + viewDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : viewDash();
+  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + `<div class="homecols"><div>${todayCard()}</div><div>${viewPending()}</div></div>` + viewDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash();
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
   fitKpis();
 }
 // search boxes: which variable each one sets
-const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, bfilter: (v) => bfilter = v };
+const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, bfilter: (v) => bfilter = v, payfilter: (v) => payfilter = v };
 function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (let i = 0; i < p.length - 1; i++) o = o[isNaN(p[i]) ? p[i] : +p[i]]; o[p[p.length - 1]] = v; }
 document.addEventListener('input', (ev) => {
   const t = ev.target;
@@ -809,6 +848,8 @@ document.addEventListener('change', (ev) => {
   if (t.tagName === 'INPUT' && t.getAttribute('list') === 'accs') { const c = canonAcc(t.value); if (c !== t.value) { t.value = c; t.dispatchEvent(new Event('input', { bubbles: true })); } }
   if (t.dataset.m === 'kind') render();
   if (t.dataset.act === 'dsort') { dsort = t.value; render(); }
+  if (t.dataset.act === 'payfrom') { payfrom = t.value; render(); }
+  if (t.dataset.act === 'payto') { payto = t.value; render(); }
   if (t.dataset.act === 'ritem') { ritem = t.value; render(); }
   if (t.dataset.act === 'ptrips') { ptrips = +t.value; render(); }
   if (t.classList && t.classList.contains('billup')) { const f = t.files[0]; if (f) uploadBillPhoto(t.dataset.id, f); }
@@ -833,6 +874,10 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'tview') { tview = b.dataset.v; render(); }
     else if (a === 'pside') { pside = b.dataset.v; render(); }
     else if (a === 'psub') { psub = b.dataset.v; render(); }
+    else if (a === 'payside') { payside = b.dataset.v; render(); }
+    else if (a === 'payedit') showPayEdit(b.dataset.id);
+    else if (a === 'gomore') location.hash = '#more';
+    else if (a === 'paysave') await savePay(b.dataset.id);
     else if (a === 'openload') showLoad(b.dataset.no);
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
     else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = ''; render(); }
