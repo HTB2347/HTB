@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-18T06:53:00Z';
+const APP_RELEASED = '2026-12-18T11:56:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
@@ -518,6 +518,7 @@ async function partiesPdf() {
 /* ---------- Parties ---------- */
 let pfilter = '';
 let pside = 'all';
+let psub = '';   // sub-party filter inside a broker's ledger ('' = all)
 // The parties the list shows now: chosen filter (All/Karchu/Jama/Settled) and search.
 function partiesShown(LG, folio) {
   if (!LG) { LG = HTC.ledgers(D); folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio; }
@@ -530,11 +531,22 @@ function viewParties() {
   const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
   if (openParty && LG[openParty]) {
     const x = LG[openParty];
+    // Broker: one button per sub-party; the table and its running balance show only that sub-party.
+    let rows = x.rows.map((e) => ({ e })), chips = '', subBal = null;
+    if (ST.isBroker(x.acc, D)) {
+      rows.forEach((r) => { r.k = ST.secKey(x.acc, D, r.e); });
+      const keys = [...new Set(rows.map((r) => r.k))].sort(ST.secOrder);
+      if (!keys.includes(psub)) psub = '';
+      if (keys.length > 1) chips = `<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">${[['', 'All (' + rows.length + ')'], ...keys.map((k) => [k, k.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()) + ' (' + rows.filter((r) => r.k === k).length + ')'])].map(([k, t]) => `<button class="${psub === k ? '' : 'alt'}" style="padding:6px 12px;min-height:34px;font-size:14px" data-act="psub" data-v="${esc(k)}">${esc(t)}</button>`).join('')}</div>`;
+      if (psub) { rows = rows.filter((r) => r.k === psub); subBal = rows.reduce((a, r) => a + r.e.karchu - r.e.jama, 0); }
+    }
+    let run = 0; rows.forEach((r) => { run += r.e.karchu - r.e.jama; r.bal = psub ? run : r.e.bal; });
+    const sb = subBal === null ? '' : `<div class="kpi" style="margin-top:6px"><div class="v ${subBal > 0.5 ? 'bdr' : subBal < -0.5 ? 'bcr' : 'muted'}" style="font-size:22px">${Math.abs(subBal) > 0.5 ? inr(Math.abs(subBal)) + (subBal > 0 ? ' Dr' : ' Cr') : 'Nil'}</div><div class="l">${esc(psub.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()))} only</div></div>`;
     return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="back">← Parties</button><span class="sp"></span>${downloads ? '<button data-act="ledgerpdf" id="pdfbtn">Download statement PDF</button>' : ''}</div>
      <div class="card"><h2>${esc(x.acc)}</h2><p class="muted">Folio ${esc(folio[x.acc] || '–')} · Jama ${inr(x.jama)} · Karchu ${inr(x.karchu)}</p>
-     <div class="kpi"><div class="v ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' ' + x.side}</div><div class="l">${x.side === 'Dr' ? 'Party owes Hanuman Traders' : x.side === 'Cr' ? 'Hanuman Traders owes party' : 'Nil balance'}</div></div></div>
+     <div class="kpi"><div class="v ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' ' + x.side}</div><div class="l">${x.side === 'Dr' ? 'Party owes Hanuman Traders' : x.side === 'Cr' ? 'Hanuman Traders owes party' : 'Nil balance'}</div></div>${sb}</div>${chips}
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
-     ${x.rows.map((e, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(e.bal) > 0.5 ? inr(Math.abs(e.bal)) + (e.bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
+     ${rows.map(({ e, bal }, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
      </tbody></table></div>`;
   }
   const { all, shown } = partiesShown(LG, folio);
@@ -820,6 +832,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'plshow') { plshow = b.dataset.v; render(); }
     else if (a === 'tview') { tview = b.dataset.v; render(); }
     else if (a === 'pside') { pside = b.dataset.v; render(); }
+    else if (a === 'psub') { psub = b.dataset.v; render(); }
     else if (a === 'openload') showLoad(b.dataset.no);
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
     else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = ''; render(); }
@@ -840,7 +853,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'cancelbill') { billFile = null; B = null; busy = false; render(); }
     else if (a === 'readbill') await readBill();
     else if (a === 'savebill') { b.disabled = true; await saveBill(); }
-    else if (a === 'party') { openParty = b.dataset.a; render(); window.scrollTo(0, 0); }
+    else if (a === 'party') { openParty = b.dataset.a; psub = ''; render(); window.scrollTo(0, 0); }
     else if (a === 'back') { openParty = null; render(); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
     else if (a === 'vback') { openVeh = null; render(); }

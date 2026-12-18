@@ -78,6 +78,15 @@ const ST = (() => {
     }
     return pdf.output('blob');
   }
+  // Sub-party (section) of one ledger row of a broker account, same as in the party-wise statement.
+  function secKey(acc, D, e) {
+    if (!e.load) return secOf(e.section);
+    const L = D.loads[String(e.load)] || {}; const ls = (e.jama ? L.purchases : L.sales) || [];
+    const line = ls.find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || ls.find((l) => l.acc === acc) || {};
+    return secOf(line.detail);
+  }
+  const isBroker = (acc, D) => { const A = Object.values(D.accounts).find((a) => a.name === acc) || {}; return A.broker === true || HTC.n(A.brokerage) > 0; };
+  const secOrder = (a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); };
   function build(acc, D, esc, today) {
     const x = HTC.ledgers(D)[acc]; const A = Object.values(D.accounts).find((a) => a.name === acc) || {};
     const broker = A.broker === true || HTC.n(A.brokerage) > 0, folio = A.folio || '–';
@@ -98,12 +107,12 @@ const ST = (() => {
     // broker: one section per party behind the broker
     const S = new Map();
     for (const e of rows) {
-      let key, part;
-      if (e.load) { const L = D.loads[String(e.load)]; const line = (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc) || {}; key = secOf(line.detail); const mill = String(line.detail || '').split(' – ')[1]; part = `${L.item} ${e.jama ? 'purchased' : 'sold'}${mill ? ' to ' + mill : ''} – ${e.jama ? 'Jama' : 'Karchu'}`; }
-      else { key = secOf(e.section); part = /^Received \(mill/.test(e.part) ? 'Received (mill a/c) – Jama' : /^Paid \(mill/.test(e.part) ? 'Paid – Karchu' : /^QC papers/.test(e.part) ? 'QC papers, ADs, gunnies, passing, patta, QC – Karchu' : e.part; }
+      let key = secKey(acc, D, e), part;
+      if (e.load) { const L = D.loads[String(e.load)]; const line = (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc) || {}; const mill = String(line.detail || '').split(' – ')[1]; part = `${L.item} ${e.jama ? 'purchased' : 'sold'}${mill ? ' to ' + mill : ''} – ${e.jama ? 'Jama' : 'Karchu'}`; }
+      else { part = /^Received \(mill/.test(e.part) ? 'Received (mill a/c) – Jama' : /^Paid \(mill/.test(e.part) ? 'Paid – Karchu' : /^QC papers/.test(e.part) ? 'QC papers, ADs, gunnies, passing, patta, QC – Karchu' : e.part; }
       if (!S.has(key)) S.set(key, []); S.get(key).push({ e, part });
     }
-    const keys = [...S.keys()].sort((a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
+    const keys = [...S.keys()].sort(secOrder);
     const blocks = [], summ = []; let G = 0;
     keys.forEach((k, si) => {
       const L = S.get(k), nv = L.filter((r) => r.e.lorry).length; let bal = 0;
@@ -141,5 +150,5 @@ const ST = (() => {
     return { head, blocks, end, th, note: 'Prepared from the books of Hanuman Traders. Computer generated.' };
   }
   const summaryPdf = (list, folio, esc, today, view) => make(summary(list, folio, esc, today, view));
-  return { pdf, build, summaryPdf };
+  return { pdf, build, summaryPdf, secKey, isBroker, secOrder };
 })();
