@@ -12,26 +12,42 @@ const toIso = (d) => { const [a, b, c] = String(d || '').split('-'); return c ? 
 const fromIso = (d) => { const [a, b, c] = String(d || '').split('-'); return c ? `${c}-${b}-${a}` : ''; };
 const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
-$('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
+$('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T04:49:00Z';
+const APP_RELEASED = '2026-12-19T05:10:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
 let lastTab = '';
+const waitW = (L) => (L.sales || []).some((x) => !n(x.kg));
 function homeTop() {
-  const br = brokerRates(), mm = TODAY.slice(3); let sv = 0, pv = 0, m = 0, k = 0, b = 0, cnt = 0, all = 0;
-  for (const L of Object.values(D.loads)) { const c = HTC.loadCalc(L, br); all++; sv += c.sv; pv += c.pv; m += c.margin; k += c.kirayi; b += c.brok; if (String(L.date).slice(3) === mm) cnt++; }
-  const pend = HTC.pending(D).filter((p) => /weight/.test(p.kind)).length;
+  const br = brokerRates(); let profit = 0, done = 0, wait = 0;
+  for (const L of Object.values(D.loads)) { if (waitW(L)) { wait++; continue; } profit += HTC.loadCalc(L, br).profit; done++; }
   const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
   const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
-  const c = (l, v, cls = '', href = '', sub = '') => `<a class="card kpi" ${href ? `href="${href}"` : ''} style="text-decoration:none;color:inherit;display:block"><div class="l">${l}</div><div class="v ${cls}">${v}</div>${sub ? `<div class="l">${sub}</div>` : ''}</a>`;
-    return `<div class="homek">${c('Parties owe us', inr(dr), 'bdr', '#parties', DR.length + ' accounts')}${c('We owe parties', inr(cr), 'bcr', '#parties', CR.length + ' accounts')}${c('Net profit', inr(m - k - b), m - k - b < 0 ? 'dr' : 'okc', '', 'margin − kirayi − brokerage')}${c('Trips this month', cnt, '', '#trips', all + ' trips in all' + (pend ? ' · ' + pend + ' waiting for weight' : ''))}</div>
-    <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>`;
+  const net = `<div class="card net"><div class="eyebrow">Net position</div>
+    <div class="net2"><a href="#parties" data-act="gopside" data-v="Dr"><span class="l">Parties owe us</span><span class="v bdr">${inr(dr)}</span><span class="l">${DR.length} parties · Karchu</span></a>
+    <a href="#parties" data-act="gopside" data-v="Cr"><span class="l">We owe parties</span><span class="v bcr">${inr(cr)}</span><span class="l">${CR.length} parties · Jama</span></a></div>
+    <a class="netp" href="#dash"><span class="muted">Profit so far · ${done} trips${wait ? '<br><span class="sm">' + wait + ' more waiting for weight</span>' : ''}</span><b class="${profit < 0 ? 'dr' : ''}">${inr(profit)}</b></a></div>`;
+  const recent = loadsSorted().slice(-3).reverse();
+  const rec = `<div class="colh"><h3>Recent trips</h3><span class="sp"></span><a class="more" href="#trips">See all</a></div><div class="card list rows">${recent.map((L) => tripRow(L, br)).join('') || '<p class="muted">No trips yet.</p>'}</div>`;
+  return { net, rec };
+}
+function viewDashPage() {
+  const br = brokerRates(); let sv = 0, pv = 0, m = 0, k = 0, b = 0;
+  for (const L of Object.values(D.loads)) { if (waitW(L)) continue; const c = HTC.loadCalc(L, br); sv += c.sv; pv += c.pv; m += c.margin; k += c.kirayi; b += c.brok; }
+  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
+    <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
+}
+function tripRow(L, br) {
+  const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
+  const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + (x.detail ? ' · ' + x.detail : '')).join(' + ') || 'No sale line';
+  const bills = (L.sale_bills || []).map((b) => b.no).join(', ');
+  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>TRIP</small>${esc(L.no)}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b><span class="muted sm">${bills ? 'Bill ' + esc(bills) : 'no bill'}</span></span>`}</button>`;
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -186,8 +202,8 @@ function sbWaitingHtml() {
 /* ---------- Pending ---------- */
 function viewPending() {
   const P = HTC.pending(D);
-  if (!P.length && !SB.waiting.length) return `<div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
-  return `<h3 class="colh">Pending <span class="pill">${P.length + SB.waiting.length}</span></h3>` + sbWaitingHtml() + P.map((p, i) => `
+  if (!P.length && !SB.waiting.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
+  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length}</span></div>` + sbWaitingHtml() + P.map((p, i) => `
     <div class="card pend">
       <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
@@ -502,7 +518,7 @@ async function ledgerPdf(acc) {
     await downloads.save({ filename: `Statement - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`, data: blob });
     toast('PDF ready');
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
-  if (btn) { btn.disabled = false; btn.textContent = 'Download statement PDF'; }
+  if (btn) { btn.disabled = false; btn.textContent = 'Statement PDF'; }
 }
 /* ---------- All-parties balance PDF (follows the Parties filter and search) ---------- */
 const PSIDE = { all: 'All parties', Dr: 'Karchu – parties owe us', Cr: 'Jama – we owe parties', Nil: 'Settled parties' };
@@ -547,22 +563,30 @@ function viewParties() {
     }
     let run = 0; rows.forEach((r) => { run += r.e.karchu - r.e.jama; r.bal = psub ? run : r.e.bal; });
     const sb = subBal === null ? '' : `<div class="kpi" style="margin-top:6px"><div class="v ${subBal > 0.5 ? 'bdr' : subBal < -0.5 ? 'bcr' : 'muted'}" style="font-size:22px">${Math.abs(subBal) > 0.5 ? inr(Math.abs(subBal)) + (subBal > 0 ? ' Dr' : ' Cr') : 'Nil'}</div><div class="l">${esc(psub.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()))} only</div></div>`;
-    return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="back">← Parties</button><span class="sp"></span>${downloads ? '<button data-act="ledgerpdf" id="pdfbtn">Download statement PDF</button>' : ''}</div>
-     <div class="card"><h2>${esc(x.acc)}</h2><p class="muted">Folio ${esc(folio[x.acc] || '–')} · Jama ${inr(x.jama)} · Karchu ${inr(x.karchu)}</p>
-     <div class="kpi"><div class="v ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' ' + x.side}</div><div class="l">${x.side === 'Dr' ? 'Party owes Hanuman Traders' : x.side === 'Cr' ? 'Hanuman Traders owes party' : 'Nil balance'}</div></div>${sb}</div>${chips}
-     <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
+    const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
+    const lrows = rows.slice().reverse().map(({ e, bal }) => { const amt = e.jama ? `<b class="bcr">${inr(e.jama)}</b>` : `<b class="bdr">${inr(e.karchu)}</b>`;
+      const meta = [e.date, e.lorry, e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') + (e.rate ? ' @ ₹' + num(e.rate) : '') : ''].filter(Boolean).join(' · ');
+      return `<div class="lrow"><span class="sp"><span class="lt"><b>${esc(e.part)}</b>${e.load ? loadBtn(e.load) : ''}</span><span class="muted">${esc(meta)}</span>${e.note ? `<span class="muted">${esc(e.note)}</span>` : ''}</span><span class="n">${amt}<span class="muted sm">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</span></span></div>`; }).join('');
+    return `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folio[x.acc] || '–')} · ${x.rows.length} entries</span></span></div>
+     <div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
+     <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${sb}
+     ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>${chips}
+     <div class="card list lphone"><div class="lcap muted"><span>Newest first</span><span>Amount · Balance</span></div>${lrows}</div>
+     <div class="card scroll ldesk" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
      ${rows.map(({ e, bal }, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
      </tbody></table></div>`;
   }
   const { all, shown } = partiesShown(LG, folio);
   const dr = all.filter((x) => x.side === 'Dr'), cr = all.filter((x) => x.side === 'Cr');
   const nil = all.length - dr.length - cr.length;
-  const seg = `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));max-width:560px;margin-bottom:8px">${[['all', 'All', all.length], ['Dr', 'Karchu', dr.length], ['Cr', 'Jama', cr.length], ['Nil', 'Settled', nil]].map(([k, t, c]) => `<button class="${pside === k ? 'on' : ''}" data-act="pside" data-v="${k}">${t} (${c})</button>`).join('')}</div>`;
-  return `<div class="grid" style="margin-bottom:12px"><div class="card kpi"><div class="l">Parties owe us (Karchu)</div><div class="v bdr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${dr.length} accounts</div></div>
-    <div class="card kpi"><div class="l">We owe parties (Jama)</div><div class="v bcr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</div><div class="l">${cr.length} accounts</div></div>
-    <div class="card kpi"><div class="l">Settled</div><div class="v">${all.length - dr.length - cr.length}</div><div class="l">of ${all.length} accounts</div></div></div>
-    ${seg}<div class="row" style="margin-bottom:8px;gap:8px;flex-wrap:nowrap"><input placeholder="Search party name or folio" data-act="pfilter" value="${esc(pfilter)}" style="flex:1;min-width:0">${downloads ? '<button data-act="partiespdf" id="ppdfbtn" title="Download a PDF of the parties in this list" style="white-space:nowrap">⬇ PDF</button>' : ''}</div>
-    <div class="card list" style="padding:4px 10px">${shown.length ? '' : '<p class="muted">No party matches.</p>'}${shown.map((x, i) => `<button class="rowbtn" data-act="party" data-a="${esc(x.acc)}"><span class="muted" style="width:2em;text-align:right">${i + 1}.</span><span class="muted" style="width:3.2em">${esc(folio[x.acc] || '')}</span><span class="sp">${esc(x.acc)}</span><span class="n ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</span></button>`).join('')}</div>`;
+  const ini = (t) => t.replace(/\(.*?\)/g, '').split(/[\s,.-]+/).filter((w) => /^[A-Za-z]/.test(w) && !/^(RI|TLD|KLR|of)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '•';
+  const sub = (acc) => [folio[acc] ? 'Folio ' + folio[acc] : '', ST.isBroker(acc, D) ? 'Broker' : ''].filter(Boolean).join(' · ') || '—';
+  const tabs = `<div class="utabs" role="group" aria-label="Show parties">${[['all', 'All', all.length], ['Dr', 'Karchu', dr.length], ['Cr', 'Jama', cr.length], ['Nil', 'Settled', nil]].map(([k, t, c]) => `<button class="${pside === k ? 'on' : ''}" aria-pressed="${pside === k}" data-act="pside" data-v="${k}">${t} ${c}</button>`).join('')}</div>`;
+  return `<div class="row" style="margin-bottom:12px"><h2>Parties</h2><span class="sp"></span>${downloads ? '<button class="ghost sm" data-act="partiespdf" id="ppdfbtn" title="Download a PDF of the parties in this list">⬇ PDF</button>' : ''}</div>
+    <div class="tint2"><div class="tint g"><span class="l">Owe us · Karchu</span><b class="bdr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</b></div><div class="tint r"><span class="l">We owe · Jama</span><b class="bcr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</b></div></div>
+    <input class="search" type="search" placeholder="Search name or folio" aria-label="Search parties" data-act="pfilter" value="${esc(pfilter)}">
+    ${tabs}
+    <div class="card list rows">${shown.length ? '' : '<p class="muted" style="padding:8px">No party matches.</p>'}${shown.map((x) => `<button class="rowbtn prow" data-act="party" data-a="${esc(x.acc)}"><span class="av">${esc(ini(x.acc))}</span><span class="sp"><b class="one">${esc(x.acc)}</b><span class="muted one">${esc(sub(x.acc))}</span></span><span class="n">${x.side === 'Nil' ? '<span class="muted">Nil</span>' : `<b class="${x.side === 'Dr' ? 'bdr' : 'bcr'}">${inr(x.balance)}</b><span class="muted sm">${x.side === 'Dr' ? 'Karchu · Dr' : 'Jama · Cr'}</span>`}</span></button>`).join('')}</div>`;
 }
 
 
@@ -570,16 +594,15 @@ function viewParties() {
 let tfilter = '';
 let tview = 'list';
 function viewTrips() {
-  const seg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:320px">${[['list', 'List'], ['table', 'Table']].map(([k, t]) => `<button class="${tview === k ? 'on' : ''}" data-act="tview" data-v="${k}">${t}</button>`).join('')}</div>`;
-  if (tview === 'table') return `<div class="row" style="margin-bottom:6px"><h2>Trips</h2></div>${seg}${tripsTable()}`;
+  const seg = `<div class="seg mini" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${[['list', 'List'], ['table', 'Table']].map(([k, t]) => `<button class="${tview === k ? 'on' : ''}" data-act="tview" data-v="${k}">${t}</button>`).join('')}</div>`;
+  if (tview === 'table') return `<div class="row" style="margin-bottom:10px"><h2>Trips</h2><span class="sp"></span>${seg}</div>${tripsTable()}`;
   const br = brokerRates(), all = loadsSorted().slice().reverse();
   const f = tfilter.toLowerCase().replace(/\s+/g, '');
   const txt = (L) => ['#' + L.no, L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
   const shown = all.filter((L) => !f || txt(L).includes(f));
-  return `<div class="row" style="margin-bottom:6px"><h2>Trips</h2><span class="sp"></span></div><p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length + ' trips' : 'Showing ' + shown.length + ' of ' + all.length + ' trips'}, newest first. Tap a trip to see its details or edit it.</p>
-    ${seg}<input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
-    <div class="card list" style="padding:4px 10px">${shown.map((L) => { const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
-      return `<button class="rowbtn" data-act="openload" data-no="${esc(L.no)}"><span style="width:2.8em;font-weight:800;color:var(--g)">#${esc(L.no)}</span><span class="sp"><b>${esc((L.sales || []).map((x) => x.acc + (x.detail ? ' – ' + x.detail : '')).join(' + ') || 'No sale line')}</b><br><span class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg${(L.sale_bills || []).length ? ' · <span class="okc">✓ Bill ' + esc(L.sale_bills.map((b) => b.no).join(', ')) + '</span>' : ''}</span>${wp ? '<br><span class="cr" style="font-size:13px;font-weight:600">Weight pending</span>' : ''}</span>${wp ? '<span class="n muted">—</span>' : `<span class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}<br><span class="muted">profit</span></span>`}</button>`; }).join('') || '<p class="muted">No trip matches.</p>'}</div>`;
+  return `<div class="row" style="margin-bottom:10px"><h2>Trips</h2><span class="sp"></span>${seg}</div><p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length + ' trips' : 'Showing ' + shown.length + ' of ' + all.length + ' trips'}, newest first</p>
+    <input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
+    <div class="card list rows">${shown.map((L) => tripRow(L, br)).join('') || '<p class="muted">No trip matches.</p>'}</div>`;
 }
 
 /* ---------- Vehicles ---------- */
@@ -822,7 +845,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -830,11 +853,12 @@ function render() {
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
   if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
-  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? homeTop() + `<div class="homecols"><div>${todayCard()}</div><div>${viewPending()}</div></div>` + viewDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash();
+  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash();
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
   fitKpis();
+  const chip = $('.chips button:not(.alt)'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - chip.parentElement.offsetLeft - 16;
 }
 // search boxes: which variable each one sets
 const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, bfilter: (v) => bfilter = v, payfilter: (v) => payfilter = v };
@@ -869,6 +893,7 @@ document.addEventListener('click', async (ev) => {
   const a = b.dataset.act;
   if (a === 'mpick') { if (M) { M.broker = b.dataset.v; M.party = ''; } render(); return; }
   if (a === 'goparty') { const acc = b.dataset.a; location.hash = '#parties'; setTimeout(() => { openParty = acc; render(); window.scrollTo(0, 0); }, 60); return; }
+  if (a === 'gopside') { pside = b.dataset.v; openParty = null; return; } // the link itself opens Parties
   if (a === 'stitem') { stItem = b.dataset.v; render(); return; }
   if (a === 'signout') { ev.preventDefault(); await api.signOut(); return; }
   if (a === 'backup') { ev.preventDefault(); await downloadBackup(); return; }
