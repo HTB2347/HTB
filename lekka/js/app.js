@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T13:22:00Z';
+const APP_RELEASED = '2026-12-19T13:32:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -605,9 +605,6 @@ function viewParties() {
     let run = 0; rows.forEach((r) => { run += r.e.karchu - r.e.jama; r.bal = psub ? run : r.e.bal; });
     const sb = subBal === null ? '' : `<div class="kpi" style="margin-top:6px"><div class="v ${subBal > 0.5 ? 'bdr' : subBal < -0.5 ? 'bcr' : 'muted'}" style="font-size:22px">${Math.abs(subBal) > 0.5 ? inr(Math.abs(subBal)) + (subBal > 0 ? ' Dr' : ' Cr') : 'Nil'}</div><div class="l">${esc(psub.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()))} only</div></div>`;
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
-    // Phone ledger: one table (F, Saketh 19-12), newest first; swipe sideways for Jama / Karchu.
-    const short = (p) => String(p || '').replace(' (mill a/c / cash)', '').replace(/ – (Jama|Karchu)$/, '').replace(' purchased', '').replace(/ sold\b/, ' (sold)');
-    const lrows = `<table class="ftab"><thead><tr><th>Date</th><th>Trip</th><th>Particulars</th><th class="n">Kg</th><th class="n">Rate</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>${rows.slice().reverse().map(({ e, bal }) => `<tr><td>${esc(String(e.date).slice(0, 5))}</td><td>${e.load ? `<button class="tl" data-act="openload" data-no="${esc(e.load)}">#${esc(e.load)}</button>` : ''}</td><td>${esc(short(e.part))}${e.note ? `<div class="muted sm">${esc(e.note)}</div>` : ''}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : '') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n bcr">${e.jama ? num(Math.round(e.jama)) : ''}</td><td class="n bdr">${e.karchu ? num(Math.round(e.karchu)) : ''}</td><td class="n">${(Math.abs(bal) > 0.5 ? num(Math.round(Math.abs(bal))) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil')}</td></tr>`).join('')}<tr class="tot"><td colspan="5">Total</td><td class="n bcr">${num(Math.round(x.jama))}</td><td class="n bdr">${num(Math.round(x.karchu))}</td><td class="n">${x.side === 'Nil' ? 'Nil' : num(Math.round(x.balance)) + ' ' + x.side}</td></tr></tbody></table>`;
     const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
     const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folio[x.acc] || '–')} · ${x.rows.length} entries</span></span></div>
@@ -616,7 +613,6 @@ function viewParties() {
      ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>`;
     if (ltab === 'bills') return lhead + lseg + partyBillsHtml(x.acc);
     return lhead + lseg + `${chips}
-     <div class="card lphone fwrap"><div class="lcap muted"><span>Newest first</span><span>Swipe ← for amounts</span></div><div class="fscroll">${lrows}</div></div>
      <div class="card scroll ldesk" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
      ${rows.map(({ e, bal }, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(e.part)}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
      </tbody></table></div>`;
