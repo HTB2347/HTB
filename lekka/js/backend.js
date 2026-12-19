@@ -1,10 +1,10 @@
 // HT Lekka – connection to Google: sign-in, the database (Firestore), bill photos,
-// bill-photo reading (Gemini), downloads and the sale bills in Drive.
+// downloads and the sale bills in Drive.
 // It hands one `api` object to startLekka() in app.js once the person is signed in.
 import {
   initializeApp, getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, setDoc, updateDoc, getDoc, getDocFromServer, onSnapshot, runTransaction,
-  getAI, getGenerativeModel, GoogleAIBackend, initializeAppCheck, ReCaptchaEnterpriseProvider,
+  initializeAppCheck, ReCaptchaEnterpriseProvider,
 } from '../vendor/firebase.js';
 
 const C = window.LEKKA_CONFIG || {};
@@ -22,7 +22,7 @@ if (!C.firebase || !C.firebase.apiKey) {
 }
 
 const app = initializeApp(C.firebase);
-// App Check: proves to Google that Gemini requests come from our own site (invisible reCAPTCHA, Fraud Defense).
+// App Check: proves to Google that database requests come from our own site (invisible reCAPTCHA, Fraud Defense).
 if (C.recaptchaKey) {
   try { initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(C.recaptchaKey), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check', e); }
 }
@@ -104,26 +104,6 @@ const photos = {
   async url(id) { const s = await getDoc(doc(fs, 'photos/' + id)); if (!s.exists()) throw new Error('photo not found'); return s.data().data; },
 };
 
-/* ---------- reading bill photos with Gemini (free tier, through Firebase AI Logic) ---------- */
-let ai = null;
-if (C.aiModel) {
-  const model = getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), { model: C.aiModel, generationConfig: { responseMimeType: 'application/json', temperature: 0 } });
-  ai = {
-    limits: async () => ({ images: true }),
-    async json(prompt, opt = {}) {
-      const parts = [prompt];
-      for (const f of opt.images || []) parts.push({ inlineData: { mimeType: 'image/jpeg', data: (await shrink(f, 2000, 0.85)).split(',')[1] } });
-      try {
-        const r = await model.generateContent(parts);
-        return JSON.parse(r.response.text().replace(/^```(json)?|```$/g, '').trim());
-      } catch (e) {
-        if (/429|quota|RESOURCE_EXHAUSTED/i.test(String(e.message))) throw { code: 'rate_limited', message: 'Busy, try again in a minute.' };
-        throw { message: 'Could not read the photo (' + (e.message || 'error') + ')' };
-      }
-    },
-  };
-}
-
 /* ---------- downloads (statement PDF, backup, stock register) ---------- */
 const downloads = {
   async save({ filename, data }) {
@@ -201,7 +181,7 @@ onAuthStateChanged(auth, async (user) => {
   document.documentElement.classList.remove('locked');
   view.innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>';
   window.startLekka({
-    db, ai, photos, downloads, drive, email: user.email,
+    db, photos, downloads, drive, email: user.email,
     online: () => navigator.onLine,
     onStatus: (f) => listeners.add(f),
     signOut: () => signOut(auth),

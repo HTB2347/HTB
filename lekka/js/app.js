@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T12:46:00Z';
+const APP_RELEASED = '2026-12-19T12:57:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -56,7 +56,7 @@ function viewMore() {
 }
 const D = { loads: {}, money: {}, goods: {}, bills: {}, log: {}, accounts: {} };
 const loaded = new Set();
-let db = api.db, sample = api.ai, tab = 'pending', busy = false, openParty = null;
+let db = api.db, tab = 'pending', busy = false, openParty = null;
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
 const brokerRates = () => { const b = {}; for (const a of Object.values(D.accounts)) b[a.name] = n(a.brokerage); return b; };
 const accNames = () => Object.values(D.accounts).map((a) => a.name).sort((a, b) => a.localeCompare(b));
@@ -210,8 +210,7 @@ function viewPending() {
       <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
       <div class="muted">${esc(p.lorry || '')}${p.lorry ? ' · ' : ''}${esc(p.detail)}</div>
-      ${p.bill ? `<div class="row" style="margin-top:8px"><button class="alt" data-act="matchbill" data-id="${esc(p.bill)}">Match to trips</button></div>`
-        : `<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
+      ${`<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
            <button data-act="fill" data-i="${i}">Save</button></div>`}
     </div>`).join('');
 }
@@ -451,7 +450,7 @@ function viewBills() {
     const lines = purchaseLines().filter((p) => sel.has(p.load + '|' + p.acc) || (!done.has(p.load + '|' + p.acc) && (!f || (p.acc + ' ' + p.lorry + ' ' + p.date).toLowerCase().includes(f)))).sort((a, b) => sel.has(b.load + '|' + b.acc) - sel.has(a.load + '|' + a.acc));
     return `<div class="card"><h3>${B.id ? 'Bill ' + esc(B.no) : B.lump ? 'New bill (lump sum)' : 'New purchase bill'}</h3>${B.lump ? `<p style="margin:4px 0 0">Party: <b>${esc(B.acc)}</b></p><p class="muted">Enter the bill's total qty and total amount. No rate or trip needed. Bill weights never go into the ledgers.</p>` : '<p class="muted">For the stock register only. Bill weights never go into the ledgers.</p>'}
      ${B.image ? `<div class="row" style="margin:6px 0"><button class="alt" data-act="viewbill" data-img="${esc(B.image)}">🧾 View bill</button><span class="muted">Choose a new photo below only to replace it.</span></div>` : ''}
-     ${sample || assets ? `<label>Bill photo (needed)</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0">${sample ? '<button class="alt" data-act="readbill" id="billbtn">Read bill photo</button>' : ''}<span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
+     ${assets ? `<label>Bill photo (needed)</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0"><span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
      <div class="grid"><div><label>Bill no.</label><input data-b="no" value="${esc(B.no)}"></div><div><label>Bill date</label><input type="date" data-b="date" value="${esc(toIso(B.date))}"></div>
      ${B.lump ? '' : `<div><label>Vehicle</label><input autocapitalize="characters" data-b="vehicle" value="${esc(B.vehicle)}"></div>`}<div><label>${B.lump ? 'Total qty (quintals)' : 'Qtl'}</label><input inputmode="decimal" data-b="qtl" value="${esc(B.qtl)}"></div>
      ${B.lump ? '' : `<div><label>Rate ₹/q</label><input inputmode="decimal" data-b="rate" value="${esc(B.rate)}"></div>`}<div><label>${B.lump ? 'Total amount ₹' : 'Amount ₹'}</label><input inputmode="decimal" data-b="amount" value="${esc(B.amount)}"></div></div>
@@ -493,16 +492,6 @@ function viewBills() {
    ${unmatched.map(([id, b]) => `<div class="card"><div class="row"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)}</span><span class="sp"></span>${b.image ? `<button class="alt" data-act="viewbill" data-img="${esc(b.image)}">🧾 View bill</button>` : ''}${(b.links || []).length ? '' : `<button class="ghost" data-act="editbill" data-id="${esc(id)}">Edit</button>`}</div>
      <div>${esc(b.supplier)} · ${esc(b.vehicle)} · ${esc(b.qtl)} Qtl @ ₹${num(b.rate)} = ${inr(b.amount)}</div>
      <div class="muted">${(b.links || []).length ? 'Trips: ' + b.links.map((l) => '#' + esc(l.load) + ' ' + esc(l.acc)).join(', ') : 'Not matched yet'}</div></div>`).join('')}`;
-}
-async function readBill() {
-  const f = billFile; if (!f) return toast('Choose a photo first');
-  const st = $('#billst'); $('#billbtn').disabled = true; st.textContent = 'Reading…';
-  try {
-    const r = await sample.json('Read this Indian bill of supply for broken rice. Return ONLY JSON {"no":"","date":"DD-MM-YYYY","supplier":"name and town of the mill that issued it","vehicle":"","qtl":number,"rate":number,"amount":number}. Use 0 or "" when unclear.', { images: [f], modelTier: 'complex' });
-    Object.assign(B, { no: r.no || B.no, date: r.date || B.date, supplier: r.supplier || B.supplier, vehicle: String(r.vehicle || B.vehicle).toUpperCase().replace(/\s+/g, ''), qtl: r.qtl || B.qtl, rate: r.rate || B.rate, amount: r.amount || B.amount });
-    if (!bfilter && r.supplier) bfilter = String(r.supplier).split(/\s+/).find((w) => w.length > 3 && !/^(sri|m\/s|rice|industries)$/i.test(w)) || '';
-    render();
-  } catch (e) { st.textContent = e.code === 'rate_limited' ? 'Busy, try again in a minute.' : (e.message || 'Could not read the photo.'); $('#billbtn').disabled = false; }
 }
 async function removeBill() {
   const id = B.id, old = D.bills[id]; if (!old) return;
@@ -740,21 +729,6 @@ function dashCharts(C) {
   return `<div class="charts">${profitCard}${rateCard}${itemCard}${vehCard}</div>`;
 }
 
-/* ---------- Today (Home) ---------- */
-function todayCard() {
-  const br = brokerRates();
-  const T = Object.values(D.loads).filter((L) => L.date === TODAY || (L.purchases || []).some((x) => x.date === TODAY)).sort((a, b) => n(a.no) - n(b.no));
-  const M = Object.values(D.money).filter((m) => m.date === TODAY);
-  const sum = (ty) => M.filter((m) => m.type === ty).reduce((s, m) => s + n(m.amount), 0);
-  const rec = sum('Received'), paid = sum('Paid');
-  const stats = [[T.length + (T.length === 1 ? ' trip' : ' trips'), ''], [inr(rec) + ' received', rec ? 'okc' : 'muted'], [inr(paid) + ' paid', paid ? '' : 'muted']];
-  const rows = T.map((L) => { const c = HTC.loadCalc(L, br); return `<div class="trow">${loadBtn(L.no)}<span class="sp">${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br><span class="muted">${esc((L.sales || []).map((x) => x.acc).join(' + '))}</span></span><span class="n">${c.sk ? num(c.sk) + ' kg' : '<span class="cr">kg pending</span>'}</span></div>`; })
-    .concat(M.map((m) => `<div class="trow"><span class="tag ${m.type === 'Received' ? 'okc' : ''}">${esc(m.type)}</span><span class="sp">${esc(m.acc)}${m.note ? `<br><span class="muted">${esc(m.note)}</span>` : ''}</span><span class="n"><b>${inr(m.amount)}</b></span></div>`));
-  return `<div class="card today"><div class="row"><h3>Today</h3><span class="muted">${esc(TODAY)}</span></div>
-    <div class="tstats">${stats.map(([t, c]) => `<span class="${c}">${t}</span>`).join('')}</div>
-    ${rows.length ? `<div class="tlist">${rows.join('')}</div>` : '<p class="muted" style="margin:6px 0 0">Nothing entered today yet.</p>'}</div>`;
-}
-
 /* ---------- Trips table (Trips tab) ---------- */
 const tripWord = (s) => String(s ?? '').replace(/\bLoads\b/g, 'Trips').replace(/\bloads\b/g, 'trips').replace(/\bLoad\b/g, 'Trip').replace(/\bload\b/g, 'trip');
 let dsort = 'no-desc', dfilter = '';
@@ -948,7 +922,6 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
   const a = b.dataset.act;
   if (a === 'mpick') { if (M) { M.broker = b.dataset.v; M.party = ''; } render(); return; }
-  if (a === 'goparty') { const acc = b.dataset.a; location.hash = '#parties'; setTimeout(() => { openParty = acc; render(); window.scrollTo(0, 0); }, 60); return; }
   if (a === 'gopside') { pside = b.dataset.v; openParty = null; return; } // the link itself opens Parties
   if (a === 'stitem') { stItem = b.dataset.v; render(); return; }
   if (a === 'signout') { ev.preventDefault(); await api.signOut(); return; }
@@ -987,10 +960,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); mode = 'load'; location.hash = '#add'; render(); }
     else if (a === 'billfor') { document.querySelector('.loadview')?.remove(); billFile = null; B = billFor(b.dataset.no, b.dataset.a); bfilter = ''; if (location.hash !== '#bills') location.hash = '#bills'; render(); window.scrollTo(0, 0); }
     else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
-    else if (a === 'editbill' || a === 'matchbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
+    else if (a === 'editbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
     else if (a === 'viewbill') showBill(b.dataset.img);
     else if (a === 'cancelbill') { const back = B && B.back; billFile = null; B = null; busy = false; if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } render(); }
-    else if (a === 'readbill') await readBill();
     else if (a === 'savebill') { b.disabled = true; try { await saveBill(); } finally { b.disabled = false; } }
     else if (a === 'party') { openParty = b.dataset.a; psub = ''; ltab = 'entries'; render(); window.scrollTo(0, 0); }
     else if (a === 'ltab') { ltab = b.dataset.v; render(); }
