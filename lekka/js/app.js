@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T12:27:00Z';
+const APP_RELEASED = '2026-12-19T12:39:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -455,8 +455,10 @@ function viewBills() {
      <div class="grid"><div><label>Bill no.</label><input data-b="no" value="${esc(B.no)}"></div><div><label>Bill date</label><input type="date" data-b="date" value="${esc(toIso(B.date))}"></div>
      ${B.lump ? '' : `<div><label>Vehicle</label><input autocapitalize="characters" data-b="vehicle" value="${esc(B.vehicle)}"></div>`}<div><label>${B.lump ? 'Total qty (quintals)' : 'Qtl'}</label><input inputmode="decimal" data-b="qtl" value="${esc(B.qtl)}"></div>
      ${B.lump ? '' : `<div><label>Rate ₹/q</label><input inputmode="decimal" data-b="rate" value="${esc(B.rate)}"></div>`}<div><label>${B.lump ? 'Total amount ₹' : 'Amount ₹'}</label><input inputmode="decimal" data-b="amount" value="${esc(B.amount)}"></div></div>
-     ${B.lump ? '' : `<label>Supplier (as on bill)</label><input data-b="supplier" value="${esc(B.supplier)}">`}
-     ${B.lump ? '' : `<h3 style="margin-top:14px">Attach to purchases</h3><input placeholder="Filter by party, lorry or date" data-act="bfilter" value="${esc(bfilter)}" style="margin:6px 0">
+     ${B.lump ? '' : `<label>Supplier (as on bill)</label><input data-b="supplier" value="${esc(B.supplier)}">
+     <label>Party in our books</label><select data-b="acc"><option value="">– Pick party (optional) –</option>${accNames().map((a) => `<option value="${esc(a)}" ${B.acc === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+     <p class="muted" style="margin:4px 0 0">Matching to trips is optional. A bill saved with only a party counts in that party's Bills tab.</p>`}
+     ${B.lump ? '' : `<h3 style="margin-top:14px">Attach to trips (optional)</h3><input placeholder="Filter by party, lorry or date" data-act="bfilter" value="${esc(bfilter)}" style="margin:6px 0">
      <div class="scroll" style="max-height:340px;overflow-y:auto">${lines.map((p) => { const k = p.load + '|' + p.acc; return `<label class="row" style="color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);padding:6px 0;margin:0"><input type="checkbox" data-act="blink" data-k="${esc(k)}" ${sel.has(k) ? 'checked' : ''} style="width:22px;min-height:22px"> #${esc(p.load)} · ${esc(p.date)} · ${esc(p.lorry || '–')} · ${esc(p.acc)} · ${num(p.kg)} kg</label>`; }).join('') || '<p class="muted">No purchases without a bill match this filter.</p>'}</div>`}
      <div class="row" style="margin-top:12px"><button class="warn" data-act="savebill">Save bill</button><button class="ghost" data-act="cancelbill">Cancel</button>${B.id ? `<span class="sp"></span>${B.askRemove ? `<span style="font-weight:700;color:var(--bad)">Remove bill ${esc(B.no)}?</span><button class="warn" style="background:var(--bad);color:#fff" data-act="rmbill2">Yes, remove</button>` : '<button class="ghost" style="color:var(--bad)" data-act="rmbill">Remove bill</button>'}` : ''}</div>
      ${B.askRemove ? '<p class="muted">The bill goes off the books and its purchases show as bill pending again. Ledgers and amounts do not change. It stays in the backup.</p>' : ''}</div>`;
@@ -487,8 +489,8 @@ function viewBills() {
    <div class="card scroll" style="padding:6px"><table class="stack"><thead><tr><th>Trip</th><th>Date</th><th>Lorry</th><th>Bought from</th><th>Item</th><th class="n">Kg (book)</th><th>Bill</th></tr></thead><tbody>
    ${shownPL.map((p) => { const m = kb.get(p.load + '|' + p.acc); return `<tr><td>${loadBtn(p.load)}</td><td>${esc(p.date)}</td><td>${esc(p.lorry || '–')}</td><td>${esc(p.acc)}</td><td>${esc(p.item)}</td><td class="n">${p.kg ? num(p.kg) : 'pending'}</td><td>${m ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(m.b.no)}</span>${m.b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(m.b.image)}">View</button>` : ''}` : lumpOf.has(p.acc) ? `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="gopbills" data-a="${esc(p.acc)}">Party bills (${lumpOf.get(p.acc)}) ›</button>` : `<span class="badge">Pending</span> <button class="alt" style="padding:6px 10px;min-height:32px" data-act="billfor" data-no="${esc(p.load)}" data-a="${esc(p.acc)}">＋ Add bill</button>`}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No purchase line matches.</td></tr>'}
    </tbody></table></div>
-   ${unmatched.length ? `<h3 style="margin:14px 0 8px">Bills not matched to a load yet</h3>` : ''}
-   ${unmatched.map(([id, b]) => `<div class="card ${(b.links || []).length ? '' : 'pend'}"><div class="row"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)}</span><span class="sp"></span>${b.image ? `<button class="alt" data-act="viewbill" data-img="${esc(b.image)}">🧾 View bill</button>` : ''}${(b.links || []).length ? '' : `<button class="ghost" data-act="editbill" data-id="${esc(id)}">Edit</button>`}</div>
+   ${unmatched.length ? `<h3 style="margin:14px 0 8px">Bills with no party or trip</h3>` : ''}
+   ${unmatched.map(([id, b]) => `<div class="card"><div class="row"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)}</span><span class="sp"></span>${b.image ? `<button class="alt" data-act="viewbill" data-img="${esc(b.image)}">🧾 View bill</button>` : ''}${(b.links || []).length ? '' : `<button class="ghost" data-act="editbill" data-id="${esc(id)}">Edit</button>`}</div>
      <div>${esc(b.supplier)} · ${esc(b.vehicle)} · ${esc(b.qtl)} Qtl @ ₹${num(b.rate)} = ${inr(b.amount)}</div>
      <div class="muted">${(b.links || []).length ? 'Trips: ' + b.links.map((l) => '#' + esc(l.load) + ' ' + esc(l.acc)).join(', ') : 'Not matched yet'}</div></div>`).join('')}`;
 }
@@ -514,7 +516,7 @@ async function saveBill() {
   const isNew = !B.id; const id = B.id || 'b' + String(Object.keys(D.bills).length + 1).padStart(3, '0') + Date.now().toString(36).slice(-3);
   let image = B.image || '';
   if (billFile && assets) { try { const a = await assets.upload(billFile); image = a.id; } catch (e) { toast('Bill saved, but the photo could not be uploaded: ' + (e.message || 'try again')); } }
-  const doc = { no: String(B.no), date: B.date, supplier: B.supplier, vehicle: B.vehicle || '', qtl: n(B.qtl), rate: n(B.rate), amount: n(B.amount), links: B.links || [] };
+  const doc = { no: String(B.no), date: B.date, supplier: B.supplier || B.acc || '', vehicle: B.vehicle || '', qtl: n(B.qtl), rate: n(B.rate), amount: n(B.amount), links: B.links || [] };
   if (B.acc) doc.acc = B.acc;
   if (image) doc.image = image;
   await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
