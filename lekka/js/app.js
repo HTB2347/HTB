@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { e.target.textContent = '↻ Refreshing…'; e.target.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T04:20:00Z';
+const APP_RELEASED = '2026-12-19T04:47:00Z';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
 
@@ -278,8 +278,9 @@ async function saveLoad(joinNo) {
 
 /* ---------- Add: money form ---------- */
 const MTYPES = { Paid: ['Paid', 'Paid (mill a/c / cash)'], Received: ['Received', 'Received (mill a/c / cash)'], 'Mamulu (jama)': ['Received', 'Mamulu'], 'Advance (jama)': ['Received', 'Advance'], 'OD withdrawn': ['OD withdrawn', 'Hanuman Traders OD a/c'] };
-const PMODE = { bank: 'Bank', cash: 'Cash' };
-const modeSeg = (cur, act) => `<label>Bank or cash</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${Object.entries(PMODE).map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${k === 'bank' ? '🏦 ' : '💵 '}${t}</button>`).join('')}</div>`;
+const PMODE = { bank: 'Bank', cash: 'Cash', other: 'Others' }; // others = paid in by another party on their behalf
+const PICON = { bank: '🏦 ', cash: '💵 ', other: '🔁 ' };
+const modeSeg = (cur, act) => `<label>Bank, cash or others</label><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0;max-width:420px">${Object.entries(PMODE).map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${PICON[k]}${t}</button>`).join('')}</div>`;
 const blankMoney = () => ({ date: TODAY, kind: 'Paid', broker: '', acc: '', party: '', amount: '', note: '', mode: 'bank' });
 function moneyFormHtml() {
   return `<div class="card"><h3>Payment / receipt</h3>
@@ -718,9 +719,9 @@ function viewPayments() {
   const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['all', 'All'], ['Received', 'Jama'], ['Paid', 'Karchu']].map(([k, t]) => `<button class="${payside === k ? 'on' : ''}" data-act="payside" data-v="${k}">${t}</button>`).join('')}</div>`;
   return `<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div><h2>Payments</h2>
    <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} payments and receipts, newest first. Jama ${inr(sum('Received'))} · Karchu ${inr(sum('Paid'))}</p>
-   ${seg}<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:8px">${[['all', 'Any'], ['bank', '🏦 Bank'], ['cash', '💵 Cash'], ['none', 'Not set']].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => k === 'all' || (m.mode || 'none') === k).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
+   ${seg}<div class="seg" style="grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:8px">${[['all', 'Any'], ['bank', '🏦 Bank'], ['cash', '💵 Cash'], ['other', '🔁 Others'], ['none', 'Not set']].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => k === 'all' || (m.mode || 'none') === k).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
    <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><div><label>From</label><input type="date" data-act="payfrom" value="${esc(payfrom)}"></div><div><label>To</label><input type="date" data-act="payto" value="${esc(payto)}"></div></div>
-   <div class="card list" style="padding:4px 12px">${shown.map(([id, m]) => `<div class="row" style="border-bottom:1px solid var(--line);padding:10px 0;gap:10px;align-items:center;flex-wrap:nowrap"><div class="sp" style="min-width:0"><b>${esc(m.acc)}</b>${m.section ? '<br><span class="muted">' + esc(m.section) + '</span>' : ''}<br><span class="muted">${esc(m.date)} · ${m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}${m.mode ? ' · ' + (m.mode === 'bank' ? '🏦 ' : '💵 ') + PMODE[m.mode] : ''}${m.note && m.note !== m.part ? ' · ' + esc(m.note) : ''}</span></div><b class="n" style="white-space:nowrap">${inr(m.amount)}</b><button class="alt" style="padding:6px 10px;min-height:32px;white-space:nowrap" data-act="payedit" data-id="${esc(id)}">✎ Edit</button></div>`).join('') || '<p class="muted">No payment matches.</p>'}</div>`;
+   <div class="card list" style="padding:4px 12px">${shown.map(([id, m]) => `<div class="row" style="border-bottom:1px solid var(--line);padding:10px 0;gap:10px;align-items:center;flex-wrap:nowrap"><div class="sp" style="min-width:0"><b>${esc(m.acc)}</b>${m.section ? '<br><span class="muted">' + esc(m.section) + '</span>' : ''}<br><span class="muted">${esc(m.date)} · ${m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}${PMODE[m.mode] ? ' · ' + PICON[m.mode] + PMODE[m.mode] : ''}${m.note && m.note !== m.part ? ' · ' + esc(m.note) : ''}</span></div><b class="n" style="white-space:nowrap">${inr(m.amount)}</b><button class="alt" style="padding:6px 10px;min-height:32px;white-space:nowrap" data-act="payedit" data-id="${esc(id)}">✎ Edit</button></div>`).join('') || '<p class="muted">No payment matches.</p>'}</div>`;
 }
 function showPayEdit(id) {
   const m = D.money[id]; if (!m) return;
@@ -739,7 +740,7 @@ async function savePay(id) {
   const m = D.money[id]; if (!m) return;
   const date = fromIso($('#pe-date').value), amount = n(String($('#pe-amt').value).replace(/,/g, '')), note = $('#pe-note').value.trim(), mode = $('#pe-mode').dataset.v || '';
   if (!date || !amount) return toast('Fill date and amount');
-  const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']); if (mode !== (m.mode || '')) ch.push(['bank/cash', PMODE[m.mode] || 'not set', PMODE[mode] || 'not set']);
+  const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']); if (mode !== (m.mode || '')) ch.push(['bank/cash/others', PMODE[m.mode] || 'not set', PMODE[mode] || 'not set']);
   if (!ch.length) { document.querySelector('.loadview')?.remove(); return toast('No change'); }
   const doc = { ...m, date, amount, note }; if (mode) doc.mode = mode;
   await db.doc('money/' + id).set(doc); D.money[id] = doc;
