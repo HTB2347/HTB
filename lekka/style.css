@@ -47,7 +47,7 @@ th{color:var(--mute);font-weight:600;white-space:nowrap}
 .toast{position:fixed;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;font-size:14px;z-index:9;display:none;max-width:92vw}
 .ledger{font-size:13px;min-width:760px}
 .ledger th,.ledger td{white-space:nowrap;padding:6px 5px}
-.ledger td:nth-child(3){white-space:normal;min-width:200px}
+.ledger td:nth-child(4){white-space:normal;min-width:200px}
 .ledger:has(th:nth-child(2):is(.lc)) td:nth-child(3){white-space:nowrap;min-width:0}
 .ledger:has(th.lc) td:nth-child(4){white-space:normal;min-width:200px}
 .ledger thead th{position:sticky;top:0;background:var(--paper)}
@@ -247,8 +247,7 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .lrow .lt button{min-height:26px!important;padding:2px 8px!important;font-size:12px}
 .lrow .muted{font-size:12px}
 .lrow .n{display:flex;flex-direction:column;align-items:flex-end;font-size:14px}
-.ldesk{display:none}
-@media(min-width:900px){.lphone{display:none}.ldesk{display:block}}
+
 .sumrow{border-radius:14px}
 .morelist a{font-weight:500}
 .homecols>div>.net{margin-bottom:0}
@@ -269,13 +268,3 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .lphone2{padding:0 14px}
 .lrow .row .sm{min-height:30px!important;padding:4px 10px!important;font-size:12px}
 
-/* 19-12-2026 phone ledger as a full table (F) */
-.fwrap{padding:0 10px 8px}
-.fscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.ftab{border-collapse:collapse;font-size:13px;min-width:620px;width:100%}
-.ftab th{text-align:left;font-size:11px;color:var(--mute);font-weight:700;padding:8px 6px;border-bottom:2px solid var(--line);white-space:nowrap}
-.ftab td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-.ftab td:first-child{white-space:nowrap}
-.ftab .n{text-align:right;white-space:nowrap}
-.ftab .tot td{font-weight:800;border-bottom:0}
-.ftab button.tl{background:transparent;color:var(--ink);min-height:0;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:12px;white-space:nowrap}
