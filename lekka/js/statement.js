@@ -128,7 +128,7 @@ const ST = (() => {
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:718px;z-index:-1';
     const st = document.createElement('style'); st.textContent = CSS.replace('${FOOT}', s.broker ? '74' : '100'); host.appendChild(st); document.body.appendChild(host);
     try {
-      const imgs = []; host.insertAdjacentHTML('beforeend', '<div class=stp style="height:auto"><img src="' + LOGO + '"></div>'); await new Promise((r) => { const im = host.querySelector('img'); if (im.complete) r(); else { im.onload = r; im.onerror = r; } }); host.lastElementChild.remove();
+      host.insertAdjacentHTML('beforeend', '<div class=stp style="height:auto"><img src="' + LOGO + '"></div>'); await new Promise((r) => { const im = host.querySelector('img'); if (im.complete) r(); else { im.onload = r; im.onerror = r; } }); host.lastElementChild.remove();
       const pages = paginate(host, s.head, s.blocks, s.end, s.th, s.note);
       return await render(pages);
     } finally { host.remove(); }
