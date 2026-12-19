@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T12:57:00Z';
+const APP_RELEASED = '2026-12-19T13:10:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -607,7 +607,7 @@ function viewParties() {
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
     const lrows = rows.slice().reverse().map(({ e, bal }) => { const amt = e.jama ? `<b class="bcr">${inr(e.jama)}</b>` : `<b class="bdr">${inr(e.karchu)}</b>`;
       const meta = [e.date, e.lorry, e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') + (e.rate ? ' @ ₹' + num(e.rate) : '') : ''].filter(Boolean).join(' · ');
-      return `<div class="lrow"><span class="sp"><span class="lt"><b>${esc(e.part)}</b>${e.load ? loadBtn(e.load) : ''}</span><span class="muted">${esc(meta)}</span>${e.note ? `<span class="muted">${esc(e.note)}</span>` : ''}</span><span class="n">${amt}<span class="muted sm">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</span></span></div>`; }).join('');
+      return `<div class="lrow"><span class="sp"><span class="lt"><b>${esc(e.part)}</b>${e.load ? loadBtn(e.load) : ''}</span><span class="muted">${esc(meta)}</span>${e.note ? `<span class="muted">${esc(e.note)}</span>` : ''}</span><span class="n">${amt}<span class="muted sm">Bal ${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</span></span></div>`; }).join('');
     const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
     const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folio[x.acc] || '–')} · ${x.rows.length} entries</span></span></div>
