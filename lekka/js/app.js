@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T14:44:00Z';
+const APP_RELEASED = '2026-12-19T14:53:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -461,7 +461,6 @@ function viewBills() {
   {
     const groups = new Map(); for (const [id, b] of bills) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
-    const keys = [...groups.keys()].filter((k) => !f3 || (k + groups.get(k).map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3)).sort((a, b) => a.localeCompare(b));
     const bsw = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
     const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>${bsw}`;
     if (bview === 'lines') {
@@ -473,11 +472,20 @@ function viewBills() {
        ${PL.length ? `<tr><td colspan="5"><b>Total (${PL.length} lines)</b></td><td class="n"><b>${num(tk)}</b></td><td></td></tr>` : ''}
        </tbody></table></div>`;
     }
-    return `${head}
+    const names = [...new Set(purchaseLines().map((p) => p.acc).concat([...groups.keys()]))];
+    const rows = names.map((a) => ({ a, P: partyBills(a), g: groups.get(a) || [] })).filter((r) => !f3 || (r.a + r.g.map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3))
+      .sort((x, y) => (y.P.ok ? -1e15 : y.P.da) - (x.P.ok ? -1e15 : x.P.da) || x.a.localeCompare(y.a));
+    const T = rows.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
+    const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
+    const nm = rows.filter((r) => r.P.ok).length, todo = rows.filter((r) => !r.P.ok && (r.P.dq > 0 || r.P.da > 0)).length;
+    return `${head}<div class="card btot"><div class="b3 head"><span>All parties${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
+     <p class="muted sm" style="margin:-4px 4px 10px">${todo} parties still to send bills · ${nm} matched. Bill weights are only compared here. They never change the ledger.</p>
      <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
-     ${keys.map((k) => { const g = groups.get(k), acc = D.accounts && Object.values(D.accounts).some((a) => a.name === k);
-       return `<div class="card list" style="margin-bottom:10px"><div class="row" style="padding:4px 0 6px"><b>${esc(k)}</b><span class="sp"></span>${acc ? `<button class="ghost sm" data-act="gopbills" data-a="${esc(k)}">Party bills ›</button>` : ''}</div>
-       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).length ? ' · Trip ' + b.links.map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('')}</div>`; }).join('') || '<p class="muted">No bill matches.</p>'}`;
+     ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
+       const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
+       return `<div class="card list" style="margin-bottom:10px"><div class="lrow" style="border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(a)}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span></span><span class="n">${due}</span></div>
+       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).length ? ' · Trip ' + b.links.map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
+       ${acc ? `<div class="row" style="padding:6px 0 2px"><span class="sp"></span><button class="ghost sm" data-act="gopbills" data-a="${esc(a)}">Party bills ›</button></div>` : ''}</div>`; }).join('') || '<p class="muted">No party matches.</p>'}`;
   }
 }
 async function removeBill() {
