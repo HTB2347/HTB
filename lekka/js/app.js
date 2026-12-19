@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T14:53:00Z';
+const APP_RELEASED = '2026-12-19T15:15:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -425,7 +425,7 @@ function partyBillsHtml(acc) {
   const due = P.ok ? r3('Bills to come', '–', '–', 'okrow') : r3(P.dq < 0 || P.da < 0 ? 'Difference' : 'Bills to come', q1(Math.abs(P.dq)) + (P.dq < 0 ? ' more' : ''), inr(Math.abs(P.da)) + (P.da < 0 ? ' more' : ''), 'due');
   return `<div class="card btot"><div class="b3 head"><span>${st}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(P.bq), inr(P.ba))}${r3('Bills received', q1(P.gq), inr(P.ga))}${due}</div>
     <p class="muted sm" style="margin:-4px 4px 10px">Bill weights are only compared here. They never change the ledger or the book weights.</p>
-    <button class="ghost wide" style="margin:0 0 14px" data-act="lumpbill" data-a="${esc(acc)}">＋ Add bill (lump sum)</button>
+    <div class="row" style="gap:8px;margin:0 0 14px;flex-wrap:nowrap"><button class="ghost" style="flex:1" data-act="lumpbill" data-a="${esc(acc)}">＋ Add bill</button>${downloads && P.buys.length ? `<button class="ghost" style="flex:1" data-act="billreqpdf" data-a="${esc(acc)}" id="brpdfbtn">⬇ Bills PDF for party</button>` : ''}</div>
     <div class="eyebrow" style="margin:0 4px 6px">Bills received · ${P.bills.length}</div>
     <div class="card list lphone2">${P.bills.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${n(b.amount) ? '' : ' · amount not entered'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="padding:10px 0;margin:0">No bills yet.</p>'}</div>
     <div class="eyebrow" style="margin:14px 4px 6px">Our purchases (for checking) · ${P.buys.length}</div>
@@ -437,6 +437,15 @@ function purchaseLines() {
   return out;
 }
 function billedSet(exceptId) { const s = new Set(); for (const [id, b] of Object.entries(D.bills)) if (id !== exceptId) for (const l of b.links || []) s.add(l.load + '|' + l.acc); return s; }
+// Parties on the Bills tab (follows its filter), most bill amount to come first.
+function billRows() {
+  const groups = new Map(); for (const [id, b] of Object.entries(D.bills)) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
+  for (const g of groups.values()) g.sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
+  const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
+  return [...new Set(purchaseLines().map((p) => p.acc).concat([...groups.keys()]))].map((a) => ({ a, P: partyBills(a), g: groups.get(a) || [] }))
+    .filter((r) => !f3 || (r.a + r.g.map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3))
+    .sort((x, y) => (y.P.ok ? -1e15 : y.P.da) - (x.P.ok ? -1e15 : x.P.da) || x.a.localeCompare(y.a));
+}
 function viewBills() {
   if (B) {
     busy = true;
@@ -459,7 +468,6 @@ function viewBills() {
   }
   const bills = Object.entries(D.bills).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
   {
-    const groups = new Map(); for (const [id, b] of bills) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
     const bsw = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
     const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>${bsw}`;
@@ -472,14 +480,13 @@ function viewBills() {
        ${PL.length ? `<tr><td colspan="5"><b>Total (${PL.length} lines)</b></td><td class="n"><b>${num(tk)}</b></td><td></td></tr>` : ''}
        </tbody></table></div>`;
     }
-    const names = [...new Set(purchaseLines().map((p) => p.acc).concat([...groups.keys()]))];
-    const rows = names.map((a) => ({ a, P: partyBills(a), g: groups.get(a) || [] })).filter((r) => !f3 || (r.a + r.g.map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3))
-      .sort((x, y) => (y.P.ok ? -1e15 : y.P.da) - (x.P.ok ? -1e15 : x.P.da) || x.a.localeCompare(y.a));
+    const rows = billRows();
     const T = rows.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
     const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
     const nm = rows.filter((r) => r.P.ok).length, todo = rows.filter((r) => !r.P.ok && (r.P.dq > 0 || r.P.da > 0)).length;
     return `${head}<div class="card btot"><div class="b3 head"><span>All parties${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
      <p class="muted sm" style="margin:-4px 4px 10px">${todo} parties still to send bills · ${nm} matched. Bill weights are only compared here. They never change the ledger.</p>
+     ${downloads ? '<button class="ghost wide" style="margin:0 0 10px" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF (all parties)</button>' : ''}
      <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
@@ -571,6 +578,17 @@ async function partiesPdf() {
     toast('PDF ready');
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
   if (btn) { btn.disabled = false; btn.textContent = '⬇ PDF'; }
+}
+/* ---------- Purchase bill PDFs (one party for the mill; all parties for the family) ---------- */
+async function billPdf(id, label, mk) {
+  const btn = $('#' + id); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
+  try {
+    await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+    await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
+    const [p, name] = await mk(); await downloads.save({ filename: name, data: await p });
+    toast('PDF ready');
+  } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
+  if (btn) { btn.disabled = false; btn.textContent = label; }
 }
 /* ---------- Parties ---------- */
 let pfilter = '';
@@ -962,6 +980,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();
+    else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`]);
+    else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, plfilter ? `Parties matching "${plfilter}"` : 'All parties'), `Purchase bills to come - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to trip #' + sel.value); render(); }
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }

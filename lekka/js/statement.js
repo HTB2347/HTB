@@ -150,5 +150,52 @@ const ST = (() => {
     return { head, blocks, end, th, note: 'Prepared from the books of Hanuman Traders. Computer generated.' };
   }
   const summaryPdf = (list, folio, esc, today, view) => make(summary(list, folio, esc, today, view));
-  return { pdf, build, summaryPdf, secKey, isBroker, secOrder };
+  // Purchase bills: shared top part (letterhead + title + info box). Box stays open for paginate.
+  const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lh = () => `<div class=stop><span>GSTIN: 36CAMPM4268G1ZC</span><span>Cell : 9885090705, 8106777006</span></div><div class="box">
+ <div class=head><img src="${LOGO}"><div class=t><h1>HANUMAN TRADERS</h1><div class=a>V.M.BANJAR, Penuballi Mandal, Khammam Dt., T.S. – 507302</div><div class=p>Prop. : Mittapalli Suneetha</div></div></div>`;
+  // One party: what we bought, which bills came, how much bill is still needed (to send to the rice mill).
+  // P = partyBills(acc) from the app: {buys, bills, bq, ba, gq, ga, dq, da, ok}
+  function billReq(acc, P, D, esc, today) {
+    const A = Object.values(D.accounts).find((a) => a.name === acc) || {};
+    const party = (NAME[acc] || acc).replace(/\bRI\b/, 'Rice Industries').toUpperCase();
+    const more = P.dq < 0 || P.da < 0;
+    const th = `<thead><tr><th style="width:5%" class=c>No.</th><th style="width:11%">Date</th><th>Particulars</th><th style="width:13%" class=vc>Vehicle No.</th><th style="width:11%" class=r>Qty (Qtl)</th><th style="width:9%" class=r>Rate</th><th style="width:15%" class=r>Amount (₹)</th></tr></thead>`;
+    const bills = [...P.bills].sort((a, b) => HTC.dkey(a[1].date).localeCompare(HTC.dkey(b[1].date)));
+    const need = P.ok ? 'All bills received' : more ? `Excess billed: ${q2(Math.abs(P.dq))} Qtl · ₹ ${inr(Math.abs(P.da))}` : `${q2(P.dq)} Qtl · ₹ ${inr(P.da)}`;
+    const head = lh() + `<div class=title>PURCHASE BILLS – STATEMENT</div><div class=info><div><b class=g>Party:</b><br><b style="font-size:11pt">${esc(party)}</b><br>${esc(A.address || ADDR[acc] || '')}${A.folio ? `<br><span class=lbl>Our Ledger Folio</span>: ${esc(A.folio)}` : ''}</div>
+ <div><span class=lbl>Date</span>: <b>${esc(today)}</b><br><span class=lbl>Purchases</span>: <b>${P.buys.length} lines</b><br><span class=lbl>Bills we have</span>: <b>${P.bills.length ? 'No. ' + bills.map(([, b]) => esc(b.no)).join(', ') : 'None yet'}</b><br><span class=lbl>${more ? 'Difference' : 'Bills still needed'}</span>: <b>${need}</b></div></div>`;
+    const buys = [...P.buys].sort((a, b) => HTC.dkey(a.date).localeCompare(HTC.dkey(b.date)) || HTC.n(a.load) - HTC.n(b.load));
+    const blocks = [{ t: 'div', h: `<div class=sec>A. OUR PURCHASES FROM YOU (as per our books)<span>${buys.length}</span></div>`, newTable: true }];
+    buys.forEach((p, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(p.date)}</td><td>${esc(p.item || '')}</td><td class=vc>${esc(veh(p.lorry))}</td><td class=r>${q2(HTC.n(p.kg) / 100)}</td><td class=r>${p.rate ? rate(p) : ''}</td><td class=r>${inr(HTC.lineValue(p))}</td></tr>` }));
+    blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=3 class=r>Total purchases</td><td class=r>${q2(P.bq)}</td><td></td><td class=r>${inr(P.ba)}</td></tr>` });
+    blocks.push({ t: 'div', h: `<div class=sec>B. BILLS WE HAVE FROM YOU<span>${bills.length ? 'Bill No. ' + bills.map(([, b]) => esc(b.no)).join(', ') : ''}</span></div>`, newTable: true });
+    if (!bills.length) blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6 style="color:#777">No bills received yet.</td></tr>` });
+    bills.forEach(([, b], i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(b.date)}</td><td>Bill No. ${esc(b.no)}</td><td class=vc>${esc(veh(b.vehicle))}</td><td class=r>${q2(HTC.n(b.qtl))}</td><td class=r>${b.rate ? rate(b) : ''}</td><td class=r>${HTC.n(b.amount) ? inr(b.amount) : ''}</td></tr>` }));
+    if (bills.length) blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=3 class=r>Total bills received</td><td class=r>${q2(P.gq)}</td><td></td><td class=r>${inr(P.ga)}</td></tr>` });
+    const r = (l, q, a, cls = '') => `<tr class="${cls}"><td colspan=4 class=r>${l}</td><td class=r>${q}</td><td></td><td class=r>${a}</td></tr>`;
+    blocks.push({ t: 'div', h: `<div class=sec>C. SUMMARY</div>`, newTable: true });
+    blocks.push({ t: 'row', h: r('Purchases (A)', q2(P.bq), inr(P.ba)) });
+    blocks.push({ t: 'row', h: r(`Bills we have (B)${bills.length ? ' – No. ' + bills.map(([, b]) => esc(b.no)).join(', ') : ''}`, q2(P.gq), inr(P.ga)) });
+    blocks.push({ t: 'row', h: r(more ? 'Difference (B – A), excess billed' : 'Bills still needed (A – B)', q2(Math.abs(P.dq)), inr(Math.abs(P.da)), 'gt') });
+    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed in B. Kindly send purchase bills for the balance quantity and amount shown above.'}<br>Quantities and amounts are as per the books of Hanuman Traders.</div>
+ <div>for <b class=g>HANUMAN TRADERS</b><div class=sig>Authorised Signatory</div></div></div>`;
+    return { head, blocks, end, th, note: 'This is a computer generated statement.', broker: true };
+  }
+  const billReqPdf = (acc, P, D, esc, today) => make(billReq(acc, P, D, esc, today));
+  // All parties: which party still has to send bills and how much (for the family).
+  // rows = [{a, P}] as shown on the Bills tab.
+  function billsDue(rows, esc, today, view) {
+    const due = rows.filter((r) => r.P.buys.length && !r.P.ok);
+    const T = due.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
+    const th = `<thead><tr><th style="width:5%" class=c>No.</th><th>Party</th><th style="width:10%" class=r>Bought<br>(Qtl)</th><th style="width:10%" class=r>Billed<br>(Qtl)</th><th style="width:11%" class=r>Bill to come<br>(Qtl)</th><th style="width:15%" class=r>Bought<br>(₹)</th><th style="width:15%" class=r>Bill to come<br>(₹)</th></tr></thead>`;
+    const head = `<style>.stp td{padding:4px 3px}</style>` + lh() + `<div class=title>PURCHASE BILLS TO COME – SUMMARY</div><div class=info><div><span class=lbl>Showing</span>: <b>${esc(view)}</b><br><span class=lbl>Parties</span>: <b>${due.length}</b> still to send bills<br><span class=lbl>As on</span>: <b>${esc(today)}</b></div>
+ <div><span class=lbl style="width:130px">Bought (books)</span>: <b>${q2(T.bq)} Qtl · ₹ ${inr(T.ba)}</b><br><span class=lbl style="width:130px">Bills received</span>: <b>${q2(T.gq)} Qtl · ₹ ${inr(T.ga)}</b><br><span class=lbl style="width:130px">Bills to come</span>: <b>${q2(T.dq)} Qtl · ₹ ${inr(T.da)}</b></div></div>`;
+    const blocks = due.map(({ a, P }, i) => { const m = P.dq < 0 || P.da < 0; return { t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(a)}${P.bills.length ? `<br><span style="color:#666;font-size:7.6pt">Bills we have: ${P.bills.map(([, b]) => esc(b.no)).join(', ')}</span>` : ''}</td><td class=r>${q2(P.bq)}</td><td class=r>${q2(P.gq)}</td><td class=r><b>${q2(Math.abs(P.dq))}</b>${P.dq < 0 ? ' more' : ''}</td><td class=r>${inr(P.ba)}</td><td class=r><b>${inr(Math.abs(P.da))}</b>${P.da < 0 ? ' more' : ''}</td></tr>` }; });
+    if (!due.length) blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6>All bills received.</td></tr>` });
+    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td class=r>Total</td><td class=r>${q2(T.bq)}</td><td class=r>${q2(T.gq)}</td><td class=r>${q2(T.dq)}</td><td class=r>${inr(T.ba)}</td><td class=r>${inr(T.da)}</td></tr>` });
+    return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from the books of Hanuman Traders.' };
+  }
+  const billsDuePdf = (rows, esc, today, view) => make(billsDue(rows, esc, today, view));
+  return { pdf, build, summaryPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder };
 })();
