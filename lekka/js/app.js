@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T14:32:00Z';
+const APP_RELEASED = '2026-12-19T14:35:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -385,7 +385,7 @@ function viewAdd() {
 }
 
 /* ---------- Bills ---------- */
-let B = null, bfilter = '', plfilter = '', ltab = 'entries', backParty = null;
+let B = null, bfilter = '', plfilter = '', bview = 'bills', ltab = 'entries', backParty = null;
 const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">#${esc(no)}</button>`;
 function showLoad(no) {
   const L = D.loads[String(no)]; if (!L) return;
@@ -462,7 +462,18 @@ function viewBills() {
     const groups = new Map(); for (const [id, b] of bills) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
     const keys = [...groups.keys()].filter((k) => !f3 || (k + groups.get(k).map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3)).sort((a, b) => a.localeCompare(b));
-    return `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>
+    const bsw = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
+    const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>${bsw}`;
+    if (bview === 'lines') {
+      const PL = purchaseLines().sort((a, b) => n(b.load) - n(a.load)).filter((p) => !f3 || ('#' + p.load + p.date + p.lorry + p.acc + p.item).toLowerCase().replace(/\s+/g, '').includes(f3));
+      const tk = PL.reduce((t, p) => t + n(p.kg), 0);
+      return `${head}<input placeholder="Filter by party, lorry, date or item" data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
+       <div class="card scroll" style="padding:6px;overflow-x:auto"><table style="white-space:nowrap"><thead><tr><th>Trip</th><th>Date</th><th>Lorry</th><th>Bought from</th><th>Item</th><th class="n">Kg (book)</th><th class="n">Rate</th></tr></thead><tbody>
+       ${PL.map((p) => `<tr><td>${loadBtn(p.load)}</td><td>${esc(p.date)}</td><td>${esc(p.lorry || '–')}</td><td>${esc(p.acc)}</td><td>${esc(p.item)}</td><td class="n">${p.kg ? num(p.kg) : 'pending'}</td><td class="n">${p.rate ? '₹' + num(p.rate) : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No purchase matches.</td></tr>'}
+       ${PL.length ? `<tr><td colspan="5"><b>Total (${PL.length} lines)</b></td><td class="n"><b>${num(tk)}</b></td><td></td></tr>` : ''}
+       </tbody></table></div>`;
+    }
+    return `${head}
      <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
      ${keys.map((k) => { const g = groups.get(k), acc = D.accounts && Object.values(D.accounts).some((a) => a.name === k);
        return `<div class="card list" style="margin-bottom:10px"><div class="row" style="padding:4px 0 6px"><b>${esc(k)}</b><span class="sp"></span>${acc ? `<button class="ghost sm" data-act="gopbills" data-a="${esc(k)}">Party bills ›</button>` : ''}</div>
@@ -904,6 +915,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'mode') { mode = b.dataset.m; render(); }
     else if (a === 'rmbill') { B.askRemove = true; render(); }
     else if (a === 'rmbill2') removeBill().catch((e) => toast('Could not remove: ' + (e.message || e)));
+    else if (a === 'bview') { bview = b.dataset.v; render(); }
     else if (a === 'gopbills') { backParty = b.dataset.a; ltab = 'bills'; location.hash = '#parties'; }
     else if (a === 'tview') { tview = b.dataset.v; render(); }
     else if (a === 'pside') { pside = b.dataset.v; render(); }
