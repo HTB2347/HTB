@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T14:35:00Z';
+const APP_RELEASED = '2026-12-19T14:44:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -866,7 +866,8 @@ function render() {
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
   if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
-  $('#view').innerHTML = tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash();
+  const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
