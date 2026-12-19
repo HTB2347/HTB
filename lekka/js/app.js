@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T12:39:00Z';
+const APP_RELEASED = '2026-12-19T12:46:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -451,7 +451,7 @@ function viewBills() {
     const lines = purchaseLines().filter((p) => sel.has(p.load + '|' + p.acc) || (!done.has(p.load + '|' + p.acc) && (!f || (p.acc + ' ' + p.lorry + ' ' + p.date).toLowerCase().includes(f)))).sort((a, b) => sel.has(b.load + '|' + b.acc) - sel.has(a.load + '|' + a.acc));
     return `<div class="card"><h3>${B.id ? 'Bill ' + esc(B.no) : B.lump ? 'New bill (lump sum)' : 'New purchase bill'}</h3>${B.lump ? `<p style="margin:4px 0 0">Party: <b>${esc(B.acc)}</b></p><p class="muted">Enter the bill's total qty and total amount. No rate or trip needed. Bill weights never go into the ledgers.</p>` : '<p class="muted">For the stock register only. Bill weights never go into the ledgers.</p>'}
      ${B.image ? `<div class="row" style="margin:6px 0"><button class="alt" data-act="viewbill" data-img="${esc(B.image)}">🧾 View bill</button><span class="muted">Choose a new photo below only to replace it.</span></div>` : ''}
-     ${sample || assets ? `<label>Bill photo</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0">${sample ? '<button class="alt" data-act="readbill" id="billbtn">Read bill photo</button>' : ''}<span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
+     ${sample || assets ? `<label>Bill photo (needed)</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0">${sample ? '<button class="alt" data-act="readbill" id="billbtn">Read bill photo</button>' : ''}<span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
      <div class="grid"><div><label>Bill no.</label><input data-b="no" value="${esc(B.no)}"></div><div><label>Bill date</label><input type="date" data-b="date" value="${esc(toIso(B.date))}"></div>
      ${B.lump ? '' : `<div><label>Vehicle</label><input autocapitalize="characters" data-b="vehicle" value="${esc(B.vehicle)}"></div>`}<div><label>${B.lump ? 'Total qty (quintals)' : 'Qtl'}</label><input inputmode="decimal" data-b="qtl" value="${esc(B.qtl)}"></div>
      ${B.lump ? '' : `<div><label>Rate ₹/q</label><input inputmode="decimal" data-b="rate" value="${esc(B.rate)}"></div>`}<div><label>${B.lump ? 'Total amount ₹' : 'Amount ₹'}</label><input inputmode="decimal" data-b="amount" value="${esc(B.amount)}"></div></div>
@@ -513,6 +513,7 @@ async function removeBill() {
 }
 async function saveBill() {
   if (!B.no) return toast('Enter the bill number');
+  if (!B.image && !billFile) return toast('Add the bill photo first. A bill without a photo is not saved.');
   const isNew = !B.id; const id = B.id || 'b' + String(Object.keys(D.bills).length + 1).padStart(3, '0') + Date.now().toString(36).slice(-3);
   let image = B.image || '';
   if (billFile && assets) { try { const a = await assets.upload(billFile); image = a.id; } catch (e) { toast('Bill saved, but the photo could not be uploaded: ' + (e.message || 'try again')); } }
@@ -990,7 +991,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'viewbill') showBill(b.dataset.img);
     else if (a === 'cancelbill') { const back = B && B.back; billFile = null; B = null; busy = false; if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } render(); }
     else if (a === 'readbill') await readBill();
-    else if (a === 'savebill') { b.disabled = true; await saveBill(); }
+    else if (a === 'savebill') { b.disabled = true; try { await saveBill(); } finally { b.disabled = false; } }
     else if (a === 'party') { openParty = b.dataset.a; psub = ''; ltab = 'entries'; render(); window.scrollTo(0, 0); }
     else if (a === 'ltab') { ltab = b.dataset.v; render(); }
     else if (a === 'lumpbill') { billFile = null; B = { ...blankBill(), acc: b.dataset.a, supplier: b.dataset.a, lump: true, back: b.dataset.a }; bfilter = ''; location.hash = '#bills'; render(); window.scrollTo(0, 0); }
