@@ -71,7 +71,7 @@ const HTC = (() => {
         if (!n(x.rate)) P.push({ kind: 'Purchase rate pending', load: L.no, field: 'purchases.' + i + '.rate', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, ${n(x.kg).toLocaleString('en-IN')} kg` });
       });
     }
-    for (const [id, b] of Object.entries(D.bills || {})) if (!(b.links || []).length) P.push({ kind: 'Bill not matched', bill: id, date: b.date, lorry: b.vehicle, party: b.supplier, detail: `Bill ${b.no}: ${b.qtl} Qtl @ ₹${n(b.rate).toLocaleString('en-IN')} = ₹${n(b.amount).toLocaleString('en-IN')}` });
+    // Bills don't have to be matched to trips (Saketh 19-12), so an unmatched bill is not a pending item.
     return P;
   }
   return { n, r2, dkey, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
