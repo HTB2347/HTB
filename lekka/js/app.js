@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T15:15:00Z';
+const APP_RELEASED = '2026-12-19T15:26:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -425,6 +425,7 @@ function partyBillsHtml(acc) {
   const due = P.ok ? r3('Bills to come', '–', '–', 'okrow') : r3(P.dq < 0 || P.da < 0 ? 'Difference' : 'Bills to come', q1(Math.abs(P.dq)) + (P.dq < 0 ? ' more' : ''), inr(Math.abs(P.da)) + (P.da < 0 ? ' more' : ''), 'due');
   return `<div class="card btot"><div class="b3 head"><span>${st}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(P.bq), inr(P.ba))}${r3('Bills received', q1(P.gq), inr(P.ga))}${due}</div>
     <p class="muted sm" style="margin:-4px 4px 10px">Bill weights are only compared here. They never change the ledger or the book weights.</p>
+    ${P.bills.some(([, b]) => !n(b.amount)) ? '<p class="cr2 sm" style="margin:-4px 4px 10px">⚠ A bill below has no amount, so ₹ to come is too high. Enter the amount (Edit) before sending the PDF.</p>' : ''}
     <div class="row" style="gap:8px;margin:0 0 14px;flex-wrap:nowrap"><button class="ghost" style="flex:1" data-act="lumpbill" data-a="${esc(acc)}">＋ Add bill</button>${downloads && P.buys.length ? `<button class="ghost" style="flex:1" data-act="billreqpdf" data-a="${esc(acc)}" id="brpdfbtn">⬇ Bills PDF for party</button>` : ''}</div>
     <div class="eyebrow" style="margin:0 4px 6px">Bills received · ${P.bills.length}</div>
     <div class="card list lphone2">${P.bills.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${n(b.amount) ? '' : ' · amount not entered'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="padding:10px 0;margin:0">No bills yet.</p>'}</div>
@@ -490,8 +491,9 @@ function viewBills() {
      <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
-       return `<div class="card list" style="margin-bottom:10px"><div class="lrow" style="border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(a)}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span></span><span class="n">${due}</span></div>
-       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).length ? ' · Trip ' + b.links.map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
+       const noAmt = g.filter(([, b]) => !n(b.amount)).length;
+       return `<div class="card list" style="margin-bottom:10px"><div class="lrow" style="border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(a)}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span></span><span class="n">${due}</span></div>${noAmt ? `<p class="cr2 sm" style="margin:6px 0 0">⚠ ${noAmt} bill${noAmt > 1 ? 's have' : ' has'} no amount, so ₹ to come is too high. Tap Edit and enter the amount.</p>` : ''}
+       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).length ? ' · Trip ' + b.links.map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}${n(b.amount) ? '' : ' · <b class="cr2">amount not entered</b>'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
        ${acc ? `<div class="row" style="padding:6px 0 2px"><span class="sp"></span><button class="ghost sm" data-act="gopbills" data-a="${esc(a)}">Party bills ›</button></div>` : ''}</div>`; }).join('') || '<p class="muted">No party matches.</p>'}`;
   }
 }
@@ -882,6 +884,7 @@ function fitKpis() {
   for (const v of document.querySelectorAll('.kpi .v')) { let f = 24; v.style.fontSize = f + 'px'; while (v.scrollWidth > v.clientWidth && f > 11) { f -= 1; v.style.fontSize = f + 'px'; } }
 }
 addEventListener('resize', () => fitKpis());
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { const c = document.querySelector('.loadview [data-act=closeload]'); if (c) c.click(); } });
 function render() {
   const h = (location.hash || '#pending').slice(1);
   tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
