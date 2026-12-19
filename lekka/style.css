@@ -272,7 +272,7 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 /* 19-12-2026 phone ledger as a full table (F) */
 .fwrap{padding:0 10px 8px}
 .fscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
-.ftab{border-collapse:collapse;font-size:13px;min-width:520px;width:100%}
+.ftab{border-collapse:collapse;font-size:13px;min-width:620px;width:100%}
 .ftab th{text-align:left;font-size:11px;color:var(--mute);font-weight:700;padding:8px 6px;border-bottom:2px solid var(--line);white-space:nowrap}
 .ftab td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .ftab td:first-child{white-space:nowrap}
