@@ -211,6 +211,9 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .fab{display:none!important}
 /* home */
 .eyebrow{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.nethead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px}
+.started{font-size:12px;color:var(--mute);white-space:nowrap}
+.started b{font-weight:600;color:var(--ink)}
 .net2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
 .net2 a{display:flex;flex-direction:column;text-decoration:none;color:inherit;min-width:0}
 .net2 a+a{border-left:1px solid var(--line);padding-left:12px}
