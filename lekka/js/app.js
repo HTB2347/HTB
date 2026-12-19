@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T14:44:00Z';
+const APP_RELEASED = '2026-12-19T14:50:00Z';
 // The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -385,7 +385,7 @@ function viewAdd() {
 }
 
 /* ---------- Bills ---------- */
-let B = null, bfilter = '', plfilter = '', bview = 'bills', ltab = 'entries', backParty = null;
+let B = null, bfilter = '', plfilter = '', bview = 'sum', ltab = 'entries', backParty = null;
 const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">#${esc(no)}</button>`;
 function showLoad(no) {
   const L = D.loads[String(no)]; if (!L) return;
@@ -462,8 +462,19 @@ function viewBills() {
     const groups = new Map(); for (const [id, b] of bills) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
     const keys = [...groups.keys()].filter((k) => !f3 || (k + groups.get(k).map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3)).sort((a, b) => a.localeCompare(b));
-    const bsw = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
+    const bsw = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;max-width:520px">${[['sum', 'Summary'], ['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
     const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>${bsw}`;
+    if (bview === 'sum') {
+      const names = [...new Set(purchaseLines().map((p) => p.acc).concat(bills.map(([, b]) => billParty(b)).filter(Boolean)))];
+      const rows = names.map((a) => ({ a, P: partyBills(a) })).filter((r) => !f3 || r.a.toLowerCase().replace(/\s+/g, '').includes(f3)).sort((x, y) => (y.P.ok ? -1e15 : y.P.da) - (x.P.ok ? -1e15 : x.P.da) || x.a.localeCompare(y.a));
+      const T = rows.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
+      const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
+      const nm = rows.filter((r) => r.P.ok).length, todo = rows.filter((r) => !r.P.ok && (r.P.dq > 0 || r.P.da > 0)).length;
+      return `${head}<div class="card btot"><div class="b3 head"><span>All parties${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
+       <p class="muted sm" style="margin:-4px 4px 10px">${todo} parties still to send bills · ${nm} matched. Bill weights are only compared here. They never change the ledger.</p>
+       <input placeholder="Filter by party" data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
+       <div class="card list">${rows.map(({ a, P }) => { const more = P.dq < 0 || P.da < 0; return `<div class="lrow" data-act="gopbills" data-a="${esc(a)}" style="cursor:pointer"><span class="sp"><b>${esc(a)}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span></span><span class="n">${P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more' : more ? '' : ' to come'}</span>`}</span><span class="muted" style="padding-left:6px">›</span></div>`; }).join('') || '<p class="muted">No party matches.</p>'}</div>`;
+    }
     if (bview === 'lines') {
       const PL = purchaseLines().sort((a, b) => n(b.load) - n(a.load)).filter((p) => !f3 || ('#' + p.load + p.date + p.lorry + p.acc + p.item).toLowerCase().replace(/\s+/g, '').includes(f3));
       const tk = PL.reduce((t, p) => t + n(p.kg), 0);
