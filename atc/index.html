@@ -724,9 +724,9 @@ function calc(){
 /* ---------- same as billed to ---------- */
 const BB=['bn','ba','bs','bg'],CC=['cn','ca','cs','cg'];
 function syncSame(){const on=$('same').checked;$('cw').classList.toggle('shut',on);CC.forEach((id,i)=>{$(id).tabIndex=on?-1:0;if(on){$(id).value=$(BB[i]).value;$(id).classList.remove('bad')}})}
-$('same').addEventListener('change',()=>{if(!$('same').checked)CC.forEach(id=>$(id).value='');try{localStorage.setItem('atc_same',$('same').checked?'1':'0')}catch(e){}syncSame()});
+$('same').addEventListener('change',()=>{if(!$('same').checked)CC.forEach(id=>$(id).value='');syncSame()});
 BB.forEach(id=>$(id).addEventListener('input',()=>{if($('same').checked)syncSame()}));
-try{$('same').checked=localStorage.getItem('atc_same')!=='0'}catch(e){$('same').checked=true}
+$('same').checked=false;
 syncSame();
 
 /* ---------- saved parties ---------- */
@@ -762,7 +762,7 @@ function fill(B){
   $('items').innerHTML='';(B.items&&B.items.length?B.items:[null]).forEach(v=>addItem(v,true));calc();
 }
 function resetForm(){editId='';$('eb').hidden=true;$('dt').readOnly=false;
-  fill({dt:today(),mt:'Road',same:$('same').checked,items:[]});$('inv').value='';$('inv').placeholder='Given when you confirm';showNext();
+  fill({dt:today(),mt:'Road',same:false,items:[]});$('inv').value='';$('inv').placeholder='Given when you confirm';showNext();
   document.querySelectorAll('.bad').forEach(e=>e.classList.remove('bad'));}
 
 /* ---------- checks ---------- */
