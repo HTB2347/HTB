@@ -653,7 +653,7 @@ const MON3=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','D
 const dShort=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+'-'+MON3[+m[2]-1][0]+MON3[+m[2]-1].slice(1).toLowerCase()+'-'+m[1].slice(2):''};
 const dCode=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+MON3[+m[2]-1]+m[1].slice(2):''};
 const dIn=v=>String(v||'').split('-').reverse().join('-');
-const API_URL='', API_KEY='anjana'; // API_URL: the Apps Script web app link (see apps-script/README.md)
+const API_URL='https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW4kcrlttG5Dfa11ozYVx8TLmmdXIpIYao9kMl3CijET/exec', API_KEY='anjana'; // API_URL: the Apps Script web app link (see apps-script/README.md)
 let firm={gst:'36CAMPM4268G2ZB',pan:'CAMPM4268G'}, db=null, mcp=null, dls=null, editId='', busy=false, parties=[], bills=[], lastDone=null;
 const RID=(Math.random().toString(36).slice(2,10)+Date.now().toString(36));
 
