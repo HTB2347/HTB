@@ -10,7 +10,7 @@
  * Setup (once): see README.md next to this file.
  */
 var KEY = 'anjana';                                   // must match API_KEY in atc/index.html
-var FOLDER_ID = '1OOs70yhxm2Lx_HLpNlTyrcPaiwd1NPI-';  // Drive folder "ATC sales bills"
+var FOLDER_NAME = 'ATC sales bills';                   // made in the Drive of whichever Google account runs this script
 var SHEET_NAME = 'ATC bill data';
 
 // Parties copied from Hanuman Traders bills, added the first time the sheet is made.
@@ -132,6 +132,15 @@ function doPost(e) {
   }
 }
 
+function folder_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var it = DriveApp.getFoldersByName(FOLDER_NAME);
+  var f = it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER_NAME);
+  props.setProperty('FOLDER_ID', f.getId());
+  return f;
+}
+
 /* ---------- storage: one row per document (path | json | updated) ---------- */
 function sheet_() {
   var props = PropertiesService.getScriptProperties();
@@ -140,7 +149,7 @@ function sheet_() {
   if (!ss) {
     ss = SpreadsheetApp.create(SHEET_NAME);
     var file = DriveApp.getFileById(ss.getId());
-    DriveApp.getFolderById(FOLDER_ID).addFile(file);
+    folder_().addFile(file);
     try { DriveApp.getRootFolder().removeFile(file); } catch (e) {}
     var sh0 = ss.getSheets()[0];
     sh0.setName('docs');
@@ -254,7 +263,7 @@ function saveBill_(b) {
 function savePdf_(name, b64) {
   name = String(name || 'bill.pdf').replace(/[^\w.-]+/g, '_');
   var blob = Utilities.newBlob(Utilities.base64Decode(String(b64 || '')), 'application/pdf', name);
-  var f = DriveApp.getFolderById(FOLDER_ID).createFile(blob);
+  var f = folder_().createFile(blob);
   return { id: f.getId(), url: f.getUrl(), name: name };
 }
 
