@@ -14,8 +14,8 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-19T15:15:00Z';
-// The day Hanuman Traders started this business (first lorry, first bill). Shown once, on the Home card.
+const APP_RELEASED = '2026-12-21T10:30:00Z';
+// The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
 function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Date(lastData).getTime() || 0, new Date(APP_RELEASED).getTime())); if (isNaN(t)) return; $('#lastupd').textContent = `Last updated: ${pad(t.getDate())}-${pad(t.getMonth() + 1)}-${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`; }
@@ -27,9 +27,13 @@ function homeTop() {
   for (const L of Object.values(D.loads)) { if (waitW(L)) { wait++; continue; } profit += HTC.loadCalc(L, br).profit; done++; }
   const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
   const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
+  // Same totals split by firm (Hanuman Traders up to 19 Dec 2026, Anjana from 20 Dec), so old dues stay visible.
+  const F = { H: [0, 0], A: [0, 0] };
+  for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[HTC.firmOf(e.date)] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
+  const split = `<div class="muted" style="padding:6px 2px 0;font-size:13px">Hanuman Traders (old, till 19 Dec): owe us ${inr(F.H[0])} · we owe ${inr(F.H[1])}<br>Anjana Trading Company (from 20 Dec): owe us ${inr(F.A[0])} · we owe ${inr(F.A[1])}</div>`;
   const net = `<div class="card net"><div class="nethead"><span class="eyebrow">Net position</span><span class="started">Business started <b>${STARTED}</b></span></div>
     <div class="net2"><a href="#parties" data-act="gopside" data-v="Dr"><span class="l">Parties owe us</span><span class="v bdr">${inr(dr)}</span><span class="l">${DR.length} parties · Karchu</span></a>
-    <a href="#parties" data-act="gopside" data-v="Cr"><span class="l">We owe parties</span><span class="v bcr">${inr(cr)}</span><span class="l">${CR.length} parties · Jama</span></a></div>
+    <a href="#parties" data-act="gopside" data-v="Cr"><span class="l">We owe parties</span><span class="v bcr">${inr(cr)}</span><span class="l">${CR.length} parties · Jama</span></a></div>${split}
     <a class="netp" href="#dash"><span class="muted">Profit so far · ${done} trips${wait ? '<br><span class="sm">' + wait + ' more waiting for weight</span>' : ''}</span><b class="${profit < 0 ? 'dr' : ''}">${inr(profit)}</b></a></div>`;
   const recent = loadsSorted().slice(-3).reverse();
   const rec = `<div class="colh"><h3>Recent trips</h3><span class="sp"></span><a class="more" href="#trips">See all</a></div><div class="card list rows">${recent.map((L) => tripRow(L, br)).join('') || '<p class="muted">No trips yet.</p>'}</div>`;

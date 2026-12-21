@@ -10,7 +10,7 @@ import {
 const C = window.LEKKA_CONFIG || {};
 const view = document.getElementById('view');
 const say = (title, text, button) => {
-  view.innerHTML = `<div class="gate card"><h1>HT Lekka</h1><h3>${title}</h3><p class="muted">${text}</p>${button ? `<button id="gatebtn">${button}</button>` : ''}</div>`;
+  view.innerHTML = `<div class="gate card"><h1>Anjana Lekka</h1><h3>${title}</h3><p class="muted">${text}</p>${button ? `<button id="gatebtn">${button}</button>` : ''}</div>`;
   return document.getElementById('gatebtn');
 };
 const toast = (t) => { const e = document.getElementById('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 3500); };
@@ -164,7 +164,7 @@ addEventListener('online', () => listeners.forEach((f) => f())); addEventListene
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     if (started) return location.reload();
-    const b = say('Sign in', 'Only the Hanuman Traders Google accounts can open these books.', 'Sign in with Google');
+    const b = say('Sign in', 'Only the family business Google accounts can open these books.', 'Sign in with Google');
     b.onclick = signIn; return;
   }
   if (started) return;
@@ -172,7 +172,7 @@ onAuthStateChanged(auth, async (user) => {
   try { await getDocFromServer(doc(fs, 'meta/updated')); }
   catch (e) {
     if (e.code === 'permission-denied') {
-      const b = say('This account is not allowed', `${user.email} cannot open HT Lekka. Sign out and use the Hanuman Traders account.`, 'Sign out');
+      const b = say('This account is not allowed', `${user.email} cannot open Anjana Lekka. Sign out and use the business Google account.`, 'Sign out');
       b.onclick = () => signOut(auth); return;
     }
     // offline: carry on with the copy on this phone
