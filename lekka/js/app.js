@@ -931,9 +931,9 @@ function viewStock() {
 async function downloadStock() {
   if (!downloads) return toast('Download is not available in this view');
   const c = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const lines = [['Date', 'Opening stock (qtl)', 'Purchase (qtl)', 'Purchase bill no. – party', 'Sale (qtl)', 'Sale bill no. – party', 'Closing stock (qtl)'].map(c).join(',')];
-  for (const d of stockDays()) lines.push([d.date, q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
-  await downloads.save({ filename: `HT Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
+  const lines = [['Date', 'Firm', 'Opening stock (qtl)', 'Purchase (qtl)', 'Purchase bill no. – party', 'Sale (qtl)', 'Sale bill no. – party', 'Closing stock (qtl)'].map(c).join(',')];
+  for (const d of stockDays()) lines.push([d.date, HTC.firmOf(d.date) === 'H' ? 'Hanuman Traders' : 'Anjana Trading Company', q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
+  await downloads.save({ filename: `Anjana Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
   toast('Stock register saved');
 }
 
