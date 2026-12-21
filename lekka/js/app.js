@@ -45,6 +45,62 @@ function viewDashPage() {
   return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
     <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
 }
+// Firm dashboard (More › Anjana dashboard). Same numbers as the main dashboard, but only for one firm:
+// Anjana = entries from 20-12-2026, Hanuman = up to 19-12-2026 (HTC.firmOf). Every tile opens its list below.
+let adFirm = 'A', adSec = 'trips';
+function viewFirmDash() {
+  const inF = (d) => adFirm === 'all' || HTC.firmOf(d) === adFirm;
+  const br = brokerRates();
+  const loads = loadsSorted().filter((L) => inF(L.date)).reverse();
+  let sv = 0, pv = 0, mg = 0, kr = 0, bk = 0, pf = 0, sk = 0, pk = 0, wait = 0;
+  for (const L of loads) { const c = HTC.loadCalc(L, br); sk += c.sk; pk += c.pk; if (waitW(L)) { wait++; continue; } sv += c.sv; pv += c.pv; mg += c.margin; kr += c.kirayi; bk += c.brok; pf += c.profit; }
+  const sales = [], buys = [];
+  for (const L of loads) { for (const x of L.sales || []) sales.push({ L, x }); for (const x of L.purchases || []) if (inF(x.date || L.date)) buys.push({ L, x }); }
+  const pbills = Object.entries(D.bills).filter(([, b]) => inF(b.date)).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
+  const pba = pbills.reduce((t, [, b]) => t + n(b.amount), 0), pbq = pbills.reduce((t, [, b]) => t + n(b.qtl), 0);
+  const bvq = buys.reduce((t, { x }) => t + n(x.kg) / 100, 0), bva = buys.reduce((t, { x }) => t + HTC.lineValue(x), 0);
+  const sbills = []; for (const L of loads) for (const b of L.sale_bills || []) sbills.push({ L, b });
+  const money = Object.values(D.money).filter((m) => (m.type === 'Paid' || m.type === 'Received') && inF(m.date)).sort((a, b) => HTC.dkey(b.date).localeCompare(HTC.dkey(a.date)));
+  const paid = money.filter((m) => m.type === 'Paid'), recd = money.filter((m) => m.type === 'Received');
+  const sum = (a) => a.reduce((t, m) => t + n(m.amount), 0);
+  const bal = [];
+  for (const x of Object.values(HTC.ledgers(D))) { let b = 0, c = 0; for (const e of x.rows) if (inF(e.date)) { b += e.karchu - e.jama; c++; } if (c) bal.push({ acc: x.acc, b, c }); }
+  const owe = bal.filter((x) => x.b > 0.5).sort((a, b) => b.b - a.b), owed = bal.filter((x) => x.b < -0.5).sort((a, b) => a.b - b.b);
+  const veh = [...new Set(loads.map((L) => L.lorry).filter(Boolean))];
+  const T = [
+    ['trips', 'Trips', loads.length, wait ? `${wait} waiting for weight` : `${num(sk)} kg sold`],
+    ['sales', 'Sales', inr(sv), `${sales.length} sale lines · ${num(sk)} kg`],
+    ['buys', 'Purchases', inr(pv), `${buys.length} purchase lines · ${num(pk)} kg`],
+    ['profit', 'Profit', inr(pf), `margin ${inr(mg)} · kirayi ${inr(kr)} · brokerage ${inr(bk)}`],
+    ['pbills', 'Purchase bills', pbills.length, `${(Math.round(pbq * 100) / 100).toLocaleString('en-IN')} q · ${inr(pba)}`],
+    ['need', 'Bills still to come', inr(Math.max(bva - pba, 0)), `${(Math.round(Math.max(bvq - pbq, 0) * 100) / 100).toLocaleString('en-IN')} q bought, not billed`],
+    ['sbills', 'Sale bills', sbills.length, 'bills we gave'],
+    ['paid', 'Paid (Karchu)', inr(sum(paid)), `${paid.length} payments`],
+    ['recd', 'Received (Jama)', inr(sum(recd)), `${recd.length} receipts`],
+    ['owe', 'Parties owe us', inr(owe.reduce((t, x) => t + x.b, 0)), `${owe.length} parties`],
+    ['owed', 'We owe parties', inr(-owed.reduce((t, x) => t + x.b, 0)), `${owed.length} parties`],
+    ['veh', 'Vehicles', veh.length, 'different lorries'],
+  ];
+  const tiles = `<div class="fdgrid">${T.map(([k, l, v, sub]) => `<button class="fdt${adSec === k ? ' on' : ''}" data-act="adsec" data-v="${k}"><span class="muted">${l}</span><b>${v}</b><span class="sm muted">${esc(sub)}</span></button>`).join('')}</div>`;
+  const r = (left, sub, right, act = '') => `<button class="rowbtn" ${act}><span class="sp"><b class="one">${esc(left)}</b><span class="muted one">${esc(sub)}</span></span><span class="n"><b>${right}</b></span></button>`;
+  const pa = (a) => `data-act="adparty" data-a="${esc(a)}"`;
+  const none = '<p class="muted" style="padding:8px">Nothing here yet.</p>';
+  let list = '';
+  if (adSec === 'trips' || adSec === 'profit') list = loads.map((L) => tripRow(L, br)).join('');
+  else if (adSec === 'sales') list = sales.map(({ L, x }) => r(x.acc + (x.detail ? ' · ' + x.detail : ''), `${L.date} · Trip ${L.no} · ${vehFmt(L.lorry) || ''} · ${num(n(x.kg))} kg @ ${n(x.rate)}`, inr(HTC.lineValue(x)), `data-act="openload" data-no="${esc(L.no)}"`)).join('');
+  else if (adSec === 'buys') list = buys.map(({ L, x }) => r(x.acc, `${x.date || L.date} · Trip ${L.no} · ${vehFmt(L.lorry) || ''} · ${num(n(x.kg))} kg @ ${n(x.rate)}`, inr(HTC.lineValue(x)), `data-act="openload" data-no="${esc(L.no)}"`)).join('');
+  else if (adSec === 'pbills') list = pbills.map(([id, b]) => r(billParty(b) || b.supplier || '', `${b.date} · Bill ${b.no || ''} · ${n(b.qtl)} q`, inr(n(b.amount)), `data-act="editbill" data-id="${esc(id)}"`)).join('');
+  else if (adSec === 'need') { const by = {}; for (const { x } of buys) { by[x.acc] = by[x.acc] || [0, 0]; by[x.acc][0] += HTC.lineValue(x); } for (const [, b] of pbills) { const a = billParty(b); if (a) { by[a] = by[a] || [0, 0]; by[a][1] += n(b.amount); } } list = Object.entries(by).filter(([, v]) => Math.round(v[0] - v[1])).sort((a, b) => (b[1][0] - b[1][1]) - (a[1][0] - a[1][1])).map(([a, v]) => r(a, `bought ${inr(v[0])} · billed ${inr(v[1])}`, inr(v[0] - v[1]), pa(a))).join(''); }
+  else if (adSec === 'sbills') list = sbills.map(({ L, b }) => r(`Bill ${b.no}`, `${L.date} · Trip ${L.no} · ${(L.sales || []).map((x) => x.acc).join(', ')}`, b.amount ? inr(n(b.amount)) : '', `data-act="openload" data-no="${esc(L.no)}"`)).join('');
+  else if (adSec === 'paid' || adSec === 'recd') list = (adSec === 'paid' ? paid : recd).map((m) => r(m.acc, `${m.date} · ${m.part || ''}${m.note ? ' · ' + m.note : ''} · ${PMODE[modeOf(m)]}`, inr(n(m.amount)), pa(m.acc))).join('');
+  else if (adSec === 'owe' || adSec === 'owed') list = (adSec === 'owe' ? owe : owed).map((x) => r(x.acc, `${x.c} entries in this firm`, inr(Math.abs(x.b)), pa(x.acc))).join('');
+  else if (adSec === 'veh') list = veh.map((v) => { const ls = loads.filter((L) => L.lorry === v); return r(vehFmt(v), `${ls.length} trips · last ${ls[0].date}`, num(ls.reduce((t, L) => t + HTC.loadCalc(L, br).sk, 0)) + ' kg'); }).join('');
+  const name = { A: 'Anjana Trading Company', H: 'Hanuman Traders', all: 'Both firms' }[adFirm];
+  const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;max-width:460px">${[['A', 'Anjana'], ['H', 'Hanuman (old)'], ['all', 'Both']].map(([k, t]) => `<button class="${adFirm === k ? 'on' : ''}" data-act="adfirm" data-v="${k}">${t}</button>`).join('')}</div>`;
+  const lbl = (T.find((t) => t[0] === adSec) || [])[1] || '';
+  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:4px">${name} dashboard</h2><p class="muted" style="margin:0 0 10px">${adFirm === 'A' ? 'Entries from 20 Dec 2026' : adFirm === 'H' ? 'Entries up to 19 Dec 2026' : 'All entries'} · tap a box to see its list</p>${seg}${tiles}
+    <div class="colh"><h3>${esc(lbl)}</h3></div><div class="card list rows">${list || none}</div>`;
+}
 function tripRow(L, br) {
   const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
   const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + (x.detail ? ' · ' + x.detail : '')).join(' + ') || 'No sale line';
@@ -53,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -888,7 +944,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', 'adash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -897,7 +953,7 @@ function render() {
   fillLists();
   if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
   const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -959,6 +1015,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'pemode') { const w = $('#pe-mode'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'paysave') await savePay(b.dataset.id);
     else if (a === 'openload') showLoad(b.dataset.no);
+    else if (a === 'adsec') { adSec = b.dataset.v; render(); }
+    else if (a === 'adfirm') { adFirm = b.dataset.v; render(); }
+    else if (a === 'adparty') { backParty = b.dataset.a; ltab = 'entries'; location.hash = '#parties'; }
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
     else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = ''; render(); }
     else if (a === 'reventry') reviewEntry();
