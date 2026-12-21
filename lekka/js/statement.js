@@ -27,6 +27,7 @@ const ST = (() => {
 .stp th:last-child,.stp td:last-child{border-right:none}.stp .c{text-align:center}.stp .vc{text-align:center;white-space:nowrap}.stp .r{text-align:right;white-space:nowrap}
 .stp tr.tot td{font-weight:bold;background:#fdf8ef;border-top:1.2px solid #560e19;border-bottom:1.2px solid #560e19}.stp tr.gt td{font-weight:bold;background:#fbf3e2;font-size:9.5pt;border-top:1.2px solid #560e19}
 .stp .sec{background:#fbf3e2;color:#560e19;font-weight:bold;font-size:10pt;padding:5px 12px;border-top:1.2px solid #560e19;border-bottom:1.2px solid #560e19;display:flex;justify-content:space-between}.stp .sec span{font-weight:normal;font-size:9pt}
+.stp .fban{background:#560e19;color:#fff;padding:7px 12px;display:flex;justify-content:space-between;align-items:baseline;border-top:1.2px solid #560e19}.stp .fban b{font-size:12.5pt;letter-spacing:1px}.stp .fban span{font-size:8.6pt;opacity:.9}
 .stp .bal{display:flex;border-bottom:1.2px solid #560e19}.stp .bal>div{padding:9px 12px}.stp .bal .kk{flex:1}.stp .bal .vv{font-size:15pt;font-weight:bold;color:#560e19;text-align:center;min-width:230px;border-left:1.2px solid #560e19}
 .stp .words{padding:6px 12px;border-bottom:1.2px solid #560e19}.stp .foot{display:flex}.stp .foot>div{flex:1;padding:8px 12px;min-height:${'${FOOT}'}px}.stp .foot>div+div{border-left:1.2px solid #560e19;text-align:center;position:relative}
 .stp .sig{position:absolute;bottom:8px;left:0;right:0;color:#560e19}.stp .note{font-size:8pt;color:#555;line-height:1.5}.stp .small{font-size:7.5pt;color:#777;text-align:center;margin-top:5px}.stp .kv{display:flex}.stp .kv span:first-child{width:62px}.stp .kv span:nth-child(2){width:12px}`;
@@ -36,7 +37,6 @@ const ST = (() => {
  <div class=head><img src="${LOGO}"><div class=t><h1>ANJANA TRADING COMPANY</h1><div class=a>Karaigudem, VM Banjar, Khammam District, Telangana – 507302</div><div class=p>anjanagroups.com</div></div></div>`;
   const FIRMS = [['H', 'HANUMAN TRADERS', 'Hanuman Traders', 'up to 19-12-2026'], ['A', 'ANJANA TRADING COMPANY', 'Anjana Trading Company', 'from 20-12-2026']];
   const FIRMNOTE = 'Entries up to 19-12-2026 are in the books of Hanuman Traders; entries from 20-12-2026 are in the books of Anjana Trading Company (same family business).';
-  const ftag = (d) => `<br><span style="color:#8a6d3b;font-size:7.3pt">${HTC.firmOf(d) === 'H' ? 'Hanuman Traders' : 'Anjana Trading Co.'}</span>`;
   function header(esc, TODAY, title, party, addr, folio, period, closing) {
     return `${LH()}
  <div class=title>${title}</div><div class=info><div><b class=g>Party Account:</b><br><b style="font-size:11pt">${esc(party)}</b><br>${esc(addr)}<br><span class=lbl>Our Ledger Folio</span>: ${esc(folio)}</div>
@@ -59,6 +59,7 @@ const ST = (() => {
     const table = () => { const t = document.createElement('table'); t.innerHTML = th + '<tbody></tbody>'; box.appendChild(t); tbody = t.querySelector('tbody'); };
     newPage(true);
     for (const b of blocks) {
+      if (b.t === 'page') { if (box.children.length > (pages.length === 1 ? 4 : 0)) newPage(false); tbody = null; continue; }
       if (b.t === 'row') {
         if (!tbody) table();
         tbody.insertAdjacentHTML('beforeend', b.h); const tr = tbody.lastElementChild;
@@ -105,17 +106,21 @@ const ST = (() => {
     const tr = (i, e, part, bal, tag = '') => `<tr><td class=c>${i}</td><td>${esc(e.date)}</td><td>${esc(part)}${tag}</td><td class=vc>${esc(veh(e.lorry))}</td><td class=r>${qty(e)}</td><td class=r>${rate(e)}</td><td class=r>${e.jama ? inr(e.jama) : ''}</td><td class=r>${e.karchu ? inr(e.karchu) : ''}</td><td class=r>${bs(bal)}</td></tr>`;
     const signed = x.karchu - x.jama;
     if (!broker) {
-      // One section per firm: Hanuman Traders (old, up to 19-12-2026), then Anjana Trading Company. Balance runs on across both.
-      let bal = 0, si = 0; const blocks = [];
+      // Two separate sections, one per firm, each on its own page with its OWN running balance, so the party's
+      // accounts staff can post each into their Hanuman Traders and Anjana Trading Company accounts. Combined total at the end.
+      const blocks = [], fsum = [];
       for (const [f, NM, nm, when] of FIRMS) {
         const fr = rows.filter((e) => HTC.firmOf(e.date) === f); if (!fr.length) continue;
-        blocks.push({ t: 'div', h: `<div class=sec>${++si}. ${NM} <span>${when} · ${fr.length} entr${fr.length === 1 ? 'y' : 'ies'}</span></div>`, newTable: true });
-        if (f === 'A' && si > 1) blocks.push({ t: 'row', h: `<tr><td></td><td></td><td><i>Balance brought forward from Hanuman Traders</i></td><td></td><td></td><td></td><td></td><td></td><td class=r>${bs(bal)}</td></tr>` });
-        let fj = 0, fk = 0;
+        if (fsum.length) blocks.push({ t: 'page' });
+        blocks.push({ t: 'div', h: `<div class=fban><b>SECTION ${fsum.length + 1} – ${NM}</b><span>${f === 'H' ? 'old books, ' : ''}entries ${when} · ${fr.length} entr${fr.length === 1 ? 'y' : 'ies'}</span></div>`, newTable: true });
+        let bal = 0, fj = 0, fk = 0;
         fr.forEach((e, i) => { bal += e.karchu - e.jama; fj += e.jama; fk += e.karchu; blocks.push({ t: 'row', h: tr(i + 1, e, e.part, bal) }); });
-        blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Total – ${nm}</td><td class=r>${inr(fj)}</td><td class=r>${inr(fk)}</td><td class=r>${bs(fk - fj)}</td></tr>` });
+        blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Closing balance – ${nm}</td><td class=r>${inr(fj)}</td><td class=r>${inr(fk)}</td><td class=r>${bs(fk - fj)}</td></tr>` });
+        fsum.push([nm, when, fj, fk, fk - fj]);
       }
-      blocks.push({ t: 'row', h: `<tr class=gt><td></td><td colspan=5 class=r>${si > 1 ? 'Total – both firms (closing balance)' : 'Total'}</td><td class=r>${inr(x.jama)}</td><td class=r>${inr(x.karchu)}</td><td class=r>${bs(signed)}</td></tr>` });
+      if (fsum.length > 1) {
+        blocks.push({ t: 'div', h: `<div class=sec>COMBINED SUMMARY – BOTH FIRMS</div><table><thead><tr><th style="width:5%" class=c>No.</th><th>Books of</th><th style="width:16%" class=r>Credit / Jama<br>(₹)</th><th style="width:16%" class=r>Debit / Karchu<br>(₹)</th><th style="width:19%" class=r>Balance (₹)</th></tr></thead><tbody>${fsum.map((r, i) => `<tr><td class=c>${i + 1}</td><td><b>${r[0]}</b> <span style="color:#777">(${r[1]})</span></td><td class=r>${inr(r[2])}</td><td class=r>${inr(r[3])}</td><td class=r>${bs(r[4])}</td></tr>`).join('')}<tr class=gt><td></td><td>Total – both firms</td><td class=r>${inr(x.jama)}</td><td class=r>${inr(x.karchu)}</td><td class=r>${bs(signed)}</td></tr></tbody></table>` });
+      }
       return { title: 'STATEMENT OF ACCOUNT', head: header(esc, today, 'STATEMENT OF ACCOUNT', party, addr, folio, period, bs(signed)), blocks, end: ending(esc, label, x.balance) };
     }
     // broker: one section per party behind the broker
@@ -127,15 +132,27 @@ const ST = (() => {
       if (!S.has(key)) S.set(key, []); S.get(key).push({ e, part });
     }
     const keys = [...S.keys()].sort(secOrder);
-    const blocks = [], summ = []; let G = 0;
-    keys.forEach((k, si) => {
-      const L = S.get(k), nv = L.filter((r) => r.e.lorry).length; let bal = 0;
-      blocks.push({ t: 'div', h: `<div class=sec>${si + 1}. ${esc(k)}<span>${nv} vehicle${nv === 1 ? '' : 's'}</span></div>` });
-      L.forEach((r, i) => { bal += r.e.karchu - r.e.jama; blocks.push({ t: 'row', h: tr(i + 1, r.e, r.part, bal, ftag(r.e.date)) }); });
-      blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Total – ${esc(k.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()).replace(/\bMs\b/, 'MS'))}</td><td></td><td></td><td class=r>${bs(bal)}</td></tr>` });
-      summ.push([k, nv, bal]); G += bal;
-    });
-    blocks.push({ t: 'div', h: `<div class=sec>SUMMARY – PARTY-WISE BALANCE</div><table><thead><tr><th style="width:6%">No.</th><th>Party</th><th style="width:12%" class=c>Vehicles</th><th style="width:30%" class=r><span style="font-weight:normal;font-size:7.8pt">Cr = Jama &nbsp;·&nbsp; Dr = Karchu</span><br>Balance (₹)</th></tr></thead><tbody>${summ.map((s, i) => `<tr><td class=c>${i + 1}</td><td>${esc(s[0])}</td><td class=c>${s[1]}</td><td class=r>${bs(s[2])}</td></tr>`).join('')}<tr class=gt><td></td><td>${esc(party)} – TOTAL</td><td class=c>${summ.reduce((a, s) => a + s[1], 0)}</td><td class=r>${bs(G)}</td></tr></tbody></table>` });
+    // Two separate sections, one per firm (each on its own page): inside each, one sub-section per party behind the broker.
+    const blocks = [], fsum = []; let G = 0;
+    const nm2 = (k) => esc(k.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()).replace(/\bMs\b/, 'MS'));
+    const sumTable = (title, list, totLabel, tot) => `<div class=sec>${title}</div><table><thead><tr><th style="width:6%">No.</th><th>Party</th><th style="width:12%" class=c>Vehicles</th><th style="width:30%" class=r><span style="font-weight:normal;font-size:7.8pt">Cr = Jama &nbsp;·&nbsp; Dr = Karchu</span><br>Balance (₹)</th></tr></thead><tbody>${list.map((s, i) => `<tr><td class=c>${i + 1}</td><td>${s[3] || esc(s[0])}</td><td class=c>${s[1]}</td><td class=r>${bs(s[2])}</td></tr>`).join('')}<tr class=gt><td></td><td>${totLabel}</td><td class=c>${list.reduce((a, s) => a + s[1], 0)}</td><td class=r>${bs(tot)}</td></tr></tbody></table>`;
+    for (const [f, NM, nm, when] of FIRMS) {
+      const fk = keys.filter((k) => S.get(k).some((r) => HTC.firmOf(r.e.date) === f)); if (!fk.length) continue;
+      if (fsum.length) blocks.push({ t: 'page' });
+      const nE = fk.reduce((t, k) => t + S.get(k).filter((r) => HTC.firmOf(r.e.date) === f).length, 0);
+      blocks.push({ t: 'div', h: `<div class=fban><b>SECTION ${fsum.length + 1} – ${NM}</b><span>${f === 'H' ? 'old books, ' : ''}entries ${when} · ${nE} entr${nE === 1 ? 'y' : 'ies'}</span></div>`, newTable: true });
+      const summ = []; let FG = 0;
+      fk.forEach((k, si) => {
+        const L = S.get(k).filter((r) => HTC.firmOf(r.e.date) === f), nv = L.filter((r) => r.e.lorry).length; let bal = 0;
+        blocks.push({ t: 'div', h: `<div class=sec>${si + 1}. ${esc(k)}<span>${nv} vehicle${nv === 1 ? '' : 's'}</span></div>` });
+        L.forEach((r, i) => { bal += r.e.karchu - r.e.jama; blocks.push({ t: 'row', h: tr(i + 1, r.e, r.part, bal) }); });
+        blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Total – ${nm2(k)}</td><td></td><td></td><td class=r>${bs(bal)}</td></tr>` });
+        summ.push([k, nv, bal]); FG += bal;
+      });
+      blocks.push({ t: 'div', h: sumTable(`SECTION ${fsum.length + 1} SUMMARY – ${NM}, PARTY-WISE`, summ, `Total – ${nm}`, FG) });
+      fsum.push([nm, summ.reduce((a, s) => a + s[1], 0), FG, `<b>${nm}</b> <span style="color:#777">(${when})</span>`]); G += FG;
+    }
+    if (fsum.length > 1) blocks.push({ t: 'div', h: sumTable('COMBINED SUMMARY – BOTH FIRMS', fsum, `${esc(party)} – TOTAL, BOTH FIRMS`, G) });
     return { title: 'STATEMENT OF ACCOUNT – PARTY-WISE', head: header(esc, today, 'STATEMENT OF ACCOUNT – PARTY-WISE', party, addr, folio, period, bs(G)), blocks, end: ending(esc, label, Math.abs(G)), broker: true };
   }
   async function make(s) {
@@ -184,10 +201,11 @@ const ST = (() => {
     for (const [f, NM, nm, when] of FIRMS) {
       const fb = buys.filter((p) => HTC.firmOf(p.date) === f), fg = bills.filter(([, b]) => HTC.firmOf(b.date) === f);
       if (!fb.length && !fg.length) continue;
+      if (si) blocks.push({ t: 'page' });
       const L = String.fromCharCode(65 + si++);
       const bq = fb.reduce((t, p) => t + HTC.n(p.kg) / 100, 0), ba = fb.reduce((t, p) => t + HTC.lineValue(p), 0);
       const gq = fg.reduce((t, [, b]) => t + HTC.n(b.qtl), 0), ga = fg.reduce((t, [, b]) => t + HTC.n(b.amount), 0);
-      blocks.push({ t: 'div', h: `<div class=sec>${L}. ${NM} – ${when}<span>bills to be in the name of ${nm}</span></div>`, newTable: true });
+      blocks.push({ t: 'div', h: `<div class=fban><b>SECTION ${L} – ${NM}</b><span>purchases ${when} · bills in the name of ${nm}</span></div>`, newTable: true });
       blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6><b>Our purchases from you</b></td></tr>` });
       fb.forEach((p, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(p.date)}</td><td>${esc(p.item || '')}</td><td class=vc>${esc(veh(p.lorry))}</td><td class=r>${q2(HTC.n(p.kg) / 100)}</td><td class=r>${p.rate ? rate(p) : ''}</td><td class=r>${inr(HTC.lineValue(p))}</td></tr>` }));
       blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=3 class=r>Total purchases – ${nm}</td><td class=r>${q2(bq)}</td><td></td><td class=r>${inr(ba)}</td></tr>` });
