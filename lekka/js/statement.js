@@ -205,7 +205,7 @@ const ST = (() => {
       blocks.push({ t: 'row', h: r(`${nm}: bills we have`, q2(gq), inr(ga)) });
       blocks.push({ t: 'row', h: r(ok ? `${nm}: all bills received` : dq < 0 || da < 0 ? `${nm}: excess billed` : `${nm}: bills still needed`, q2(Math.abs(dq)), inr(Math.abs(da)), 'gt') });
     }
-    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed in B. Kindly send purchase bills for the balance quantity and amount shown above.'}<br>Bills for purchases up to 19-12-2026 should be in the name of Hanuman Traders; from 20-12-2026 in the name of Anjana Trading Company (GSTIN 36CAMPM4268G2ZB).</div>
+    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed above. Kindly send purchase bills for the balance quantity and amount still needed for each firm.'}<br>Bills for purchases up to 19-12-2026 should be in the name of Hanuman Traders; from 20-12-2026 in the name of Anjana Trading Company (GSTIN 36CAMPM4268G2ZB).</div>
  <div>for <b class=g>ANJANA TRADING COMPANY</b><div class=sig>Authorised Signatory</div></div></div>`;
     return { head, blocks, end, th, note: 'This is a computer generated statement.', broker: true };
   }
