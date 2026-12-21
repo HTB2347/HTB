@@ -167,15 +167,18 @@ const ST = (() => {
   const pdf = (acc, D, esc, today) => make(build(acc, D, esc, today));
   // All-parties balance summary. list = ledgers shown on the Parties tab ({acc, jama, karchu, balance, side}).
   function summary(list, folio, esc, today, view) {
-    const th = `<thead><tr><th style="width:6%" class=c>No.</th><th style="width:8%" class=c>Folio</th><th>Party</th><th style="width:16%" class=r>Credit / Jama<br>(₹)</th><th style="width:16%" class=r>Debit / Karchu<br>(₹)</th><th style="width:19%" class=r>Balance (₹)</th></tr></thead>`;
+    // Balance split by firm: Hanuman Traders (up to 19-12-2026) and Anjana Trading Company (from 20-12-2026), then the total.
+    const th = `<thead><tr><th style="width:6%" class=c>No.</th><th style="width:7%" class=c>Folio</th><th>Party</th><th style="width:18%" class=r>Hanuman Traders<br>balance (₹)</th><th style="width:18%" class=r>Anjana Trading Co.<br>balance (₹)</th><th style="width:18%" class=r>Total balance<br>(₹)</th></tr></thead>`;
+    const fbal = (x) => { const o = { H: 0, A: 0 }; for (const e of x.rows || []) o[HTC.firmOf(e.date)] += e.karchu - e.jama; return o; };
+    const FB = list.map(fbal), tH = FB.reduce((a, o) => a + o.H, 0), tA = FB.reduce((a, o) => a + o.A, 0);
     const dr = list.filter((x) => x.side === 'Dr'), cr = list.filter((x) => x.side === 'Cr');
     const sDr = dr.reduce((a, x) => a + x.balance, 0), sCr = cr.reduce((a, x) => a + x.balance, 0), net = sDr - sCr;
-    const tj = list.reduce((a, x) => a + x.jama, 0), tk = list.reduce((a, x) => a + x.karchu, 0);
     const head = `<style>.stp td{padding:3.5px 3px}</style>${LH()}
  <div class=title>PARTY BALANCES – SUMMARY</div><div class=info><div><span class=lbl>Showing</span>: <b>${esc(view)}</b><br><span class=lbl>Parties</span>: <b>${list.length}</b><br><span class=lbl>As on</span>: <b>${esc(today)}</b></div>
- <div><span class=lbl style="width:150px">Parties owe us (Karchu)</span>: <b>₹ ${inr(sDr)}</b> <span style="color:#555">(${dr.length})</span><br><span class=lbl style="width:150px">We owe parties (Jama)</span>: <b>₹ ${inr(sCr)}</b> <span style="color:#555">(${cr.length})</span><br><span class=lbl style="width:150px">Net balance</span>: <b>₹ ${bs(net)}</b></div></div></div>`;
-    const blocks = list.map((x, i) => ({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td class=c>${esc(folio[x.acc] || '')}</td><td>${esc(x.acc)}</td><td class=r>${x.jama ? inr(x.jama) : ''}</td><td class=r>${x.karchu ? inr(x.karchu) : ''}</td><td class=r>${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</td></tr>` }));
-    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td></td><td class=r>Total</td><td class=r>${inr(tj)}</td><td class=r>${inr(tk)}</td><td class=r>${bs(net)}</td></tr>` });
+ <div><span class=lbl style="width:150px">Parties owe us (Karchu)</span>: <b>₹ ${inr(sDr)}</b> <span style="color:#555">(${dr.length})</span><br><span class=lbl style="width:150px">We owe parties (Jama)</span>: <b>₹ ${inr(sCr)}</b> <span style="color:#555">(${cr.length})</span><br><span class=lbl style="width:150px">Net balance</span>: <b>₹ ${bs(net)}</b><br><span class=lbl style="width:150px">Net – Hanuman Traders</span>: <b>₹ ${bs(tH)}</b><br><span class=lbl style="width:150px">Net – Anjana</span>: <b>₹ ${bs(tA)}</b></div></div></div>`;
+    const fb = (o, f) => (list.length && Math.abs(o[f]) > 0.5) ? bs(o[f]) : '–';
+    const blocks = list.map((x, i) => ({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td class=c>${esc(folio[x.acc] || '')}</td><td>${esc(x.acc)}</td><td class=r>${fb(FB[i], 'H')}</td><td class=r>${fb(FB[i], 'A')}</td><td class=r><b>${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</b></td></tr>` }));
+    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td></td><td class=r>Total (net)</td><td class=r>${bs(tH)}</td><td class=r>${bs(tA)}</td><td class=r>${bs(net)}</td></tr>` });
     const end = '';
     return { head, blocks, end, th, note: 'Prepared from our books (Hanuman Traders up to 19-12-2026, Anjana Trading Company from 20-12-2026). Computer generated.' };
   }
@@ -231,14 +234,34 @@ const ST = (() => {
   // All parties: which party still has to send bills and how much (for the family).
   // rows = [{a, P}] as shown on the Bills tab.
   function billsDue(rows, esc, today, view) {
-    const due = rows.filter((r) => r.P.buys.length && !r.P.ok);
-    const T = due.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
+    // Mills bill each firm separately, so the list is split: Section A Hanuman Traders (purchases up to 19-12-2026), Section B Anjana Trading Company.
+    const fP = (P, f) => {
+      const buys = P.buys.filter((p) => HTC.firmOf(p.date) === f), bills = P.bills.filter(([, b]) => HTC.firmOf(b.date) === f);
+      const bq = buys.reduce((t, p) => t + HTC.n(p.kg) / 100, 0), ba = buys.reduce((t, p) => t + HTC.lineValue(p), 0);
+      const gq = bills.reduce((t, [, b]) => t + HTC.n(b.qtl), 0), ga = bills.reduce((t, [, b]) => t + HTC.n(b.amount), 0);
+      const dq = Math.round((bq - gq) * 100) / 100, da = Math.round(ba - ga);
+      return { buys, bills, bq, ba, gq, ga, dq, da, ok: buys.length && !dq && !da };
+    };
+    const S = FIRMS.map(([f, NM, nm, when]) => {
+      const due = rows.map((r) => ({ a: r.a, P: fP(r.P, f) })).filter((r) => r.P.buys.length && !r.P.ok);
+      const T = due.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
+      return { f, NM, nm, when, due, T };
+    });
+    const T = S.reduce((t, x) => ({ bq: t.bq + x.T.bq, ga: t.ga + x.T.ga, gq: t.gq + x.T.gq, ba: t.ba + x.T.ba, dq: t.dq + x.T.dq, da: t.da + x.T.da }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
+    const nDue = new Set(S.flatMap((x) => x.due.map((r) => r.a))).size;
     const th = `<thead><tr><th style="width:5%" class=c>No.</th><th>Party</th><th style="width:10%" class=r>Bought<br>(Qtl)</th><th style="width:10%" class=r>Billed<br>(Qtl)</th><th style="width:11%" class=r>Bill to come<br>(Qtl)</th><th style="width:15%" class=r>Bought<br>(₹)</th><th style="width:15%" class=r>Bill to come<br>(₹)</th></tr></thead>`;
-    const head = `<style>.stp td{padding:4px 3px}</style>` + lh() + `<div class=title>PURCHASE BILLS TO COME – SUMMARY</div><div class=info><div><span class=lbl>Showing</span>: <b>${esc(view)}</b><br><span class=lbl>Parties</span>: <b>${due.length}</b> still to send bills<br><span class=lbl>As on</span>: <b>${esc(today)}</b></div>
- <div><span class=lbl style="width:130px">Bought (books)</span>: <b>${q2(T.bq)} Qtl · ₹ ${inr(T.ba)}</b><br><span class=lbl style="width:130px">Bills received</span>: <b>${q2(T.gq)} Qtl · ₹ ${inr(T.ga)}</b><br><span class=lbl style="width:130px">Bills to come</span>: <b>${q2(T.dq)} Qtl · ₹ ${inr(T.da)}</b></div></div>`;
-    const blocks = due.map(({ a, P }, i) => { const m = P.dq < 0 || P.da < 0; return { t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(a)}${P.bills.length ? `<br><span style="color:#666;font-size:7.6pt">Bills we have: ${P.bills.map(([, b]) => esc(b.no)).join(', ')}</span>` : ''}</td><td class=r>${q2(P.bq)}</td><td class=r>${q2(P.gq)}</td><td class=r><b>${q2(Math.abs(P.dq))}</b>${P.dq < 0 ? ' more' : ''}</td><td class=r>${inr(P.ba)}</td><td class=r><b>${inr(Math.abs(P.da))}</b>${P.da < 0 ? ' more' : ''}</td></tr>` }; });
-    if (!due.length) blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6>All bills received.</td></tr>` });
-    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td class=r>Total</td><td class=r>${q2(T.bq)}</td><td class=r>${q2(T.gq)}</td><td class=r>${q2(T.dq)}</td><td class=r>${inr(T.ba)}</td><td class=r>${inr(T.da)}</td></tr>` });
+    const head = `<style>.stp td{padding:4px 3px}</style>` + lh() + `<div class=title>PURCHASE BILLS TO COME – SUMMARY</div><div class=info><div><span class=lbl>Showing</span>: <b>${esc(view)}</b><br><span class=lbl>Parties</span>: <b>${nDue}</b> still to send bills<br><span class=lbl>As on</span>: <b>${esc(today)}</b></div>
+ <div>${S.map((x) => `<span class=lbl style="width:150px">To come – ${x.f === 'H' ? 'Hanuman' : 'Anjana'}</span>: <b>${q2(x.T.dq)} Qtl · ₹ ${inr(x.T.da)}</b>`).join('<br>')}<br><span class=lbl style="width:150px">To come – both firms</span>: <b>${q2(T.dq)} Qtl · ₹ ${inr(T.da)}</b></div></div>`;
+    const blocks = [];
+    S.forEach((x, si) => {
+      if (si) blocks.push({ t: 'page' });
+      blocks.push({ t: 'div', h: `<div class=fban><b>SECTION ${String.fromCharCode(65 + si)} – ${x.NM}</b><span>purchases ${x.when} · bills in the name of ${x.nm}</span></div>`, newTable: true });
+      x.due.forEach(({ a, P }, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(a)}${P.bills.length ? `<br><span style="color:#666;font-size:7.6pt">Bills we have: ${P.bills.map(([, b]) => esc(b.no)).join(', ')}</span>` : ''}</td><td class=r>${q2(P.bq)}</td><td class=r>${q2(P.gq)}</td><td class=r><b>${q2(Math.abs(P.dq))}</b>${P.dq < 0 ? ' more' : ''}</td><td class=r>${inr(P.ba)}</td><td class=r><b>${inr(Math.abs(P.da))}</b>${P.da < 0 ? ' more' : ''}</td></tr>` }));
+      if (!x.due.length) blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6>All bills received for ${x.nm}.</td></tr>` });
+      blocks.push({ t: 'row', h: `<tr class=gt><td></td><td class=r>Total – ${x.nm}</td><td class=r>${q2(x.T.bq)}</td><td class=r>${q2(x.T.gq)}</td><td class=r>${q2(x.T.dq)}</td><td class=r>${inr(x.T.ba)}</td><td class=r>${inr(x.T.da)}</td></tr>` });
+    });
+    blocks.push({ t: 'div', h: `<div class=sec>COMBINED – BOTH FIRMS</div>`, newTable: true });
+    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td class=r>Total – both firms</td><td class=r>${q2(T.bq)}</td><td class=r>${q2(T.gq)}</td><td class=r>${q2(T.dq)}</td><td class=r>${inr(T.ba)}</td><td class=r>${inr(T.da)}</td></tr>` });
     return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from our books.' };
   }
   const billsDuePdf = (rows, esc, today, view) => make(billsDue(rows, esc, today, view));
