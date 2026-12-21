@@ -1,8 +1,10 @@
-// HT Lekka – calculation rules (ledgers, trip profit, pending list). Same rules as the Claude version.
+// Anjana Lekka – calculation rules (ledgers, trip profit, pending list). Same rules as the Claude version.
 const HTC = (() => {
   const n = (v) => +v || 0;
   const r2 = (v) => Math.round(v * 100) / 100;
   const dkey = (d) => { const [dd, mm, yy] = String(d || '').split('-'); return (yy || '2026') + (mm || '00') + (dd || '00'); };
+  // Hanuman Traders stopped on 19-12-2026; every entry from 20-12-2026 is Anjana Trading Company. H / A by date.
+  const firmOf = (d) => dkey(d) < '20261220' ? 'H' : 'A';
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
   function loadCalc(L, brokerRate) {
@@ -74,5 +76,5 @@ const HTC = (() => {
     // Bills don't have to be matched to trips (Saketh 19-12), so an unmatched bill is not a pending item.
     return P;
   }
-  return { n, r2, dkey, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { n, r2, dkey, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
