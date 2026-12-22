@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T11:00:00Z';
+const APP_RELEASED = '2026-12-22T19:30:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -746,6 +746,41 @@ function viewParties() {
 }
 
 
+/* ---------- Folio numbers: the page of each party in the paper ledger book ---------- */
+let fofilter = '', FO = null; // FO = the party being edited: { acc, val }
+const folioDocs = (acc) => Object.entries(D.accounts).filter(([, a]) => a.name === acc);
+const folioOf = (acc) => folioDocs(acc).map(([, a]) => String(a.folio ?? '').trim()).find(Boolean) || '';
+function viewFolio() {
+  const names = [...new Set([...accNames(), ...Object.keys(HTC.ledgers(D))])].filter(Boolean);
+  const all = names.map((acc) => ({ acc, no: folioOf(acc) }));
+  const has = all.filter((x) => x.no).length, f = fofilter.trim().toLowerCase();
+  // Book order: by folio number, then the parties that have none yet, by name.
+  const shown = all.filter((x) => !f || x.acc.toLowerCase().includes(f) || x.no.toLowerCase() === f)
+    .sort((a, b) => !a.no - !b.no || a.no.localeCompare(b.no, 'en', { numeric: true }) || a.acc.localeCompare(b.acc));
+  const row = (x) => {
+    if (FO && FO.acc === x.acc) return `<div class="foedit"><b>${esc(x.acc)}</b><div class="row" style="flex-wrap:nowrap"><input id="foinp" data-fo="1" value="${esc(FO.val)}" placeholder="Folio number" aria-label="Folio number of ${esc(x.acc)}" maxlength="12" autocomplete="off" enterkeyhint="done"><button data-act="fosave">Save</button><button class="ghost" data-act="focancel">Cancel</button></div></div>`;
+    const same = x.no ? all.filter((y) => y !== x && y.no.toLowerCase() === x.no.toLowerCase()).map((y) => y.acc) : [];
+    return `<button class="rowbtn" data-act="foedit" data-a="${esc(x.acc)}"><span class="fono${x.no ? '' : ' none'}">${esc(x.no || '–')}</span><span class="sp"><b class="one">${esc(x.acc)}</b>${same.length ? `<span class="muted one">Same folio as ${esc(same.join(', '))}</span>` : ''}</span><span class="n muted sm">${x.no ? 'Change' : 'Add'}</span></button>`;
+  };
+  return `<h2 style="margin-bottom:4px">Folio numbers</h2><p class="muted" style="margin:0 0 10px">${has} of ${all.length} parties have a folio · tap a party to add or change it</p>
+    <input class="search" type="search" placeholder="Search name or folio" aria-label="Search folio numbers" data-act="fofilter" value="${esc(fofilter)}">
+    <div class="card list rows">${shown.map(row).join('') || '<p class="muted" style="padding:8px">No party matches.</p>'}</div>`;
+}
+async function saveFolio() {
+  if (!FO || FO.saving) return;
+  const { acc } = FO, val = FO.val.trim().replace(/\s+/g, ' '), old = folioOf(acc);
+  if (val === old) { FO = null; render(); return; }
+  FO.saving = true;
+  try {
+    if (!folioDocs(acc).length) await ensureAccounts([acc]);
+    const docs = folioDocs(acc); if (!docs.length) throw new Error('party not found');
+    for (const [id] of docs) { await db.doc('accounts/' + id).update({ folio: val }); if (D.accounts[id]) D.accounts[id].folio = val; }
+    if (FO && FO.acc === acc) FO = null;
+    render(); toast(val ? `Folio ${val} saved for ${acc}` : `Folio removed for ${acc}`);
+    await addLog(acc, 'Folio number', old, val);
+  } finally { if (FO) FO.saving = false; }
+}
+
 /* ---------- Trips ---------- */
 let tfilter = '';
 let tview = 'list';
@@ -986,16 +1021,17 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', 'adash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'folio', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', 'adash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
   if (!db) return;
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
-  if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
+  if (tab !== 'folio') FO = null;
+  if (tab !== 'add' && !(tab === 'bills' && B) && !FO) busy = false;
   const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'folio' ? viewFolio() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -1003,7 +1039,7 @@ function render() {
   const chip = $('.chips button:not(.alt)'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - chip.parentElement.offsetLeft - 16;
 }
 // search boxes: which variable each one sets
-const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, bfilter: (v) => bfilter = v, payfilter: (v) => payfilter = v };
+const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, fofilter: (v) => fofilter = v, bfilter: (v) => bfilter = v, payfilter: (v) => payfilter = v };
 function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (let i = 0; i < p.length - 1; i++) o = o[isNaN(p[i]) ? p[i] : +p[i]]; o[p[p.length - 1]] = v; }
 document.addEventListener('input', (ev) => {
   const t = ev.target;
@@ -1011,6 +1047,7 @@ document.addEventListener('input', (ev) => {
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.e && EN) EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value;
   else if (t.dataset.m && M) M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value;
+  else if (t.dataset.fo && FO) FO.val = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
   else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
   else if (t.dataset.act in FILTERS) { FILTERS[t.dataset.act](t.value); const pos = t.selectionStart; render(); const i = $(`[data-act=${t.dataset.act}]`); i.focus(); i.setSelectionRange(pos, pos); }
@@ -1084,6 +1121,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'party') { openParty = b.dataset.a; psub = ''; ltab = 'entries'; render(); window.scrollTo(0, 0); }
     else if (a === 'ltab') { ltab = b.dataset.v; render(); }
     else if (a === 'lumpbill') { billFile = null; B = { ...blankBill(), acc: b.dataset.a, supplier: b.dataset.a, lump: true, back: b.dataset.a }; bfilter = ''; location.hash = '#bills'; render(); window.scrollTo(0, 0); }
+    else if (a === 'foedit') { FO = { acc: b.dataset.a, val: folioOf(b.dataset.a) }; busy = true; render(); const i = $('#foinp'); i.focus(); i.select(); }
+    else if (a === 'focancel') { FO = null; render(); }
+    else if (a === 'fosave') await saveFolio();
     else if (a === 'back') { openParty = null; render(); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
     else if (a === 'vback') { openVeh = null; render(); }
@@ -1095,6 +1135,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
 });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'foinp') { ev.preventDefault(); $('[data-act=fosave]').click(); } });
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });
