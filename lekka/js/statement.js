@@ -7,7 +7,7 @@ const ST = (() => {
     'Vaibhava Lakshmi Poultry, Bayyanagudem': 'VAIBHAVA LAKSHMI POULTRY – BAYYANAGUDEM', 'Vaibhava Lakshmi Poultry, Chittiala': 'VAIBHAVA LAKSHMI POULTRY – CHITTIALA', 'Sri Srinivasa Traders': 'SRI SRINIVASA TRADERS',
     'Daaji agencies': 'DAAJI AGENCIES', 'Sri Rama Anjaneya RI': 'SRI RAMANJANEYA AGRO INDUSTRIES', 'Sri Ramanjaneya Agro Ind': 'SRI RAMANJANEYA AGRO INDUSTRIES', 'Hanuman RI Medepalli': 'HANUMAN RICE INDUSTRIES, MEDEPALLI' };
   const ORDER = ['DHANALAKSHMI AGENCIES, VIJAYAWADA', 'DHANYALAKSHMI AGENCIES, VIJAYAWADA', 'SRI LAKSHMI AGENCIES, VISSANNAPET', 'VAIBHAVA LAKSHMI POULTRY – BAYYANAGUDEM', 'VAIBHAVA LAKSHMI POULTRY – CHITTIALA', 'SRI SRINIVASA TRADERS', 'SRI RAMANJANEYA AGRO INDUSTRIES', 'HANUMAN RICE INDUSTRIES, MEDEPALLI'];
-  const secOf = (detail) => { const k = HTC.splitDet(detail)[0]; return k ? (SEC[k] || k.toUpperCase()) : 'OTHER ENTRIES'; };
+  const secOf = (detail) => { const [k, to] = HTC.splitDet(detail); if (!k && to) return 'DIRECT SALES'; return k ? (SEC[k] || k.toUpperCase()) : 'OTHER ENTRIES'; };
   const inr = (v) => { const s = Math.abs(v).toFixed(2); let [i, d] = s.split('.'); if (i.length > 3) { const h = i.slice(-3); let r = i.slice(0, -3); const p = []; while (r.length > 2) { p.unshift(r.slice(-2)); r = r.slice(0, -2); } if (r) p.unshift(r); i = p.join(',') + ',' + h; } return i + '.' + d; };
   const ones = 'Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '), tens = '_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
   const w2 = (n) => n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');

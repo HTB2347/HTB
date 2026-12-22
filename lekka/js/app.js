@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T07:09:33Z';
+const APP_RELEASED = '2026-12-22T07:12:38Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -123,11 +123,11 @@ const accNames = () => Object.values(D.accounts).map((a) => a.name).sort((a, b) 
 const accKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const canonAcc = (s) => { const t = String(s || '').trim().replace(/\s+/g, ' '); if (!t) return t; const k = accKey(t); return accNames().find((x) => accKey(x) === k) || t; };
 // A sale line keeps "Party – Delivered to" in `detail` when it is sold through a broker, and only the
-// delivered-to name when it is sold to a direct party.
+// delivered-to name when it is sold to a direct party. Broker with no party in between: " – Delivered to".
 const splitDet = HTC.splitDet;
 const saleDet = (x) => (brokers().includes(x.acc) ? splitDet(x.detail) : ['', String(x.detail || '').trim()]); // [party, delivered to]
 const saleTxt = (x, sep) => { const [p, t] = saleDet(x); return (p ? sep + p : '') + (t ? ' → ' + t : ''); };
-const joinDet = (p, t) => [String(p || '').trim(), String(t || '').trim()].filter(Boolean).join(' – ');
+const joinDet = (p, t, broker) => { p = String(p || '').trim(); t = String(t || '').trim(); return p && t ? p + ' – ' + t : p || (t && broker ? ' – ' + t : t); };
 function detNames(broker, part = 0) { // part 0 = party behind the broker, 1 = delivered to
   const d = new Set();
   for (const L of Object.values(D.loads)) for (const x of (L.sales || []).concat(L.purchases || [])) if (x.detail && (!broker || x.acc === broker)) { const v = ((L.sales || []).includes(x) ? saleDet(x) : splitDet(x.detail))[part]; if (v) d.add(v); }
@@ -140,6 +140,8 @@ function addPickers() {
     const isTo = inp.getAttribute('list') === 'tos', isDet = isTo || inp.getAttribute('list') === 'dets';
     let br = ''; if (isDet && (inp.dataset.e === 'party' || inp.dataset.e === 'to')) { try { br = (EN && EN.broker) || ''; } catch (e) { br = ''; } } else if (isDet && inp.dataset.m === 'party') { try { br = (M && M.broker) || ''; } catch (e) { br = ''; } }
     const list = isDet ? detNames(br, isTo ? 1 : 0) : names;
+    // Payment for lorries the broker sold straight to a place: goes to the "Direct sales" part of the statement.
+    if (br && inp.dataset.m === 'party' && Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === br && String(x.detail || '').startsWith(' – ')))) list.push('Direct sales');
     if (isDet && !list.length) continue;
     const sel = document.createElement('select'); sel.className = 'accpick'; sel.setAttribute('aria-label', isTo ? 'Pick where it was delivered' : isDet ? 'Pick a party behind the broker' : 'Pick from all ledgers');
     sel.innerHTML = '<option value="">' + (isTo ? '▾ Pick delivered to' : isDet ? '▾ Pick party' + (br ? ' of ' + esc(br) : '') : '▾ Pick from all ledgers') + ' (' + list.length + ')</option>' + list.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
@@ -322,7 +324,7 @@ function loadFormHtml() {
 function cleanLoad(L) {
   const c = JSON.parse(JSON.stringify(L));
   c.lorry = String(c.lorry || '').toUpperCase().replace(/\s+/g, '');
-  c.sales = c.sales.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: joinDet(x.detail, x.to), kg: n(x.kg), rate: n(x.rate) }));
+  c.sales = c.sales.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: joinDet(x.detail, x.to, brokers().includes(canonAcc(x.acc))), kg: n(x.kg), rate: n(x.rate) }));
   c.purchases = c.purchases.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: x.detail.trim(), kg: n(x.kg), rate: n(x.rate), extra: n(x.extra), date: x.date || '' }));
   return c;
 }
@@ -346,7 +348,6 @@ async function joinLines(no, sales, purchases, how) {
   return L;
 }
 async function saveLoad(joinNo) {
-  if (F.sales.some((x) => brokers().includes(canonAcc(x.acc)) && String(x.to || '').trim() && !String(x.detail || '').trim())) return toast('Fill the party for the delivered to line');
   const c = cleanLoad(F);
   if (!c.sales.length && !c.purchases.length) return toast('Add at least one line');
   if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to trip #${joinNo}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
@@ -442,7 +443,7 @@ function entryHtml() {
    <label>Karchu / Jama</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('side', 'karchu', 'Karchu (sold to)', e.side)}${pill('side', 'jama', 'Jama (bought from)', e.side)}</div>
    <label>Item</label><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0">${ITEMS.map((t) => pill('item', t, t, e.item)).join('')}</div>
    <label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('broker', '', 'None', e.broker)}${brokers().map((bn) => pill('broker', bn, bn.replace(/ \(.*\)/, ''), e.broker)).join('')}</div>${newBrokerHtml('entry')}
-   <label>${e.broker ? 'Party behind the broker (mill / poultry / agency)' : 'Party'}</label><input list="${e.broker ? 'dets' : 'accs'}" data-e="party" value="${esc(e.party)}" placeholder="${e.broker ? 'e.g. Vaibhava Lakshmi Poultry, Bayyanagudem' : 'e.g. Murali Krishna RI TLD'}">
+   <label>${e.broker ? 'Party behind the broker (blank if direct)' : 'Party'}</label><input list="${e.broker ? 'dets' : 'accs'}" data-e="party" value="${esc(e.party)}" placeholder="${e.broker ? 'e.g. Vaibhava Lakshmi Poultry, Bayyanagudem' : 'e.g. Murali Krishna RI TLD'}">
    ${e.side === 'karchu' ? `<label>Delivered to</label><input list="tos" data-e="to" value="${esc(e.to)}" placeholder="where the lorry was unloaded">` : ''}
    <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-e="kg" value="${esc(e.kg)}" placeholder="blank if not known"></div>
    <div><label>Rate ₹/q</label><input inputmode="decimal" data-e="rate" value="${esc(e.rate)}"></div></div>
@@ -451,13 +452,12 @@ function entryHtml() {
 }
 function entryLine() {
   const e = EN; const kg = n(String(e.kg).replace(/,/g, '')), rate = n(String(e.rate).replace(/,/g, ''));
-  const acc = e.broker || canonAcc(e.party), detail = joinDet(e.broker ? e.party : '', e.side === 'karchu' ? e.to : '');
+  const acc = e.broker || canonAcc(e.party), detail = joinDet(e.broker ? e.party : '', e.side === 'karchu' ? e.to : '', !!e.broker);
   return e.side === 'karchu' ? { acc, detail, kg, rate } : { acc, detail, kg, rate, extra: 0, date: '' };
 }
 function reviewEntry() {
   const e = EN, x = entryLine(), lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
   if (!x.acc) return toast('Choose the party');
-  if (e.broker && e.side === 'karchu' && e.to.trim() && !e.party.trim()) return toast('Choose the party behind ' + e.broker);
   if (!x.rate) return toast('Enter the rate');
   const m = e.join && sameDay(e.date, lorry);
   const isNewAcc = !accNames().includes(x.acc);
@@ -729,7 +729,7 @@ function viewParties() {
     if (ltab === 'bills') return lhead + lseg + partyBillsHtml(x.acc);
     return lhead + lseg + `${chips}
      <div class="card scroll ldesk" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
-     ${rows.map(({ e, bal }, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(ST.isBroker(x.acc, D) ? e.part.replace(/^(.* sold – .+?) [–-] (.+) – Karchu$/, '$1 → $2 – Karchu') : e.part.replace(' sold – ', ' sold to '))}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
+     ${rows.map(({ e, bal }, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(ST.isBroker(x.acc, D) && !e.direct ? e.part.replace(/^(.* sold – .+?) [–-] (.+) – Karchu$/, '$1 → $2 – Karchu') : e.part.replace(' sold – ', ' sold to '))}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
      </tbody></table></div>`;
   }
   const { all, shown } = partiesShown(LG, folio);
@@ -1106,11 +1106,11 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 
 /* ---------- start: listen to the database ---------- */
 // Old names that had the delivered-to place typed inside the party name: [party, delivered to].
-// Fixed while reading, so the saved books are not rewritten.
+// Vyshnavi Traders sold straight to Madhucon (Saketh 22-12). Fixed while reading, so the saved books are not rewritten.
 const RENAME = { 'Sri phanindra enterprises -sentini bio products': ['Sri Phanindra Enterprises', 'Sentini Bio Products'] };
 function tidy(c, v) {
   const nm = (a) => (RENAME[a] ? RENAME[a][0] : a);
-  const line = (x) => (RENAME[x.acc] ? { ...x, acc: nm(x.acc), detail: x.detail || RENAME[x.acc][1] } : x);
+  const line = (x) => (x.acc === 'Vyshnavi Traders' && x.detail === 'Madhucon' ? { ...x, detail: ' – Madhucon' } : RENAME[x.acc] ? { ...x, acc: nm(x.acc), detail: x.detail || RENAME[x.acc][1] } : x);
   if (c === 'accounts') return RENAME[v.name] ? { ...v, name: nm(v.name) } : v;
   if (c === 'loads') return { ...v, sales: (v.sales || []).map(line), purchases: (v.purchases || []).map((x) => (RENAME[x.acc] ? { ...x, acc: nm(x.acc) } : x)) };
   if (RENAME[v.acc]) v = { ...v, acc: nm(v.acc) };
