@@ -1,6 +1,6 @@
 # Anjana Lekka (was HT Lekka)
 
-Anjana Trading Company books app (Hanuman Traders entries up to 19-12-2026 kept and shown as their own firm): trips, parties, bills, payments, statements.
+Anjana Trading Company books app (every entry shows as Hanuman Traders; to split by firm from a date, set `ANJANA_FROM` in `js/calc.js`): trips, parties, bills, payments, statements.
 Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subscription needed.
 
 - **Sign-in:** Google. Only the e-mails listed in the Firestore rules (set in the Firebase console, not in this public repo) can read or write.

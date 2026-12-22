@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T07:12:38Z';
+const APP_RELEASED = '2026-12-22T11:00:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -27,10 +27,10 @@ function homeTop() {
   for (const L of Object.values(D.loads)) { if (waitW(L)) { wait++; continue; } profit += HTC.loadCalc(L, br).profit; done++; }
   const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
   const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
-  // Same totals split by firm (Hanuman Traders up to 19 Dec 2026, Anjana from 20 Dec), so old dues stay visible.
+  // Same totals split by firm. Hidden while every entry is Hanuman Traders (HTC.oneFirm).
   const F = { H: [0, 0], A: [0, 0] };
   for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[HTC.firmOf(e.date)] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
-  const split = `<div class="muted" style="padding:6px 2px 0;font-size:13px">Hanuman Traders (old, till 19 Dec): owe us ${inr(F.H[0])} · we owe ${inr(F.H[1])}<br>Anjana Trading Company (from 20 Dec): owe us ${inr(F.A[0])} · we owe ${inr(F.A[1])}</div>`;
+  const split = HTC.oneFirm ? '' : `<div class="muted" style="padding:6px 2px 0;font-size:13px">Hanuman Traders (before ${HTC.ANJANA_FROM}): owe us ${inr(F.H[0])} · we owe ${inr(F.H[1])}<br>Anjana Trading Company (from ${HTC.ANJANA_FROM}): owe us ${inr(F.A[0])} · we owe ${inr(F.A[1])}</div>`;
   const net = `<div class="card net"><div class="nethead"><span class="eyebrow">Net position</span><span class="started">Business started <b>${STARTED}</b></span></div>
     <div class="net2"><a href="#parties" data-act="gopside" data-v="Dr"><span class="l">Parties owe us</span><span class="v bdr">${inr(dr)}</span><span class="l">${DR.length} parties · Karchu</span></a>
     <a href="#parties" data-act="gopside" data-v="Cr"><span class="l">We owe parties</span><span class="v bcr">${inr(cr)}</span><span class="l">${CR.length} parties · Jama</span></a></div>${split}
@@ -45,9 +45,9 @@ function viewDashPage() {
   return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
     <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
 }
-// Firm dashboard (More › Anjana dashboard). Same numbers as the main dashboard, but only for one firm:
-// Anjana = entries from 20-12-2026, Hanuman = up to 19-12-2026 (HTC.firmOf). Every tile opens its list below.
-let adFirm = 'A', adSec = 'trips';
+// Firm dashboard (More › Anjana / Hanuman dashboard). Same numbers as the main dashboard, but only for one firm:
+// by HTC.firmOf. With HTC.oneFirm every entry is Hanuman Traders, so there is no firm switch. Every tile opens its list below.
+let adFirm = HTC.oneFirm ? 'H' : 'A', adSec = 'trips';
 function viewFirmDash() {
   const inF = (d) => adFirm === 'all' || HTC.firmOf(d) === adFirm;
   const br = brokerRates();
@@ -96,9 +96,9 @@ function viewFirmDash() {
   else if (adSec === 'owe' || adSec === 'owed') list = (adSec === 'owe' ? owe : owed).map((x) => r(x.acc, `${x.c} entries in this firm`, inr(Math.abs(x.b)), pa(x.acc))).join('');
   else if (adSec === 'veh') list = veh.map((v) => { const ls = loads.filter((L) => L.lorry === v); return r(vehFmt(v), `${ls.length} trips · last ${ls[0].date}`, num(ls.reduce((t, L) => t + HTC.loadCalc(L, br).sk, 0)) + ' kg'); }).join('');
   const name = { A: 'Anjana Trading Company', H: 'Hanuman Traders', all: 'Both firms' }[adFirm];
-  const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;max-width:460px">${[['A', 'Anjana'], ['H', 'Hanuman (old)'], ['all', 'Both']].map(([k, t]) => `<button class="${adFirm === k ? 'on' : ''}" data-act="adfirm" data-v="${k}">${t}</button>`).join('')}</div>`;
+  const seg = HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;max-width:460px">${[['A', 'Anjana'], ['H', 'Hanuman (old)'], ['all', 'Both']].map(([k, t]) => `<button class="${adFirm === k ? 'on' : ''}" data-act="adfirm" data-v="${k}">${t}</button>`).join('')}</div>`;
   const lbl = (T.find((t) => t[0] === adSec) || [])[1] || '';
-  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:4px">${name} dashboard</h2><p class="muted" style="margin:0 0 10px">${adFirm === 'A' ? 'Entries from 20 Dec 2026' : adFirm === 'H' ? 'Entries up to 19 Dec 2026' : 'All entries'} · tap a box to see its list</p>${seg}${tiles}
+  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:4px">${name} dashboard</h2><p class="muted" style="margin:0 0 10px">${HTC.oneFirm || adFirm === 'all' ? 'All entries' : adFirm === 'A' ? `Entries from ${HTC.ANJANA_FROM}` : `Entries before ${HTC.ANJANA_FROM}`} · tap a box to see its list</p>${seg}${tiles}
     <div class="colh"><h3>${esc(lbl)}</h3></div><div class="card list rows">${list || none}</div>`;
 }
 function tripRow(L, br) {
@@ -109,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', HTC.oneFirm ? 'Hanuman dashboard' : 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -975,7 +975,7 @@ async function downloadStock() {
   const c = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const lines = [['Date', 'Firm', 'Opening stock (qtl)', 'Purchase (qtl)', 'Purchase bill no. – party', 'Sale (qtl)', 'Sale bill no. – party', 'Closing stock (qtl)'].map(c).join(',')];
   for (const d of stockDays()) lines.push([d.date, HTC.firmOf(d.date) === 'H' ? 'Hanuman Traders' : 'Anjana Trading Company', q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
-  await downloads.save({ filename: `Anjana Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
+  await downloads.save({ filename: `${HTC.oneFirm ? 'Hanuman' : 'Anjana'} Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
   toast('Stock register saved');
 }
 

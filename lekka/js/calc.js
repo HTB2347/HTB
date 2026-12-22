@@ -3,8 +3,12 @@ const HTC = (() => {
   const n = (v) => +v || 0;
   const r2 = (v) => Math.round(v * 100) / 100;
   const dkey = (d) => { const [dd, mm, yy] = String(d || '').split('-'); return (yy || '2026') + (mm || '00') + (dd || '00'); };
-  // Hanuman Traders stopped on 19-12-2026; every entry from 20-12-2026 is Anjana Trading Company. H / A by date.
-  const firmOf = (d) => dkey(d) < '20261220' ? 'H' : 'A';
+  // Which firm an entry belongs to: H = Hanuman Traders, A = Anjana Trading Company.
+  // Empty = no date rule, every entry is Hanuman Traders (Saketh, 22-12-2026). To split by date again, put Anjana's
+  // first day here as DD-MM-YYYY (it was 20-12-2026): entries from that day show as Anjana. Display only, never saved.
+  const ANJANA_FROM = '';
+  const oneFirm = !ANJANA_FROM;
+  const firmOf = (d) => oneFirm || dkey(d) < dkey(ANJANA_FROM) ? 'H' : 'A';
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
   function loadCalc(L, brokerRate) {
@@ -79,5 +83,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { splitDet, n, r2, dkey, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
