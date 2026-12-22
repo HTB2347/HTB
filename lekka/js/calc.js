@@ -6,8 +6,11 @@ const HTC = (() => {
   // Which firm an entry belongs to: H = Hanuman Traders, A = Anjana Trading Company.
   // Empty = no date rule, every entry is Hanuman Traders (Saketh, 22-12-2026). To split by date again, put Anjana's
   // first day here as DD-MM-YYYY (it was 20-12-2026): entries from that day show as Anjana. Display only, never saved.
+  // This is Saketh's own firm (new GST registration). The earlier Anjana in M. Suneetha's name (36CAMPM4268G2ZB) is closed.
+  // Both values are needed: with either one empty, everything stays Hanuman Traders.
   const ANJANA_FROM = '';
-  const oneFirm = !ANJANA_FROM;
+  const ANJANA_GSTIN = '';
+  const oneFirm = !ANJANA_FROM || !ANJANA_GSTIN;
   const firmOf = (d) => oneFirm || dkey(d) < dkey(ANJANA_FROM) ? 'H' : 'A';
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
@@ -83,5 +86,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();

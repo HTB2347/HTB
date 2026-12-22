@@ -36,7 +36,7 @@ const ST = (() => {
   const TH = `<thead><tr><th style="width:4%">No.</th><th style="width:9.6%">Date</th><th>Particulars</th><th style="width:11%">Vehicle No.</th><th style="width:9.6%" class=r>Qty</th><th style="width:8%" class=r>Rate</th><th style="width:11.5%" class=r>Credit / Jama<br>(₹)</th><th style="width:11.5%" class=r>Debit / Karchu<br>(₹)</th><th style="width:13%" class=r>Balance (₹)</th></tr></thead>`;
   // Letterhead: Hanuman Traders when HTC.oneFirm, else Anjana Trading Company. Entries are sectioned by firm (HTC.firmOf); with HTC.oneFirm there is only the Hanuman Traders section.
   const LH = () => HTC.oneFirm ? `<div class=stop><span>GSTIN: 36CAMPM4268G1ZC</span><span>Cell : 81067 77006</span></div><div class="box">
- <div class=head><img src="${LOGO}"><div class=t><h1>HANUMAN TRADERS</h1><div class=a>V.M.BANJAR, Penuballi Mandal, Khammam Dt., T.S. – 507302</div><div class=p>Prop. : Mittapalli Suneetha</div></div></div>` : `<div class=stop><span>GSTIN: 36CAMPM4268G2ZB</span><span>Cell : 81067 77006 · info@anjanagroups.com</span></div><div class="box">
+ <div class=head><img src="${LOGO}"><div class=t><h1>HANUMAN TRADERS</h1><div class=a>V.M.BANJAR, Penuballi Mandal, Khammam Dt., T.S. – 507302</div><div class=p>Prop. : Mittapalli Suneetha</div></div></div>` : `<div class=stop><span>GSTIN: ${HTC.ANJANA_GSTIN}</span><span>Cell : 81067 77006 · info@anjanagroups.com</span></div><div class="box">
  <div class=head><img src="${LOGO}"><div class=t><h1>ANJANA TRADING COMPANY</h1><div class=a>Karaigudem, VM Banjar, Khammam District, Telangana – 507302</div><div class=p>anjanagroups.com</div></div></div>`;
   const ONE = HTC.oneFirm, FROM = HTC.ANJANA_FROM, SIGN = ONE ? 'HANUMAN TRADERS' : 'ANJANA TRADING COMPANY';
   const FIRMS = ONE ? [['H', 'HANUMAN TRADERS', 'Hanuman Traders', '']]
@@ -235,7 +235,7 @@ const ST = (() => {
       blocks.push({ t: 'row', h: r(`${nm}: bills we have`, q2(gq), inr(ga)) });
       blocks.push({ t: 'row', h: r(ok ? `${nm}: all bills received` : dq < 0 || da < 0 ? `${nm}: excess billed` : `${nm}: bills still needed`, q2(Math.abs(dq)), inr(Math.abs(da)), 'gt') });
     }
-    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed above. Kindly send purchase bills for the balance quantity and amount still needed' + (ONE ? '.' : ' for each firm.')}<br>${ONE ? 'Bills should be in the name of Hanuman Traders.' : `Bills for purchases before ${FROM} should be in the name of Hanuman Traders; from ${FROM} in the name of Anjana Trading Company (GSTIN 36CAMPM4268G2ZB).`}</div>
+    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed above. Kindly send purchase bills for the balance quantity and amount still needed' + (ONE ? '.' : ' for each firm.')}<br>${ONE ? 'Bills should be in the name of Hanuman Traders.' : `Bills for purchases before ${FROM} should be in the name of Hanuman Traders; from ${FROM} in the name of Anjana Trading Company (GSTIN ${HTC.ANJANA_GSTIN}).`}</div>
  <div>for <b class=g>${SIGN}</b><div class=sig>Authorised Signatory</div></div></div>`;
     return { head, blocks, end, th, note: 'This is a computer generated statement.', broker: true };
   }

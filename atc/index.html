@@ -654,7 +654,16 @@ const dShort=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return
 const dCode=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?m[3]+MON3[+m[2]-1]+m[1].slice(2):''};
 const dIn=v=>String(v||'').split('-').reverse().join('-');
 const API_URL='https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW4kcrlttG5Dfa11ozYVx8TLmmdXIpIYao9kMl3CijET/exec', API_KEY='anjana'; // API_URL: the Apps Script web app link (see apps-script/README.md)
-let firm={gst:'36CAMPM4268G2ZB',pan:'CAMPM4268G'}, db=null, mcp=null, dls=null, editId='', busy=false, parties=[], bills=[], lastDone=null;
+// Two firms have used the name Anjana Trading Company. Each is its own GST registration with its own bill numbers.
+//   OLD_FIRM: proprietor M. Suneetha, closed. Its bills always keep its GSTIN, also when corrected or downloaded again.
+//   NEW_FIRM: proprietor M. Saketh. To switch over, fill gst and pan, and set oldLast to the last bill number the
+//   old firm used, so the new firm's own numbers start at 001. While gst is empty nothing changes.
+const OLD_FIRM={gst:'36CAMPM4268G2ZB',pan:'CAMPM4268G'};
+const NEW_FIRM={gst:'',pan:'',oldLast:4};
+const firm=NEW_FIRM.gst?NEW_FIRM:OLD_FIRM; // the firm that new bills are made for
+const firmOfBill=B=>B&&B.firm&&B.firm.gst?B.firm:OLD_FIRM; // bills saved before the switch carry no firm
+const invNo=(dt,seq)=>'ATC/'+dCode(dt)+'/'+String(seq-(firm.oldLast||0)).padStart(3,'0');
+let db=null, mcp=null, dls=null, editId='', busy=false, parties=[], bills=[], lastDone=null;
 const RID=(Math.random().toString(36).slice(2,10)+Date.now().toString(36));
 
 /* ---------- toast + message ---------- */
@@ -832,6 +841,7 @@ function cutWarn(B){if(!window.jspdf)return [];const d=new window.jspdf.jsPDF({u
     d.setFont('helvetica','normal');if(fitLines(d,addr1(P.a),wd,8.4,6.5,2).cut)w.push(l+' address is too long and will be cut on the bill. Please shorten it.')});
   d.setFont('helvetica','bold');totals(B).I.forEach((x,i)=>{if(fitLines(d,x.ds,62,9.5,7,2).cut)w.push('Item '+(i+1)+' description is too long and will be cut on the bill.')});return w}
 function build(B,edited){
+  const firm=firmOfBill(B);
   const {I,t,tq,tb}=totals(B);
   const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4',compress:true});
   const MR=[86,14,25],INK=[40,20,22],MU=[120,96,90],LN=[222,208,196],CR=[251,243,226],SOFT=[250,245,236];
@@ -960,14 +970,14 @@ async function load(force){
 let claimed=null; // number given to this phone but not used yet
 function showNext(){if(editId)return;if(claimed&&claimed.dt===($('dt').value||today())){$('inv').value=claimed.inv;return}
   const mx=bills.reduce((m,b)=>Math.max(m,b.seq|0),0);
-  $('inv').value=API_URL?'ATC/'+dCode($('dt').value||today())+'/'+String(mx+1).padStart(3,'0'):''}
-$('dt').addEventListener('change',()=>{if(claimed)claimed.inv='ATC/'+dCode($('dt').value)+'/'+String(claimed.seq).padStart(3,'0'),claimed.dt=$('dt').value;showNext()});
+  $('inv').value=API_URL?invNo($('dt').value||today(),Math.max(mx,firm.oldLast||0)+1):''}
+$('dt').addEventListener('change',()=>{if(claimed)claimed.inv=invNo($('dt').value,claimed.seq),claimed.dt=$('dt').value;showNext()});
 function getRid(){let r=lsGet(LS.rid,'');if(!r){r=Math.random().toString(36).slice(2,12)+Date.now().toString(36);lsSet(LS.rid,r)}return r}
 async function claimNo(dt){
   let lastErr;
   for(let k=0;k<2;k++){ // one quiet retry: the same request id can never give two numbers
     try{const j=await api('claim',{rid:getRid()},25000);const seq=j.seq|0;if(!seq)throw new Error('no number');
-      claimed={seq,id:j.id,dt,inv:'ATC/'+dCode(dt)+'/'+String(seq).padStart(3,'0')};return claimed}
+      claimed={seq,id:j.id,dt,inv:invNo(dt,seq)};return claimed}
     catch(e){lastErr=e;if(e.message==='offline')break}
   }
   throw new Error(lastErr&&lastErr.message==='offline'?'No internet. Connect and tap Confirm again. No number was used.':'Could not get the invoice number (slow internet). Tap Confirm again. The same number will come back.');
@@ -1013,6 +1023,7 @@ $('pc').onclick=async()=>{
     const B=collect(),T=totals(B),edited=!!editId;let id=editId,prev=null;
     if(edited){prev=bills.find(b=>b._id===editId)||null}
     else{pc.textContent='Getting the invoice number…';const c=await claimNo(B.dt);id=c.id;B.inv=c.inv;$('inv').value=c.inv}
+    const from=edited?firmOfBill(prev&&prev.f):firm;B.firm={gst:from.gst,pan:from.pan}; // a corrected bill stays with the firm that made it
     const d=build(B,edited),fn=fname(B.inv,edited);
     const rec={inv:B.inv,seq:parseInt(id,10)||0,dt:B.dt,party:B.b.n,vn:B.vn,amt:T.t,qtl:T.tq,bags:T.tb,f:B,updatedAt:Date.now(),
       createdAt:prev?.createdAt||Date.now(),edits:(prev?.edits|0)+(edited?1:0),drive:prev?.drive||null,driveEdited:prev?.driveEdited||null,pending:false};
@@ -1048,7 +1059,7 @@ function renderHist(){
   const L=bills.filter(b=>b.inv&&(!q||[b.inv,b.party,b.vn].join(' ').toLowerCase().includes(q)));
   if(!L.length){box.innerHTML='<div class="wn">'+(q?'No bill matches.':'No bills yet. Bills you make will show here.')+'</div>';return}
   box.innerHTML=L.slice(0,80).map((b,i)=>{const dr=b.edits?b.driveEdited:b.drive;
-    return '<div class="hi" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(b.edits?'<span class="tag ed">Corrected</span>':'')+
+    return '<div class="hi" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(b.edits?'<span class="tag ed">Corrected</span>':'')+(firmOfBill(b.f).gst!==firm.gst?'<span class="tag ed">Old firm</span>':'')+
     (b.waiting?'<span class="tag no">Waiting for internet</span>':dr?'<span class="tag ok">In Drive</span>':'<span class="tag no">Not in Drive</span>')+
     '<div class="pt">'+esc(b.party||'—')+'</div><div class="meta">'+esc(dIn(b.dt))+(b.vn?' · '+esc(b.vn):'')+' · '+esc(b.qtl)+' Qtl</div></div>'+
     '<div class="amt">Rs. '+fmt(b.amt)+'</div><div class="acts">'+
