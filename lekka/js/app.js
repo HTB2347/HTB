@@ -45,7 +45,7 @@ function viewDashPage() {
   return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
     <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
 }
-// Firm dashboard (More › Anjana / Hanuman dashboard). Same numbers as the main dashboard, but only for one firm:
+// Firm dashboard (More › Anjana dashboard). Hidden while every entry is Hanuman Traders (Saketh, 23-12-2026). Same numbers as the main dashboard, but only for one firm:
 // by HTC.firmOf. With HTC.oneFirm every entry is Hanuman Traders, so there is no firm switch. Every tile opens its list below.
 let adFirm = HTC.oneFirm ? 'H' : 'A', adSec = 'trips';
 function viewFirmDash() {
@@ -109,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', HTC.oneFirm ? 'Hanuman dashboard' : 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#folio', '№', 'Folio numbers', 'ledger book pages ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#folio', '№', 'Folio numbers', 'ledger book pages ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -1021,7 +1021,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'folio', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', 'adash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'folio', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
