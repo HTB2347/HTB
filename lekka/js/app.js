@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T19:30:00Z';
+const APP_RELEASED = '2026-12-22T19:50:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -109,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#folio', '№', 'Folio numbers', 'ledger book pages ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -183,7 +183,7 @@ const gd = api.drive; // reads the bill app's PDFs in the HT bills folder (throu
 let SB = { waiting: [], ignored: [] }, sbBusy = false, twBusy = false;
 const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
 const fileIdOf = (u) => (String(u || '').match(/\/file\/d\/([^/?]+)/) || [])[1] || '';
-const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
+const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length + noFolio().length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
 const soft = () => { if (!busy) render(); else setBadge(); };
 function knownSale() {
   const ids = new Set(), nos = new Map();
@@ -270,16 +270,16 @@ function sbWaitingHtml() {
 
 /* ---------- Pending ---------- */
 function viewPending() {
-  const P = HTC.pending(D);
-  if (!P.length && !SB.waiting.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
-  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length}</span></div>` + sbWaitingHtml() + P.map((p, i) => `
+  const P = HTC.pending(D), NF = noFolio();
+  if (!P.length && !SB.waiting.length && !NF.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate, vehicle and folio number is entered and every bill received is matched.</p></div>`;
+  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length + NF.length}</span></div>` + sbWaitingHtml() + P.map((p, i) => `
     <div class="card pend">
       <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
       <div class="muted">${esc(p.lorry || '')}${p.lorry ? ' · ' : ''}${esc(p.detail)}</div>
       ${`<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
            <button data-act="fill" data-i="${i}">Save</button></div>`}
-    </div>`).join('');
+    </div>`).join('') + folioPendingHtml(NF);
 }
 async function fillPending(i) {
   const p = HTC.pending(D)[i]; const el = $('#pv' + i); if (!p || !el) return;
@@ -722,7 +722,7 @@ function viewParties() {
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
     const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
-    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folio[x.acc] || '–')} · ${x.rows.length} entries</span></span></div>
+    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${folioForm(x.acc)}</div>` : ''}
      <div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
      <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${sb}
      ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>`;
@@ -747,24 +747,16 @@ function viewParties() {
 
 
 /* ---------- Folio numbers: the page of each party in the paper ledger book ---------- */
-let fofilter = '', FO = null; // FO = the party being edited: { acc, val }
+// A party with entries but no folio is a pending task on Home. A saved folio is changed on the party's own page.
+let FO = null; // the party being edited: { acc, val }
 const folioDocs = (acc) => Object.entries(D.accounts).filter(([, a]) => a.name === acc);
 const folioOf = (acc) => folioDocs(acc).map(([, a]) => String(a.folio ?? '').trim()).find(Boolean) || '';
-function viewFolio() {
-  const names = [...new Set([...accNames(), ...Object.keys(HTC.ledgers(D))])].filter(Boolean);
-  const all = names.map((acc) => ({ acc, no: folioOf(acc) }));
-  const has = all.filter((x) => x.no).length, f = fofilter.trim().toLowerCase();
-  // Book order: by folio number, then the parties that have none yet, by name.
-  const shown = all.filter((x) => !f || x.acc.toLowerCase().includes(f) || x.no.toLowerCase() === f)
-    .sort((a, b) => !a.no - !b.no || a.no.localeCompare(b.no, 'en', { numeric: true }) || a.acc.localeCompare(b.acc));
-  const row = (x) => {
-    if (FO && FO.acc === x.acc) return `<div class="foedit"><b>${esc(x.acc)}</b><div class="row" style="flex-wrap:nowrap"><input id="foinp" data-fo="1" value="${esc(FO.val)}" placeholder="Folio number" aria-label="Folio number of ${esc(x.acc)}" maxlength="12" autocomplete="off" enterkeyhint="done"><button data-act="fosave">Save</button><button class="ghost" data-act="focancel">Cancel</button></div></div>`;
-    const same = x.no ? all.filter((y) => y !== x && y.no.toLowerCase() === x.no.toLowerCase()).map((y) => y.acc) : [];
-    return `<button class="rowbtn" data-act="foedit" data-a="${esc(x.acc)}"><span class="fono${x.no ? '' : ' none'}">${esc(x.no || '–')}</span><span class="sp"><b class="one">${esc(x.acc)}</b>${same.length ? `<span class="muted one">Same folio as ${esc(same.join(', '))}</span>` : ''}</span><span class="n muted sm">${x.no ? 'Change' : 'Add'}</span></button>`;
-  };
-  return `<h2 style="margin-bottom:4px">Folio numbers</h2><p class="muted" style="margin:0 0 10px">${has} of ${all.length} parties have a folio · tap a party to add or change it</p>
-    <input class="search" type="search" placeholder="Search name or folio" aria-label="Search folio numbers" data-act="fofilter" value="${esc(fofilter)}">
-    <div class="card list rows">${shown.map(row).join('') || '<p class="muted" style="padding:8px">No party matches.</p>'}</div>`;
+const noFolio = () => Object.keys(HTC.ledgers(D)).filter((acc) => acc && !folioOf(acc)).sort((a, b) => a.localeCompare(b));
+const folioForm = (acc) => `<div class="row" style="flex-wrap:nowrap"><input id="foinp" data-fo="1" value="${esc(FO.val)}" placeholder="Folio number" aria-label="Folio number of ${esc(acc)}" maxlength="12" autocomplete="off" enterkeyhint="done"><button data-act="fosave">Save</button><button class="ghost" data-act="focancel">Cancel</button></div>`;
+function folioPendingHtml(list) {
+  if (!list.length) return '';
+  return `<div class="card pend"><div class="row"><span class="k">Folio number pending</span><span class="sp"></span><span class="muted">${list.length} ${list.length === 1 ? 'party' : 'parties'}</span></div>
+    <div class="list rows" style="padding:0">${list.map((acc) => (FO && FO.acc === acc ? `<div class="foedit"><b>${esc(acc)}</b>${folioForm(acc)}</div>` : `<button class="rowbtn" data-act="foedit" data-a="${esc(acc)}"><span class="sp"><b class="one">${esc(acc)}</b></span><span class="n muted sm">Add folio</span></button>`)).join('')}</div></div>`;
 }
 async function saveFolio() {
   if (!FO || FO.saving) return;
@@ -776,7 +768,8 @@ async function saveFolio() {
     const docs = folioDocs(acc); if (!docs.length) throw new Error('party not found');
     for (const [id] of docs) { await db.doc('accounts/' + id).update({ folio: val }); if (D.accounts[id]) D.accounts[id].folio = val; }
     if (FO && FO.acc === acc) FO = null;
-    render(); toast(val ? `Folio ${val} saved for ${acc}` : `Folio removed for ${acc}`);
+    const same = val ? accNames().filter((x) => x !== acc && folioOf(x).toLowerCase() === val.toLowerCase()) : [];
+    render(); toast(val ? `Folio ${val} saved for ${acc}${same.length ? '. Same folio as ' + same.join(', ') : ''}` : `Folio removed for ${acc}`);
     await addLog(acc, 'Folio number', old, val);
   } finally { if (FO) FO.saving = false; }
 }
@@ -1021,17 +1014,17 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'folio', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
   if (!db) return;
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
-  if (tab !== 'folio') FO = null;
+  if (FO && tab !== 'pending' && !(tab === 'parties' && openParty === FO.acc)) FO = null;
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO) busy = false;
-  const back = ['bills', 'vehicles', 'log', 'folio'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'folio' ? viewFolio() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
+  const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -1039,7 +1032,7 @@ function render() {
   const chip = $('.chips button:not(.alt)'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - chip.parentElement.offsetLeft - 16;
 }
 // search boxes: which variable each one sets
-const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, fofilter: (v) => fofilter = v, bfilter: (v) => bfilter = v, payfilter: (v) => payfilter = v };
+const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lfilter: (v) => lfilter = v, tfilter: (v) => tfilter = v, vfilter: (v) => vfilter = v, pfilter: (v) => pfilter = v, bfilter: (v) => bfilter = v, payfilter: (v) => payfilter = v };
 function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (let i = 0; i < p.length - 1; i++) o = o[isNaN(p[i]) ? p[i] : +p[i]]; o[p[p.length - 1]] = v; }
 document.addEventListener('input', (ev) => {
   const t = ev.target;
