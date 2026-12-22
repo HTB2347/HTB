@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T19:50:00Z';
+const APP_RELEASED = '2026-12-22T19:55:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -378,13 +378,23 @@ function moneyFormHtml() {
    <label>Note (bank, transfer, etc.)</label><input data-m="note" value="${esc(M.note)}">
    <div class="row" style="margin-top:12px"><button data-act="savemoney">Check & save</button></div><div id="mreview"></div></div>`;
 }
+// Check & save: the party's balance now and after this payment, by the same ledger rules as the Parties page.
+// A payment through a broker shows the party behind the broker, then the broker's whole account.
+function balAfterHtml(acc, section, type, amt) {
+  const after = { ...D, money: { ...D.money, _new: { date: M.date, type, acc, section, amount: amt, part: '', seq: 0 } } };
+  const key = section ? ST.secKey(acc, D, { section }) : '';
+  const bal = (data, k) => ((HTC.ledgers(data)[acc] || {}).rows || []).filter((e) => !k || ST.secKey(acc, data, e) === k).reduce((t, e) => t + e.karchu - e.jama, 0);
+  const txt = (b) => (b > 0.5 ? `They owe us ${inr(b)}` : b < -0.5 ? `We owe them ${inr(-b)}` : 'Nil (settled)');
+  const part = (name, k) => { const b = bal(after, k); return `<div style="margin-top:8px"><span class="muted">${esc(name)}</span><br>Balance now: ${txt(bal(D, k))}<br><b>Balance after this: <span class="${b > 0.5 ? 'bdr' : b < -0.5 ? 'bcr' : ''}">${txt(b)}</span></b></div>`; };
+  return (section ? part(section, key) : '') + part(section ? acc + ' (whole account)' : acc, '');
+}
 async function saveMoney(confirmed) {
   const [type, part] = MTYPES[M.kind]; const amt = n(String(M.amount).replace(/,/g, ''));
   const acc = type === 'OD withdrawn' ? 'Hanuman Traders OD a/c' : M.broker ? M.broker : canonAcc(M.acc);
   const section = type !== 'OD withdrawn' && M.broker ? String(M.party || '').trim() : '';
   if (!amt || !acc) return toast('Fill party and amount');
   if (M.broker && !section) return toast('Choose the party behind ' + M.broker);
-  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${type !== 'OD withdrawn' ? ' · ' + PMODE[M.mode] : ''}${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; return; }
+  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${type !== 'OD withdrawn' ? ' · ' + PMODE[M.mode] : ''}${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}${type === 'OD withdrawn' ? '' : balAfterHtml(acc, section, type, amt)}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; $('#mreview').scrollIntoView({ block: 'center' }); return; }
   if (type !== 'OD withdrawn') await ensureAccounts([acc]);
   const seq = Math.max(0, ...Object.values(D.money).map((m) => n(m.seq))) + 1;
   const id = 'm' + String(seq).padStart(3, '0') + uid();
@@ -1039,7 +1049,7 @@ document.addEventListener('input', (ev) => {
   if (t.tagName === 'INPUT' && (t.dataset.e === 'lorry' || t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.e && EN) EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value;
-  else if (t.dataset.m && M) M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value;
+  else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; } // changed after checking: check again, so the balance shown is never old
   else if (t.dataset.fo && FO) FO.val = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
   else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
