@@ -76,5 +76,7 @@ const HTC = (() => {
     // Bills don't have to be matched to trips (Saketh 19-12), so an unmatched bill is not a pending item.
     return P;
   }
-  return { n, r2, dkey, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
+  const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
+  return { splitDet, n, r2, dkey, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
