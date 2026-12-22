@@ -23,6 +23,7 @@ const HTC = (() => {
     const margin = Math.round(sv) - Math.round(pv);
     return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), gap: sk - pk, margin, kirayi, brok, profit: margin - kirayi - brok };
   }
+  const direct = (d) => String(d || '').startsWith(' – '); // broker sold straight to the place, no party in between
   // ledger entries per account, in date order (same order rules as the Excel)
   function ledgers(D) {
     const E = [];
@@ -31,7 +32,7 @@ const HTC = (() => {
     for (const L of loads) {
       for (const x of L.sales || []) {
         seq++;
-        E.push({ acc: x.acc, date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? ' – ' + x.detail : ''} – Karchu`, lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: 0, jama: 0, karchu: lineValue(x), note: n(x.kg) ? '' : 'Weight pending', load: L.no });
+        E.push({ acc: x.acc, date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: 0, jama: 0, karchu: lineValue(x), note: n(x.kg) ? '' : 'Weight pending', load: L.no });
       }
       for (const x of L.purchases || []) {
         seq++;
@@ -76,5 +77,7 @@ const HTC = (() => {
     // Bills don't have to be matched to trips (Saketh 19-12), so an unmatched bill is not a pending item.
     return P;
   }
-  return { n, r2, dkey, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
+  const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
+  return { splitDet, n, r2, dkey, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();

@@ -7,7 +7,7 @@ const ST = (() => {
     'Vaibhava Lakshmi Poultry, Bayyanagudem': 'VAIBHAVA LAKSHMI POULTRY – BAYYANAGUDEM', 'Vaibhava Lakshmi Poultry, Chittiala': 'VAIBHAVA LAKSHMI POULTRY – CHITTIALA', 'Sri Srinivasa Traders': 'SRI SRINIVASA TRADERS',
     'Daaji agencies': 'DAAJI AGENCIES', 'Sri Rama Anjaneya RI': 'SRI RAMANJANEYA AGRO INDUSTRIES', 'Sri Ramanjaneya Agro Ind': 'SRI RAMANJANEYA AGRO INDUSTRIES', 'Hanuman RI Medepalli': 'HANUMAN RICE INDUSTRIES, MEDEPALLI' };
   const ORDER = ['DHANALAKSHMI AGENCIES, VIJAYAWADA', 'DHANYALAKSHMI AGENCIES, VIJAYAWADA', 'SRI LAKSHMI AGENCIES, VISSANNAPET', 'VAIBHAVA LAKSHMI POULTRY – BAYYANAGUDEM', 'VAIBHAVA LAKSHMI POULTRY – CHITTIALA', 'SRI SRINIVASA TRADERS', 'SRI RAMANJANEYA AGRO INDUSTRIES', 'HANUMAN RICE INDUSTRIES, MEDEPALLI'];
-  const secOf = (detail) => { const k = String(detail || '').split(' – ')[0].trim(); return k ? (SEC[k] || k.toUpperCase()) : 'OTHER ENTRIES'; };
+  const secOf = (detail) => { const [k, to] = HTC.splitDet(detail); if (!k && to) return 'DIRECT SALES'; return k ? (SEC[k] || k.toUpperCase()) : 'OTHER ENTRIES'; };
   const inr = (v) => { const s = Math.abs(v).toFixed(2); let [i, d] = s.split('.'); if (i.length > 3) { const h = i.slice(-3); let r = i.slice(0, -3); const p = []; while (r.length > 2) { p.unshift(r.slice(-2)); r = r.slice(0, -2); } if (r) p.unshift(r); i = p.join(',') + ',' + h; } return i + '.' + d; };
   const ones = 'Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '), tens = '_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
   const w2 = (n) => n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');
@@ -114,7 +114,7 @@ const ST = (() => {
         if (fsum.length) blocks.push({ t: 'page' });
         blocks.push({ t: 'div', h: `<div class=fban><b>SECTION ${fsum.length + 1} – ${NM}</b><span>${f === 'H' ? 'old books, ' : ''}entries ${when} · ${fr.length} entr${fr.length === 1 ? 'y' : 'ies'}</span></div>`, newTable: true });
         let bal = 0, fj = 0, fk = 0;
-        fr.forEach((e, i) => { bal += e.karchu - e.jama; fj += e.jama; fk += e.karchu; blocks.push({ t: 'row', h: tr(i + 1, e, e.part, bal) }); });
+        fr.forEach((e, i) => { bal += e.karchu - e.jama; fj += e.jama; fk += e.karchu; blocks.push({ t: 'row', h: tr(i + 1, e, e.part.replace(' sold – ', ' sold to '), bal) }); });
         blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Closing balance – ${nm}</td><td class=r>${inr(fj)}</td><td class=r>${inr(fk)}</td><td class=r>${bs(fk - fj)}</td></tr>` });
         fsum.push([nm, when, fj, fk, fk - fj]);
       }
@@ -127,7 +127,7 @@ const ST = (() => {
     const S = new Map();
     for (const e of rows) {
       let key = secKey(acc, D, e), part;
-      if (e.load) { const L = D.loads[String(e.load)]; const line = (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc) || {}; const mill = String(line.detail || '').split(' – ')[1]; part = `${L.item} ${e.jama ? 'purchased' : 'sold'}${mill ? ' to ' + mill : ''} – ${e.jama ? 'Jama' : 'Karchu'}`; }
+      if (e.load) { const L = D.loads[String(e.load)]; const line = (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || (e.jama ? L.purchases : L.sales).find((l) => l.acc === acc) || {}; const mill = HTC.splitDet(line.detail)[1]; part = `${L.item} ${e.jama ? 'purchased' : 'sold'}${mill ? ' to ' + mill : ''} – ${e.jama ? 'Jama' : 'Karchu'}`; }
       else { part = /^Received \(mill/.test(e.part) ? 'Received (mill a/c) – Jama' : /^Paid \(mill/.test(e.part) ? 'Paid – Karchu' : /^QC papers/.test(e.part) ? 'QC papers, ADs, gunnies, passing, patta, QC – Karchu' : e.part; }
       if (!S.has(key)) S.set(key, []); S.get(key).push({ e, part });
     }
