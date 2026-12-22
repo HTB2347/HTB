@@ -68,7 +68,7 @@ button.warn{background:var(--ink);color:var(--paper)}
 .dr{color:var(--bad)}
 .kpi .v{font-size:26px;font-weight:700;letter-spacing:-.3px}
 h2{font-size:24px;font-weight:700;letter-spacing:-.3px}
-.tabs{grid-template-columns:repeat(6,minmax(0,1fr));background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.tabs{grid-template-columns:repeat(5,minmax(0,1fr));background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .tabs a{font-size:11px;padding:8px 2px 9px}
 .tabs a b{font-size:19px;color:var(--mute)}
 .tabs a.on{color:var(--ink)}

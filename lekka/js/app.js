@@ -109,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', HTC.oneFirm ? 'Hanuman dashboard' : 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', HTC.oneFirm ? 'Hanuman dashboard' : 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#folio', '№', 'Folio numbers', 'ledger book pages ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -1030,7 +1030,7 @@ function render() {
   fillLists();
   if (tab !== 'folio') FO = null;
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO) busy = false;
-  const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
+  const back = ['bills', 'vehicles', 'log', 'folio'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
   $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'folio' ? viewFolio() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
