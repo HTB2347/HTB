@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T12:00:00Z';
+const APP_RELEASED = '2026-12-23T14:11:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -150,7 +150,8 @@ function addPickers() {
     inp.after(sel);
   }
 }
-const nextNo = () => Math.max(0, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
+let goneNo = 0; // highest number among deleted trips: they stay in the database, so their numbers are never used again
+const nextNo = () => Math.max(goneNo, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
 const uid = () => '-' + Math.random().toString(36).slice(2, 6);
 const loadsSorted = () => Object.values(D.loads).sort((a, b) => n(a.no) - n(b.no));
 
@@ -329,7 +330,7 @@ function loadFormHtml() {
    ${L.sales.map((x, i) => lineHtml('sales', x, i)).join('')}<button class="alt" data-act="addline" data-side="sales">＋ Add sale line</button>
    ${L.purchases.map((x, i) => lineHtml('purchases', x, i)).join('')}<button class="alt" data-act="addline" data-side="purchases">＋ Add purchase line</button>
    <label>Note</label><input data-f="note" value="${esc(L.note)}">
-   <div class="row" style="margin-top:12px"><button data-act="reviewload">Check & save</button>${L.no ? '<button class="ghost" data-act="cancel">Cancel</button>' : ''}</div>
+   <div class="row" style="margin-top:12px"><button data-act="reviewload">Check & save</button>${L.no ? '<button class="ghost" data-act="cancel">Cancel</button><span class="sp"></span><button class="ghost" style="color:var(--bad)" data-act="deltrip">Delete trip</button>' : ''}</div>
    <div id="review"></div></div>`;
 }
 function cleanLoad(L) {
@@ -358,6 +359,22 @@ async function joinLines(no, sales, purchases, how) {
   await addLog(`Load #${L.no} ${L.lorry}`.trim(), how, '–', sales.map((x) => `sold ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}`).concat(purchases.map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', '));
   return L;
 }
+const loadDesc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
+// Delete trip: shows the trip as it is saved (not what is typed in the form) and what changes, then asks once more.
+function deleteTripHtml(L) {
+  const pb = Object.values(D.bills).filter((b) => (b.links || []).some((l) => String(l.load) === String(L.no))).map((b) => b.no), sb = (L.sale_bills || []).map((b) => b.no);
+  const lines = (side, word) => (L[side] || []).map((x) => `${word}: ${esc(x.acc)}${side === 'sales' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} = ${inr(HTC.lineValue(x))}<br>`).join('');
+  return `<div class="doubt" style="margin-top:12px"><b style="color:var(--bad)">Delete trip #${esc(L.no)}?</b><br>${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br>${lines('sales', 'Karchu')}${lines('purchases', 'Jama')}
+   These amounts come off the party balances and the profit. Payments do not change.${pb.length ? `<br>Purchase bill ${pb.map(esc).join(', ')} stays in Bills.` : ''}${sb.length ? `<br>Our sale bill ${sb.map(esc).join(', ')} will wait on Home for another trip.` : ''}</div>
+   <div class="row" style="margin-top:8px"><button class="warn" style="background:var(--bad);color:var(--paper)" data-act="deltrip2">Yes, delete trip #${esc(L.no)}</button><button class="ghost" data-act="deltripno">No, keep it</button></div>`;
+}
+// Nothing is erased: the trip is only marked removed, so it can be brought back.
+async function deleteTrip() {
+  const no = String(F.no), old = D.loads[no]; if (!old) return toast('This trip is already deleted');
+  await db.doc('loads/' + no).update({ removed: true, removedOn: TODAY }); delete D.loads[no]; goneNo = Math.max(goneNo, n(no));
+  await addLog(`Load #${no} ${old.lorry || ''}`.trim(), 'Load deleted', loadDesc(old), 'Deleted');
+  toast(`Trip #${no} deleted`); F = null; NB = null; mode = 'entry'; busy = false; location.hash = '#trips'; render();
+}
 async function saveLoad(joinNo) {
   if (lineGap()) return toast('Choose the party');
   // Purchase lines whose account changed (a broker was added): their bills must follow to the new account.
@@ -367,6 +384,7 @@ async function saveLoad(joinNo) {
   if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to trip #${joinNo}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
   const isNew = !c.no;
   const old = isNew ? null : D.loads[String(c.no)];
+  if (!isNew && !old) return toast('This trip was deleted on another phone');
   await ensureAccounts(c.sales.concat(c.purchases).map((x) => x.acc));
   if (isNew) c.no = await db.newTrip(c, nextNo()); else await db.doc('loads/' + c.no).set(c);
   D.loads[String(c.no)] = c;
@@ -378,8 +396,7 @@ async function saveLoad(joinNo) {
       await db.doc('bills/' + id).update({ links }); D.bills[id] = { ...bl, links };
     }
   }
-  const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
-  await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : desc(old), desc(c));
+  await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : loadDesc(old), loadDesc(c));
   toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
 }
 
@@ -629,7 +646,7 @@ function viewBills() {
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
        return `<div class="card list" style="margin-bottom:10px"><div class="lrow" style="border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(a)}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span></span><span class="n">${due}</span></div>
-       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).length ? ' · Trip ' + b.links.map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
+       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).some((l) => D.loads[String(l.load)]) ? ' · Trip ' + b.links.filter((l) => D.loads[String(l.load)]).map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
        ${acc ? `<div class="row" style="padding:6px 0 2px"><span class="sp"></span><button class="ghost sm" data-act="gopbills" data-a="${esc(a)}">Party bills ›</button></div>` : ''}</div>`; }).join('') || '<p class="muted">No party matches.</p>'}`;
   }
 }
@@ -1213,6 +1230,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rmline') { NB = null; F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
     else if (a === 'reviewload') { if (lineGap()) toast('Choose the party'); else $('#review').innerHTML = summaryHtml(cleanLoad(F)); }
     else if (a === 'saveload') { b.disabled = true; await saveLoad(b.dataset.join ? +b.dataset.join : null); }
+    else if (a === 'deltrip') { const L = D.loads[String(F.no)]; if (!L) return toast('This trip is already deleted'); $('#review').innerHTML = deleteTripHtml(L); $('#review').scrollIntoView({ block: 'center' }); }
+    else if (a === 'deltripno') $('#review').innerHTML = '';
+    else if (a === 'deltrip2') { b.disabled = true; await deleteTrip(); }
     else if (a === 'cancel') { F = null; busy = false; mode = 'entry'; location.hash = '#pending'; }
     else if (a === 'savemoney') await saveMoney(false);
     else if (a === 'savemoney2') { b.disabled = true; await saveMoney(true); }
@@ -1265,7 +1285,7 @@ function tidy(c, v) {
 }
 for (const c of Object.keys(D)) {
   db.collection(c).onSnapshot((snap) => {
-    const m = {}; for (const d of snap.docs) { const v = tidy(c, d.data()); if (c === 'bills' && v.removed) continue; m[d.id] = v; } D[c] = m; /* removed bills stay in the database, hidden here */ loaded.add(c);
+    const m = {}; for (const d of snap.docs) { const v = tidy(c, d.data()); if (v.removed && (c === 'bills' || c === 'loads')) { if (c === 'loads') goneNo = Math.max(goneNo, n(v.no)); continue; } m[d.id] = v; } D[c] = m; /* removed bills and trips stay in the database, hidden here */ loaded.add(c);
     if (c === 'loads') setTimeout(() => tryWaiting(), 400);
     if (!busy) render(); else soft();
   }, (e) => { console.warn('Could not read ' + c, e); loaded.add(c); render(); toast('Could not read ' + c + ': ' + (e.code || e.message)); });
