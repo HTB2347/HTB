@@ -32,15 +32,15 @@ const ST = (() => {
 .stp .words{padding:6px 12px;border-bottom:1.2px solid #560e19}.stp .foot{display:flex}.stp .foot>div{flex:1;padding:8px 12px;min-height:${'${FOOT}'}px}.stp .foot>div+div{border-left:1.2px solid #560e19;text-align:center;position:relative}
 .stp .sig{position:absolute;bottom:8px;left:0;right:0;color:#560e19}.stp .note{font-size:8pt;color:#555;line-height:1.5}.stp .small{font-size:7.5pt;color:#777;text-align:center;margin-top:5px}.stp .kv{display:flex}.stp .kv span:first-child{width:62px}.stp .kv span:nth-child(2){width:12px}`;
   const TH = `<thead><tr><th style="width:4%">No.</th><th style="width:9.6%">Date</th><th>Particulars</th><th style="width:11%">Vehicle No.</th><th style="width:9.6%" class=r>Qty</th><th style="width:8%" class=r>Rate</th><th style="width:11.5%" class=r>Credit / Jama<br>(₹)</th><th style="width:11.5%" class=r>Debit / Karchu<br>(₹)</th><th style="width:13%" class=r>Balance (₹)</th></tr></thead>`;
-  // Every PDF carries Anjana's name (Saketh, 23-12-2026). With HTC.oneFirm there is one section, no split by firm, and no
-  // GSTIN until the new one comes. Without it, entries are sectioned by firm (HTC.firmOf).
-  const LH = () => `<div class=stop><span>${HTC.oneFirm ? '' : 'GSTIN: 36CAMPM4268G2ZB'}</span><span>Cell : 81067 77006 · info@anjanagroups.com</span></div><div class="box">
+  // Every PDF carries Anjana's name (Saketh, 23-12-2026). With HTC.oneFirm there is one section and no split by
+  // firm; a note says the GSTIN applies from HTC.GST_FROM, because older entries are from before it. Without it, entries are sectioned by firm (HTC.firmOf).
+  const LH = () => `<div class=stop><span>GSTIN: ${HTC.ANJANA_GSTIN}</span><span>Cell : 81067 77006 · info@anjanagroups.com</span></div><div class="box">
  <div class=head><img src="${LOGO}"><div class=t><h1>ANJANA TRADING COMPANY</h1><div class=a>Karaigudem, VM Banjar, Khammam District, Telangana – 507302</div><div class=p>anjanagroups.com</div></div></div>`;
   const ONE = HTC.oneFirm, FROM = HTC.ANJANA_FROM, SIGN = 'ANJANA TRADING COMPANY';
   // [HTC.firmOf key, heading, name, dates]
   const FIRMS = ONE ? [['H', 'ANJANA TRADING COMPANY', 'Anjana Trading Company', '']]
     : [['H', 'HANUMAN TRADERS', 'Hanuman Traders', `before ${FROM}`], ['A', 'ANJANA TRADING COMPANY', 'Anjana Trading Company', `from ${FROM}`]];
-  const FIRMNOTE = ONE ? ''
+  const FIRMNOTE = ONE ? `Our GSTIN ${HTC.ANJANA_GSTIN} is valid from ${HTC.GST_FROM}. Entries before that date are from before this registration.`
     : `Entries before ${FROM} are in the books of Hanuman Traders; entries from ${FROM} are in the books of Anjana Trading Company (same family business).`;
   // Section heading: "SECTION 1 – HANUMAN TRADERS" when split, or just the firm's name when there is only one firm.
   const secName = (no, NM) => ONE ? NM : `SECTION ${no} – ${NM}`;
@@ -235,7 +235,7 @@ const ST = (() => {
       blocks.push({ t: 'row', h: r(`${nm}: bills we have`, q2(gq), inr(ga)) });
       blocks.push({ t: 'row', h: r(ok ? `${nm}: all bills received` : dq < 0 || da < 0 ? `${nm}: excess billed` : `${nm}: bills still needed`, q2(Math.abs(dq)), inr(Math.abs(da)), 'gt') });
     }
-    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed above. Kindly send purchase bills for the balance quantity and amount still needed' + (ONE ? '.' : ' for each firm.')}<br>${ONE ? 'Bills should be in the name of Anjana Trading Company.' : `Bills for purchases before ${FROM} should be in the name of Hanuman Traders; from ${FROM} in the name of Anjana Trading Company (GSTIN 36CAMPM4268G2ZB).`}</div>
+    const end = `<div class=foot><div class=note><b class=g>Please note</b><br>${P.ok ? 'All purchase bills are received. Thank you.' : more ? 'The bills received are more than our purchases. Kindly check.' : 'We have the bills listed above. Kindly send purchase bills for the balance quantity and amount still needed' + (ONE ? '.' : ' for each firm.')}<br>${ONE ? `Bills should be in the name of Anjana Trading Company. Use GSTIN ${HTC.ANJANA_GSTIN} only for purchases from ${HTC.GST_FROM}.` : `Bills for purchases before ${FROM} should be in the name of Hanuman Traders; from ${FROM} in the name of Anjana Trading Company (GSTIN ${HTC.ANJANA_GSTIN}).`}</div>
  <div>for <b class=g>${SIGN}</b><div class=sig>Authorised Signatory</div></div></div>`;
     return { head, blocks, end, th, note: 'This is a computer generated statement.', broker: true };
   }

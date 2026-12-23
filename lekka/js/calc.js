@@ -7,6 +7,8 @@ const HTC = (() => {
   // Empty = no date rule, every entry is Hanuman Traders (Saketh, 22-12-2026). To split by date again, put Anjana's
   // first day here as DD-MM-YYYY (it was 20-12-2026): entries from that day show as Anjana. Display only, never saved.
   const ANJANA_FROM = '';
+  // Saketh's own firm: GSTIN and the day its GST registration starts (certificate of 23-12-2026).
+  const ANJANA_GSTIN = '36GTZPM7704M1ZK', GST_FROM = '23-12-2026';
   const oneFirm = !ANJANA_FROM;
   const firmOf = (d) => oneFirm || dkey(d) < dkey(ANJANA_FROM) ? 'H' : 'A';
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
@@ -90,5 +92,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { isTransfer, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { isTransfer, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
