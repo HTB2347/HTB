@@ -3,14 +3,17 @@ const HTC = (() => {
   const n = (v) => +v || 0;
   const r2 = (v) => Math.round(v * 100) / 100;
   const dkey = (d) => { const [dd, mm, yy] = String(d || '').split('-'); return (yy || '2026') + (mm || '00') + (dd || '00'); };
-  // Which firm an entry belongs to: H = Hanuman Traders, A = Anjana Trading Company.
-  // Empty = no date rule, every entry is Hanuman Traders (Saketh, 22-12-2026). To split by date again, put Anjana's
-  // first day here as DD-MM-YYYY (it was 20-12-2026): entries from that day show as Anjana. Display only, never saved.
-  const ANJANA_FROM = '';
+  // Which firm an entry belongs to: H = Hanuman Traders (old books), A = Anjana Trading Company (Saketh's own GSTIN).
+  // Anjana's first day, DD-MM-YYYY (Saketh, 23-12-2026). Entries from this day are Anjana's unless their own `firm`
+  // ('H' or 'A', chosen with the buttons on trips, payments and bills) says otherwise. Empty = one firm, no split.
+  const ANJANA_FROM = '23-12-2026';
   // Saketh's own firm: GSTIN and the day its GST registration starts (certificate of 23-12-2026).
   const ANJANA_GSTIN = '36GTZPM7704M1ZK', GST_FROM = '23-12-2026';
   const oneFirm = !ANJANA_FROM;
-  const firmOf = (d) => oneFirm || dkey(d) < dkey(ANJANA_FROM) ? 'H' : 'A';
+  const firmOf = (d, own) => oneFirm ? 'H' : own === 'H' || own === 'A' ? own : dkey(d) < dkey(ANJANA_FROM) ? 'H' : 'A';
+  // A trip is one firm's, its sales and purchases together. A purchase bill follows the trip it is attached to.
+  const firmOfLoad = (L) => firmOf(L.date, L.firm);
+  const firmOfBill = (b, D) => { const L = (b.links || []).map((l) => (D.loads || {})[String(l.load)]).find(Boolean); return firmOf(b.date, b.firm || (L ? firmOfLoad(L) : '')); };
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
   function loadCalc(L, brokerRate) {
@@ -47,21 +50,21 @@ const HTC = (() => {
     for (const L of loads) {
       for (const x of L.sales || []) {
         seq++;
-        E.push({ acc: x.acc, date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: 0, jama: 0, karchu: lineValue(x), note: n(x.kg) ? '' : 'Weight pending', load: L.no });
+        E.push({ acc: x.acc, firm: firmOfLoad(L), date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: 0, jama: 0, karchu: lineValue(x), note: n(x.kg) ? '' : 'Weight pending', load: L.no });
       }
       for (const x of L.purchases || []) {
         seq++;
         const d = x.date || L.date;
-        E.push({ acc: x.acc, date: d, k: dkey(d), seq, part: `${L.item} purchased${x.detail ? ' – ' + x.detail : ''} – Jama`, lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), jama: lineValue(x), karchu: 0, note: n(x.extra) ? 'mamulu/hamali adj.' : (n(x.kg) ? '' : 'Weight pending'), load: L.no });
+        E.push({ acc: x.acc, firm: firmOfLoad(L), date: d, k: dkey(d), seq, part: `${L.item} purchased${x.detail ? ' – ' + x.detail : ''} – Jama`, lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), jama: lineValue(x), karchu: 0, note: n(x.extra) ? 'mamulu/hamali adj.' : (n(x.kg) ? '' : 'Weight pending'), load: L.no });
       }
     }
     for (const g of Object.values(D.goods || {})) {
       const v = r2(n(g.qty) * n(g.rate));
-      E.push({ acc: g.acc, section: g.section || '', date: g.date, k: dkey(g.date), seq: g.side === 'K' ? seq + 0.5 : seq + 0.4, part: g.part + (g.side === 'J' ? ' – Jama' : ' – Karchu'), lorry: '', qty: n(g.qty), unit: g.unit, rate: n(g.rate), extra: 0, jama: g.side === 'J' ? v : 0, karchu: g.side === 'K' ? v : 0, note: g.note || '' });
+      E.push({ acc: g.acc, firm: firmOf(g.date, g.firm), section: g.section || '', date: g.date, k: dkey(g.date), seq: g.side === 'K' ? seq + 0.5 : seq + 0.4, part: g.part + (g.side === 'J' ? ' – Jama' : ' – Karchu'), lorry: '', qty: n(g.qty), unit: g.unit, rate: n(g.rate), extra: 0, jama: g.side === 'J' ? v : 0, karchu: g.side === 'K' ? v : 0, note: g.note || '' });
     }
     for (const m of Object.values(D.money || {})) {
       if (m.type !== 'Paid' && m.type !== 'Received') continue;
-      E.push({ acc: m.acc, section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '', settle: isSettlement(m) });
+      E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '', settle: isSettlement(m) });
     }
     const by = {};
     for (const e of E) (by[e.acc] = by[e.acc] || []).push(e);
@@ -94,5 +97,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
