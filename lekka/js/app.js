@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T17:03:00Z';
+const APP_RELEASED = '2026-12-23T18:50:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -711,6 +711,7 @@ function viewBills() {
     const f = bfilter.toLowerCase();
     const lines = purchaseLines().filter((p) => sel.has(p.load + '|' + p.acc) || (!done.has(p.load + '|' + p.acc) && (!f || (p.acc + ' ' + p.lorry + ' ' + p.date).toLowerCase().includes(f)))).sort((a, b) => sel.has(b.load + '|' + b.acc) - sel.has(a.load + '|' + a.acc));
     return `<div class="card"><h3>${B.id ? 'Bill ' + esc(B.no) : B.lump ? 'New bill (lump sum)' : 'New purchase bill'}</h3>${B.lump ? `<p style="margin:4px 0 0">Party: <b>${esc(B.acc)}</b></p><p class="muted">Enter the bill's total qty and total amount. No rate or trip needed. Bill weights never go into the ledgers.</p>` : '<p class="muted">For the stock register only. Bill weights never go into the ledgers.</p>'}
+     ${B.fromBooks ? '<div class="doubt">Date, qty, rate and amount are filled from our books. Change them to what the bill says.</div>' : ''}
      ${B.image ? `<div class="row" style="margin:6px 0"><button class="alt" data-act="viewbill" data-img="${esc(B.image)}">🧾 View bill</button><span class="muted">Choose a new photo below only to replace it.</span></div>` : ''}
      ${assets ? `<label>Bill photo (needed)</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0"><span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
      <div class="grid"><div><label>Bill no.</label><input data-b="no" value="${esc(B.no)}"></div><div><label>Bill date</label><input type="date" data-b="date" value="${esc(toIso(B.date))}"></div>
@@ -758,11 +759,12 @@ async function removeBill() {
   const id = B.id, old = D.bills[id]; if (!old) return;
   await db.doc('bills/' + id).set({ ...old, removed: true, removedOn: TODAY }); delete D.bills[id];
   await addLog(old.acc ? old.acc : (old.links || []).length ? 'Loads ' + old.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(old.links.map((l) => l.acc))].join(', ') : old.supplier, 'Purchase bill removed', `${old.no} (${old.qtl} Qtl, ${inr(old.amount)})`, 'Removed');
-  const back = B.back; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill removed');
-  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } render();
+  const back = B.back, toStock = B.toStock; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill removed');
+  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render();
 }
 async function saveBill() {
   if (!B.no) return toast('Enter the bill number');
+  if (B.toStock && !n(B.qtl)) return toast('Enter the quintals on the bill');
   if (!B.image && !billFile) return toast('Add the bill photo first. A bill without a photo is not saved.');
   const isNew = !B.id; const id = B.id || 'b' + String(Object.keys(D.bills).length + 1).padStart(3, '0') + Date.now().toString(36).slice(-3);
   let image = B.image || '';
@@ -773,8 +775,8 @@ async function saveBill() {
   if (image) doc.image = image;
   await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
   await addLog(doc.acc ? doc.acc : doc.links.length ? 'Loads ' + doc.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(doc.links.map((l) => l.acc))].join(', ') : doc.supplier, isNew ? 'Purchase bill added' : 'Purchase bill updated', isNew ? 'No bill' : '–', `${doc.no} (${doc.qtl} Qtl, ${inr(doc.amount)})`);
-  const back = B.back; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved');
-  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } render();
+  const back = B.back, toStock = B.toStock; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved');
+  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render();
 }
 
 /* ---------- Bill photos ---------- */
@@ -1153,43 +1155,64 @@ async function downloadBackup() {
 /* ---------- stock register (bill quantities only; trips without our sale bill left out) ---------- */
 let stItem = '';
 let stFirm = ''; // each GSTIN has its own stock: '' = both together, 'A' or 'H' = one firm, opening from zero
-function stockRows() {
+function stockRows(withWaiting) {
   const loads = D.loads, out = [];
   const hasSale = (no) => { const L = loads[String(no)]; return !!(L && (L.sale_bills || []).length); };
-  for (const b of Object.values(D.bills)) {
+  for (const [id, b] of Object.entries(D.bills)) {
     const links = (b.links || []).filter((l) => hasSale(l.load));
     if (!links.length || !n(b.qtl)) continue;
     const L = loads[String(links[0].load)] || {};
-    out.push({ firm: HTC.firmOfBill(b, D), date: b.date, k: HTC.dkey(b.date), side: 'P', no: b.no, party: b.supplier || links[0].acc, qtl: n(b.qtl), item: L.item || '', trips: [...new Set(links.map((l) => l.load))].join(', ') });
+    out.push({ id, image: b.image || '', firm: HTC.firmOfBill(b, D), date: b.date, k: HTC.dkey(b.date), side: 'P', no: b.no, party: b.supplier || links[0].acc, qtl: n(b.qtl), item: L.item || '', trips: [...new Set(links.map((l) => l.load))].join(', ') });
   }
   for (const L of Object.values(loads)) for (const sb of (L.sale_bills || [])) {
     if (!n(sb.qtl)) continue;
     out.push({ firm: HTC.firmOfLoad(L), date: sb.date || L.date, k: HTC.dkey(sb.date || L.date), side: 'S', no: sb.no, party: sb.party || (L.sales || []).map((x) => x.acc).join(' + '), qtl: n(sb.qtl), item: L.item, trips: String(L.no) });
   }
+  if (withWaiting) out.push(...waitingBuys().filter((w) => hasSale(w.load)));
   return out.filter((r) => (!stItem || r.item === stItem) && (!stFirm || r.firm === stFirm)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.side === 'P' ? -1 : 1));
 }
-function stockDays() {
+// Purchases of a trip whose bill has not come yet (side W). Shown in the register to attach the bill, never counted in the stock.
+// A party whose bills already match all we bought (batch-wise bills, not tied to trips) has nothing to come.
+function waitingBuys() {
+  const done = billedSet(), by = new Map(), ok = {};
+  for (const p of purchaseLines()) {
+    const key = p.load + '|' + p.acc;
+    if (done.has(key) || (ok[p.acc] ??= !!partyBills(p.acc).ok)) continue;
+    const w = by.get(key);
+    if (w) { w.kg += n(p.kg); w.amount += HTC.lineValue(p); if (n(p.rate) !== w.rate) w.rate = 0; }
+    else by.set(key, { firm: p.firm, date: p.date, k: HTC.dkey(p.date), side: 'W', load: p.load, party: p.acc, lorry: p.lorry, item: p.item, kg: n(p.kg), rate: n(p.rate), amount: HTC.lineValue(p) });
+  }
+  return [...by.values()];
+}
+function stockDays(withWaiting) {
   const days = []; let stock = 0;
-  for (const r of stockRows()) {
+  for (const r of stockRows(withWaiting)) {
     let d = days[days.length - 1];
-    if (!d || d.date !== r.date) { d = { date: r.date, open: stock, P: [], S: [], p: 0, s: 0 }; days.push(d); }
-    if (r.side === 'P') { d.P.push(r); d.p += r.qtl; stock += r.qtl; } else { d.S.push(r); d.s += r.qtl; stock -= r.qtl; }
+    if (!d || d.date !== r.date) { d = { date: r.date, open: stock, P: [], S: [], W: [], p: 0, s: 0 }; days.push(d); }
+    if (r.side === 'W') d.W.push(r);
+    else if (r.side === 'P') { d.P.push(r); d.p += r.qtl; stock += r.qtl; } else { d.S.push(r); d.s += r.qtl; stock -= r.qtl; }
     d.close = stock;
   }
   return days;
 }
 const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function viewStock() {
-  const days = stockDays().reverse();
+  const days = stockDays(true).reverse();
   const items = [...new Set(Object.values(D.loads).map((L) => L.item))];
-  const lst = (A) => A.map((r) => `${esc(r.no)} · ${esc(r.party)} · ${q2(r.qtl)} q <span class="muted">(trip ${esc(r.trips)})</span>`).join('<br>');
+  const tripBtn = (no) => `<button class="alt sm" data-act="openload" data-no="${esc(no)}">Trip #${esc(no)}</button>`;
+  const trips = (t) => String(t).split(', ').map(tripBtn).join(' ');
+  const line = (l1, l2, right) => `<div class="lrow"><span class="sp"><b>${l1}</b><span class="muted">${l2}</span></span><span class="row" style="gap:6px;justify-content:flex-end">${right}</span></div>`;
+  const buy = (r) => line(`${r.image ? '<span class="okc" role="img" aria-label="Bill attached">✓</span> ' : ''}${esc(r.party)}`, `Bill ${esc(r.no)} · ${q2(r.qtl)} q`,
+    (r.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(r.image)}">View bill</button>` : assets ? `<label class="btn alt sm" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">Add photo<input type="file" accept="image/*" class="billup" data-id="${esc(r.id)}" hidden></label>` : '') + trips(r.trips));
+  const wait = (r) => line(esc(r.party), `${r.kg ? q2(r.kg / 100) + ' q in our books' : 'Weight pending'} · <span class="cr2">bill not attached</span>`, `<button class="sm" data-act="stbill" data-k="${esc(r.load + '|' + r.party)}">Attach bill</button>${tripBtn(r.load)}`);
+  const sale = (r) => line(esc(r.party), `Bill ${esc(r.no)} · ${q2(r.qtl)} q`, trips(r.trips));
   return `<div class="row" style="margin-bottom:6px"><a class="btn ghost" href="#more" style="text-decoration:none">‹ More</a><span class="sp"></span>${downloads ? '<button class="alt" data-act="stockcsv">⬇ Download</button>' : ''}</div>
-   <h2>Stock register</h2><p class="muted" style="margin:4px 0 10px">Quantities in quintals from purchase bills and our sale bills only. Trips without our sale bill are left out. Newest first.</p>
+   <h2>Stock register</h2><p class="muted" style="margin:4px 0 10px">Quantities in quintals from purchase bills and our sale bills only. A purchase counts in the stock once its bill is saved. ✓ means the bill photo is attached. Trips without our sale bill are left out. Newest first.</p>
    ${HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['', 'Both firms'], ['A', 'Anjana'], ['H', 'Hanuman']].map(([k, t]) => `<button class="${stFirm === k ? 'on' : ''}" data-act="stfirm" data-v="${k}">${t}</button>`).join('')}</div>`}
    <div class="seg" style="grid-template-columns:repeat(${items.length + 1},minmax(0,1fr))"><button class="${stItem === '' ? 'on' : ''}" data-act="stitem" data-v="">All</button>${items.map((i) => `<button class="${stItem === i ? 'on' : ''}" data-act="stitem" data-v="${esc(i)}">${esc(i)}</button>`).join('')}</div>
    ${days.length ? days.map((d) => `<div class="card"><div class="row"><h3>${esc(d.date)}</h3><span class="sp"></span><span class="muted">Opening ${q2(d.open)} q</span></div>
-     ${d.P.length ? `<p style="margin:8px 0 0"><b>Purchase +${q2(d.p)} q</b><br>${lst(d.P)}</p>` : ''}
-     ${d.S.length ? `<p style="margin:8px 0 0"><b>Sale −${q2(d.s)} q</b><br>${lst(d.S)}</p>` : ''}
+     ${d.P.length || d.W.length ? `<p style="margin:10px 0 0"><b>Purchase +${q2(d.p)} q</b></p>${d.P.map(buy).join('')}${d.W.map(wait).join('')}` : ''}
+     ${d.S.length ? `<p style="margin:10px 0 0"><b>Sale −${q2(d.s)} q</b></p>${d.S.map(sale).join('')}` : ''}
      <p style="margin:8px 0 0;text-align:right"><b>Closing ${q2(d.close)} q</b></p></div>`).join('') : '<div class="card"><p class="muted">No bills yet.</p></div>'}`;
 }
 async function downloadStock() {
@@ -1359,8 +1382,13 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); F.purchases = (F.purchases || []).map((x) => ({ ...x, was: x.acc })); NB = null; mode = 'load'; location.hash = '#add'; render(); }
     else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
     else if (a === 'editbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
+    else if (a === 'stbill') { // from the stock register: the bill form filled from our books, tied to that trip
+      const w = waitingBuys().find((x) => x.load + '|' + x.party === b.dataset.k); if (!w) return render();
+      billFile = null; bfilter = ''; B = { ...blankBill(), date: w.date, supplier: w.party, vehicle: w.lorry || '', qtl: w.kg ? w.kg / 100 : '', rate: w.rate || '', amount: Math.round(w.amount) || '', links: [{ load: w.load, acc: w.party }], fromBooks: true, toStock: true };
+      location.hash = '#bills'; render(); window.scrollTo(0, 0);
+    }
     else if (a === 'viewbill') showBill(b.dataset.img);
-    else if (a === 'cancelbill') { const back = B && B.back; billFile = null; B = null; busy = false; if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } render(); }
+    else if (a === 'cancelbill') { const back = B && B.back, toStock = B && B.toStock; billFile = null; B = null; busy = false; if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render(); }
     else if (a === 'savebill') { b.disabled = true; try { await saveBill(); } finally { b.disabled = false; } }
     else if (a === 'party') { openParty = b.dataset.a; psub = ''; ltab = 'entries'; render(); window.scrollTo(0, 0); }
     else if (a === 'ltab') { ltab = b.dataset.v; render(); }
