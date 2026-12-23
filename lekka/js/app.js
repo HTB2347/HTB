@@ -1043,14 +1043,15 @@ async function downloadStock() {
 /* ---------- Day sheet (More › Day sheet): one day's entries laid out like a page of the paper daybook ---------- */
 // Read only, filled from the trips, goods and payments already saved. Each entry in the order Saketh writes it:
 // folio/ broker, party, delivered to, item with Jama or Karchu, weight and rate, lorry number.
+// Details in the middle; the final amount goes in the left column for Jama and the right column for Karchu.
 let dsDate = '';
 function dayEntries() {
   const by = {}, add = (date, e) => { if (date) (by[date] = by[date] || []).push(e); };
   for (const L of loadsSorted()) {
-    for (const x of L.sales || []) { const [party, to] = saleDet(x); add(L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
-    for (const x of L.purchases || []) { const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    for (const x of L.sales || []) { const [party, to] = saleDet(x); add(L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', amount: HTC.lineValue(x), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    for (const x of L.purchases || []) { const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', amount: HTC.lineValue(x), extra: n(x.extra), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
   }
-  for (const g of Object.values(D.goods)) { const [party, to] = splitDet(g.section); add(g.date, { acc: g.acc, party, to, what: g.part, side: g.side === 'J' ? 'Jama' : 'Karchu', qty: n(g.qty), unit: g.unit, rate: n(g.rate) }); }
+  for (const g of Object.values(D.goods)) { const [party, to] = splitDet(g.section); add(g.date, { acc: g.acc, party, to, what: g.part, side: g.side === 'J' ? 'Jama' : 'Karchu', amount: HTC.r2(n(g.qty) * n(g.rate)), qty: n(g.qty), unit: g.unit || '', rate: n(g.rate) }); }
   for (const m of Object.values(D.money).sort((a, b) => n(a.seq) - n(b.seq))) {
     if (m.type !== 'Paid' && m.type !== 'Received') continue;
     const [party, to] = splitDet(m.section);
@@ -1058,9 +1059,14 @@ function dayEntries() {
   }
   return by;
 }
+const dsAmt = (v) => (Math.round(n(v)) ? num(v) : '');
 function daySheetEntry(e) {
-  const amt = e.amount != null ? `${inr(e.amount)} – ${e.mode}` : e.unit ? `${n(e.qty).toLocaleString('en-IN')} ${esc(e.unit)} × ${n(e.rate).toLocaleString('en-IN')}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>'}`;
-  const body = `<span class="dsf">${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/</span><span class="dsb"><b>${esc(e.acc)}</b>${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span><span>${amt}</span>${e.load ? `<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span>` : ''}</span>`;
+  const rate = e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>';
+  const calc = e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
+  const amt = e.load && !(e.kg && e.rate) ? '' : dsAmt(e.amount);
+  const body = `<span class="dsm"><b>${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/ ${esc(e.acc)}</b>${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span></span>
+    <span class="dsa dsj">${e.side === 'Jama' ? amt : ''}</span><span class="dsm">${calc}</span><span class="dsa dsk">${e.side === 'Karchu' ? amt : ''}</span>
+    ${e.load ? `<span class="dsm">${e.extra ? `<span>mamulu/hamali ${e.extra > 0 ? '+' : '−'}${num(Math.abs(e.extra))}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
   return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
 }
 function viewDaySheet() {
@@ -1068,10 +1074,13 @@ function viewDaySheet() {
   const d = dsDate || (by[TODAY] ? TODAY : days[days.length - 1] || TODAY), k = HTC.dkey(d), E = by[d] || [];
   const prev = days.filter((x) => HTC.dkey(x) < k).pop(), next = days.find((x) => HTC.dkey(x) > k);
   const day = new Date(toIso(d) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+  // Adds the rounded amounts, so the total always matches the figures shown on the page.
+  const tot = (side) => E.reduce((t, e) => t + (e.side === side && !(e.load && !(e.kg && e.rate)) ? Math.round(n(e.amount)) : 0), 0);
   const step = (to, t, l) => `<button class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
   return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Day sheet</h2>
     <div class="row dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(toIso(d))}">${step(next, '›', 'Later day')}</div>
-    <div class="dspage"><div class="dshead"><span>${esc(day)}</span><b>${esc(d)}</b></div>${E.map(daySheetEntry).join('') || '<div class="dse"><span class="dsf"></span><span class="dsb"><span class="muted">Nothing written on this day.</span></span></div>'}<div class="dsend"></div></div>`;
+    <div class="dspage"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm">${esc(day)} <b>${esc(d)}</b></span><b class="dsa dsk">Karchu</b></div>${E.map(daySheetEntry).join('') || '<div class="dse"><span class="dsm muted">Nothing written on this day.</span></div>'}
+    <div class="dse dstot"><b class="dsa dsj">${dsAmt(tot('Jama')) || '0'}</b><b class="dsm">Total</b><b class="dsa dsk">${dsAmt(tot('Karchu')) || '0'}</b></div></div>`;
 }
 
 /* ---------- render + events ---------- */
