@@ -1,4 +1,4 @@
-/* HT Lekka styles. Calm greys, one column, bottom tabs on phone. */
+/* Anjana Lekka styles. Calm greys, one column, bottom tabs on phone. */
 :root{color-scheme:light dark;--bg:light-dark(#f5f5f3,#111312);--paper:light-dark(#fff,#1a1c1b);--ink:light-dark(#1d1f1e,#ececea);--mute:light-dark(#6b6f6d,#9a9f9c);--line:light-dark(#e6e6e3,#2a2d2b);--g:light-dark(#560e19,#e0ac45);--g2:light-dark(#fbf3e2,#2a1f1a);--s:light-dark(#4a4d4b,#c9ccca);--s2:light-dark(#f3f3f1,#222523);--bad:light-dark(#a3392e,#ef9a8f);--ok:light-dark(#2f6b4f,#8cc2a6)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -68,7 +68,7 @@ button.warn{background:var(--ink);color:var(--paper)}
 .dr{color:var(--bad)}
 .kpi .v{font-size:26px;font-weight:700;letter-spacing:-.3px}
 h2{font-size:24px;font-weight:700;letter-spacing:-.3px}
-.tabs{grid-template-columns:repeat(5,minmax(0,1fr));background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.tabs{grid-template-columns:repeat(7,minmax(0,1fr));background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .tabs a{font-size:11px;padding:8px 2px 9px}
 .tabs a b{font-size:19px;color:var(--mute)}
 .tabs a.on{color:var(--ink)}
@@ -190,6 +190,7 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .tabs{background:var(--paper);backdrop-filter:none;-webkit-backdrop-filter:none}
 .tabs a{font-size:11px;font-weight:500;padding:8px 2px 8px;color:var(--mute);position:relative}
 .tabs a svg{display:block}
+@media(max-width:400px){.tabs a{font-size:10px;padding-inline:0}.tabs a.addtab span{width:44px;height:44px}}
 .tabs a.on{color:var(--g);font-weight:600}
 .tabs a .pbx{position:absolute;top:2px;left:calc(50% + 6px)}
 .tabs .badge{background:var(--bad);color:#fff;font-size:10px;min-width:17px;padding:1px 5px}
@@ -275,3 +276,43 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .fdt b{font-size:19px;color:var(--g)}
 .fdt .sm{font-size:12px}
 .fdt.on{border-color:var(--g);box-shadow:inset 0 0 0 1px var(--g)}
+/* Folio numbers */
+.foedit{padding:12px 0;border-bottom:1px solid var(--line2)}
+.foedit .row{margin-top:8px}
+.foedit input{flex:1;min-width:0}
+/* Day sheet: a page of the paper daybook. Every line is --dl high, so the text sits on the ruled lines. */
+.dsnav{flex-wrap:nowrap;max-width:640px;margin-bottom:10px}
+.dspage{--dl:32px;--ac:clamp(82px,22%,130px);--rule:light-dark(#c9d8e6,#2c3a45);--mar:light-dark(#d9837b,#8a4a44);max-width:640px;background:linear-gradient(90deg,transparent var(--ac),var(--mar) var(--ac),var(--mar) calc(var(--ac) + 1px),transparent calc(var(--ac) + 1px)),linear-gradient(270deg,transparent var(--ac),var(--mar) var(--ac),var(--mar) calc(var(--ac) + 1px),transparent calc(var(--ac) + 1px)),repeating-linear-gradient(transparent 0 calc(var(--dl) - 1px),var(--rule) calc(var(--dl) - 1px) var(--dl)),light-dark(#fffdf6,#1c1b17);border-radius:6px;box-shadow:0 0 0 1px var(--line);line-height:var(--dl);overflow:hidden}
+.dspage .dse{display:grid;grid-template-columns:var(--ac) minmax(0,1fr) var(--ac);width:100%;min-height:0;margin:0;padding:0 0 var(--dl);background:transparent;color:var(--ink);border-radius:0;font-size:15px;line-height:var(--dl);font-weight:400;text-align:left}
+.dsm{grid-column:2;padding:0 6px 0 10px;overflow-wrap:anywhere}
+.dsm>span:not(.dswait),.dsm>b:first-child{display:block}
+.dshead .dsm{text-align:center}.dshead .dsm>b{display:inline;white-space:nowrap}
+.dsa{padding:0 8px;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dsa.dsj{grid-column:1}.dsa.dsk{grid-column:3}
+.dsm i{font-style:normal;font-weight:600}
+.dsj{color:var(--ok)}.dsk,.dswait{color:var(--bad)}
+.dstot .dsm{text-align:center}
+.dstot .dsa{box-shadow:inset 0 1px var(--ink),inset 0 -2px var(--ink)}
+/* Payments: totals to compare with the bank and cash, then one card per day. Jama left and green, Karchu right and red. */
+.pytot,.pyday{padding:0;overflow:hidden}
+.pytot{max-width:760px}
+.pyt{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:6px;padding:12px;border-top:1px solid var(--line2);align-items:center;font-variant-numeric:tabular-nums}
+.pyt>*{text-align:right;white-space:nowrap;font-size:clamp(11px,3.45vw,18px)}
+.pyt>:first-child{text-align:left;font-weight:600;font-size:14px}
+.pyth{border-top:0;background:var(--s2);padding-block:8px}
+.pyth>span{font-size:13px;font-weight:600;color:var(--mute)}
+.pyall{border-top:2px solid var(--ink)}
+.pyday h3{padding:12px}
+.pys{display:flex;flex-wrap:wrap;gap:2px 14px;padding:8px 12px;background:var(--s2);font-size:14px;font-variant-numeric:tabular-nums}
+.pys>b{flex:1;white-space:nowrap}
+.pys span{color:var(--mute);white-space:nowrap}
+.pye{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:12px;border-bottom:1px solid var(--line2);border-left:6px solid var(--ok)}
+.pye:last-child{border-bottom:0}
+.pyk{border-left:0;border-right:6px solid var(--bad)}
+.pyw{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.pye button{min-height:34px;padding:6px 10px;align-self:start}
+.pya{grid-column:1/-1;display:flex;align-items:center;gap:10px;color:var(--ok)}
+.pyk .pya{justify-content:flex-end;color:var(--bad)}
+.pya i{font-style:normal;font-weight:700;font-size:15px;padding:4px 10px;border-radius:7px;background:var(--ok);color:var(--paper);line-height:1.2}
+.pyk .pya i{background:var(--bad)}
+.pya b{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}

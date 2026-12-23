@@ -1,4 +1,4 @@
-// HT Lekka – screens and actions. Runs after the sign-in in backend.js hands over `api`.
+// Anjana Lekka – screens and actions. Runs after the sign-in in backend.js hands over `api`.
 function startLekka(api) {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T11:00:00Z';
+const APP_RELEASED = '2026-12-23T12:00:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -45,7 +45,7 @@ function viewDashPage() {
   return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
     <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
 }
-// Firm dashboard (More › Anjana / Hanuman dashboard). Same numbers as the main dashboard, but only for one firm:
+// Firm dashboard (More › Anjana dashboard). Hidden while every entry is Hanuman Traders (Saketh, 23-12-2026). Same numbers as the main dashboard, but only for one firm:
 // by HTC.firmOf. With HTC.oneFirm every entry is Hanuman Traders, so there is no firm switch. Every tile opens its list below.
 let adFirm = HTC.oneFirm ? 'H' : 'A', adSec = 'trips';
 function viewFirmDash() {
@@ -60,7 +60,7 @@ function viewFirmDash() {
   const pba = pbills.reduce((t, [, b]) => t + n(b.amount), 0), pbq = pbills.reduce((t, [, b]) => t + n(b.qtl), 0);
   const bvq = buys.reduce((t, { x }) => t + n(x.kg) / 100, 0), bva = buys.reduce((t, { x }) => t + HTC.lineValue(x), 0);
   const sbills = []; for (const L of loads) for (const b of L.sale_bills || []) sbills.push({ L, b });
-  const money = Object.values(D.money).filter((m) => (m.type === 'Paid' || m.type === 'Received') && inF(m.date)).sort((a, b) => HTC.dkey(b.date).localeCompare(HTC.dkey(a.date)));
+  const money = Object.values(D.money).filter((m) => (m.type === 'Paid' || m.type === 'Received') && !HTC.isOld(m) && inF(m.date)).sort((a, b) => HTC.dkey(b.date).localeCompare(HTC.dkey(a.date)));
   const paid = money.filter((m) => m.type === 'Paid'), recd = money.filter((m) => m.type === 'Received');
   const sum = (a) => a.reduce((t, m) => t + n(m.amount), 0);
   const bal = [];
@@ -109,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#adash', '▥', HTC.oneFirm ? 'Hanuman dashboard' : 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#daysheet', '☰', 'Day sheet', 'like the daybook ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -139,6 +139,7 @@ function addPickers() {
     if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
     const isTo = inp.getAttribute('list') === 'tos', isDet = isTo || inp.getAttribute('list') === 'dets';
     let br = ''; if (isDet && (inp.dataset.e === 'party' || inp.dataset.e === 'to')) { try { br = (EN && EN.broker) || ''; } catch (e) { br = ''; } } else if (isDet && inp.dataset.m === 'party') { try { br = (M && M.broker) || ''; } catch (e) { br = ''; } }
+    if (isDet && inp.dataset.br) br = inp.dataset.br;
     const list = isDet ? detNames(br, isTo ? 1 : 0) : names;
     // Payment for lorries the broker sold straight to a place: goes to the "Direct sales" part of the statement.
     if (br && inp.dataset.m === 'party' && Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === br && String(x.detail || '').startsWith(' – ')))) list.push('Direct sales');
@@ -183,7 +184,7 @@ const gd = api.drive; // reads the bill app's PDFs in the HT bills folder (throu
 let SB = { waiting: [], ignored: [] }, sbBusy = false, twBusy = false;
 const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
 const fileIdOf = (u) => (String(u || '').match(/\/file\/d\/([^/?]+)/) || [])[1] || '';
-const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
+const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length + noFolio().length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
 const soft = () => { if (!busy) render(); else setBadge(); };
 function knownSale() {
   const ids = new Set(), nos = new Map();
@@ -270,16 +271,16 @@ function sbWaitingHtml() {
 
 /* ---------- Pending ---------- */
 function viewPending() {
-  const P = HTC.pending(D);
-  if (!P.length && !SB.waiting.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate and vehicle is entered and every bill received is matched.</p></div>`;
-  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length}</span></div>` + sbWaitingHtml() + P.map((p, i) => `
+  const P = HTC.pending(D), NF = noFolio();
+  if (!P.length && !SB.waiting.length && !NF.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate, vehicle and folio number is entered and every bill received is matched.</p></div>`;
+  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length + NF.length}</span></div>` + sbWaitingHtml() + P.map((p, i) => `
     <div class="card pend">
       <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
       <div class="muted">${esc(p.lorry || '')}${p.lorry ? ' · ' : ''}${esc(p.detail)}</div>
       ${`<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
            <button data-act="fill" data-i="${i}">Save</button></div>`}
-    </div>`).join('');
+    </div>`).join('') + folioPendingHtml(NF);
 }
 async function fillPending(i) {
   const p = HTC.pending(D)[i]; const el = $('#pv' + i); if (!p || !el) return;
@@ -299,12 +300,22 @@ const sameDay = (date, lorry, except) => { const l = String(lorry || '').toUpper
 /* ---------- Add: load form ---------- */
 let F = null, M = null, mode = 'entry';
 const blankLoad = () => ({ no: null, date: TODAY, lorry: '', item: 'Nukalu', note: '', kirayi_override: null, sales: [{ acc: '', detail: '', kg: '', rate: '' }], purchases: [{ acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }] });
+// Trip form: put a broker on a line, change it, or take it off. The party typed before stays as the party behind the broker.
+function setLineBroker(side, x, name) {
+  const had = brokers().includes(canonAcc(x.acc)), split = side === 'purchases' && !had;
+  if (name && !had) x.detail = [x.acc, split ? x.detail : ''].map((t) => String(t || '').trim()).filter(Boolean).join(' – ');
+  if (name) x.acc = name;
+  else if (had) [x.acc, x.detail] = side === 'purchases' ? splitDet(x.detail) : [x.detail, ''];
+}
+// A line with a weight or rate but no party would be dropped on saving, so ask for it first.
+const lineGap = () => F.sales.concat(F.purchases).some((x) => !String(x.acc || '').trim() && (n(x.kg) || n(x.rate) || String(x.detail || x.to || '').trim()));
 function lineHtml(side, x, i) {
-  const pre = `${side}.${i}`;
+  const pre = `${side}.${i}`, bk = brokers().includes(canonAcc(x.acc)) ? canonAcc(x.acc) : '';
   return `<div class="line"><div class="row"><b>${side === 'sales' ? 'Sold to (karchu)' : 'Bought from (jama)'} ${i + 1}</b><span class="sp"></span><button class="ghost" data-act="rmline" data-side="${side}" data-i="${i}" aria-label="Remove line">✕</button></div>
-   <label>Account</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Vinayaka Brokers">
-   <label>Party behind the broker (optional)</label><input list="dets" data-f="${pre}.detail" value="${esc(x.detail)}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">
-   ${side === 'sales' ? `<label>Delivered to (optional)</label><input list="tos" data-f="${pre}.to" value="${esc(x.to)}" placeholder="where the lorry was unloaded">` : ''}
+   <label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${[''].concat(brokers()).map((bn) => `<button type="button" class="${bk === bn ? 'on' : ''}" data-act="lpick" data-side="${side}" data-i="${i}" data-v="${esc(bn)}">${esc(bn.replace(/ \(.*\)/, '') || 'None')}</button>`).join('')}</div>${newBrokerHtml(pre)}
+   ${bk ? '' : `<label>Party</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
+   ${bk || x.detail ? `<label>${bk ? 'Party behind the broker (blank if direct)' : 'Party behind them (optional)'}</label><input list="dets" data-f="${pre}.detail" data-br="${esc(bk)}" value="${esc(x.detail)}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : ''}
+   ${side === 'sales' ? `<label>Delivered to (optional)</label><input list="tos" data-f="${pre}.to" data-br="${esc(bk)}" value="${esc(x.to)}" placeholder="where the lorry was unloaded">` : ''}
    <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-f="${pre}.kg" value="${esc(x.kg)}" placeholder="leave blank if not known"></div>
    <div><label>Rate ₹/q</label><input inputmode="decimal" data-f="${pre}.rate" value="${esc(x.rate)}"></div>
    ${side === 'purchases' ? `<div><label>Extra ₹ (mamulu/hamali)</label><input inputmode="decimal" data-f="${pre}.extra" value="${esc(x.extra)}"></div>` : ''}</div></div>`;
@@ -348,6 +359,9 @@ async function joinLines(no, sales, purchases, how) {
   return L;
 }
 async function saveLoad(joinNo) {
+  if (lineGap()) return toast('Choose the party');
+  // Purchase lines whose account changed (a broker was added): their bills must follow to the new account.
+  const moved = F.purchases.map((x) => [x.was, canonAcc(x.acc)]).filter(([o, nw]) => o && nw && o !== nw);
   const c = cleanLoad(F);
   if (!c.sales.length && !c.purchases.length) return toast('Add at least one line');
   if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to trip #${joinNo}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
@@ -356,15 +370,26 @@ async function saveLoad(joinNo) {
   await ensureAccounts(c.sales.concat(c.purchases).map((x) => x.acc));
   if (isNew) c.no = await db.newTrip(c, nextNo()); else await db.doc('loads/' + c.no).set(c);
   D.loads[String(c.no)] = c;
-  const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
+  for (const [o, nw] of isNew ? [] : moved) {
+    if (c.purchases.some((x) => x.acc === o)) continue;
+    for (const [id, bl] of Object.entries(D.bills)) {
+      if (!(bl.links || []).some((l) => String(l.load) === String(c.no) && l.acc === o)) continue;
+      const links = bl.links.map((l) => (String(l.load) === String(c.no) && l.acc === o ? { ...l, acc: nw } : l));
+      await db.doc('bills/' + id).update({ links }); D.bills[id] = { ...bl, links };
+    }
+  }
+  const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
   await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : desc(old), desc(c));
   toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
 }
 
 /* ---------- Add: money form ---------- */
-const MTYPES = { Paid: ['Paid', 'Paid (mill a/c / cash)'], Received: ['Received', 'Received (mill a/c / cash)'], 'Mamulu (jama)': ['Received', 'Mamulu'], 'Advance (jama)': ['Received', 'Advance'], 'OD withdrawn': ['OD withdrawn', 'Hanuman Traders OD a/c'] };
+const MTYPES = { Paid: ['Paid', 'Paid (mill a/c / cash)'], Received: ['Received', 'Received (mill a/c / cash)'], 'Mamulu (jama)': ['Received', 'Mamulu'], 'Advance (jama)': ['Received', 'Advance'], 'Old balance (jama)': ['Received', 'Old balance'], 'Old balance (karchu)': ['Paid', 'Old balance'], 'Transfer (jama)': ['Received', 'Transfer'], 'Transfer (karchu)': ['Paid', 'Transfer'], 'OD withdrawn': ['OD withdrawn', 'Hanuman Traders OD a/c'] };
 const PMODE = { bank: 'Bank', cash: 'Cash' };
 const modeOf = (m) => (m.mode === 'bank' ? 'bank' : 'cash'); // a payment without a tag counts as cash (Saketh 19-12)
+const oldKind = (k) => ['Old balance', 'Transfer'].includes((MTYPES[k] || [])[1]); // no bank or cash: no money moved
+const PCAT = { pay: 'Payment', transfer: 'Transfer', old: 'Old balance' };
+const catOf = (m) => (HTC.isTransfer(m) ? 'transfer' : HTC.isOld(m) ? 'old' : 'pay');
 const modeSeg = (cur, act) => `<label>Bank or cash</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${Object.entries(PMODE).map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${k === 'bank' ? '🏦 ' : '💵 '}${t}</button>`).join('')}</div>`;
 const blankMoney = () => ({ date: TODAY, kind: 'Paid', broker: '', acc: '', party: '', amount: '', note: '', mode: 'bank' });
 function moneyFormHtml() {
@@ -374,9 +399,19 @@ function moneyFormHtml() {
    <div><label>Amount ₹</label><input inputmode="decimal" data-m="amount" value="${esc(M.amount)}"></div></div>
    ${M.kind === 'OD withdrawn' ? '' : `<label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0"><button type="button" class="${!M.broker ? 'on' : ''}" data-act="mpick" data-v="">None</button>${brokers().map((bn) => `<button type="button" class="${M.broker === bn ? 'on' : ''}" data-act="mpick" data-v="${esc(bn)}">${esc(bn.replace(/ \(.*\)/, ''))}</button>`).join('')}</div>${newBrokerHtml('money')}`}
    ${M.kind === 'OD withdrawn' ? '' : M.broker ? `<label>Party behind the broker</label><input list="dets" data-m="party" value="${esc(M.party || '')}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : `<label>Party</label><input list="accs" data-m="acc" value="${esc(M.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
-   ${M.kind === 'OD withdrawn' ? '' : modeSeg(M.mode, 'mmode')}
+   ${M.kind === 'OD withdrawn' || oldKind(M.kind) ? '' : modeSeg(M.mode, 'mmode')}
    <label>Note (bank, transfer, etc.)</label><input data-m="note" value="${esc(M.note)}">
    <div class="row" style="margin-top:12px"><button data-act="savemoney">Check & save</button></div><div id="mreview"></div></div>`;
+}
+// Check & save: the party's balance now and after this payment, by the same ledger rules as the Parties page.
+// A payment through a broker shows the party behind the broker, then the broker's whole account.
+function balAfterHtml(acc, section, type, amt) {
+  const after = { ...D, money: { ...D.money, _new: { date: M.date, type, acc, section, amount: amt, part: '', seq: 0 } } };
+  const key = section ? ST.secKey(acc, D, { section }) : '';
+  const bal = (data, k) => ((HTC.ledgers(data)[acc] || {}).rows || []).filter((e) => !k || ST.secKey(acc, data, e) === k).reduce((t, e) => t + e.karchu - e.jama, 0);
+  const txt = (b) => (b > 0.5 ? `They owe us ${inr(b)}` : b < -0.5 ? `We owe them ${inr(-b)}` : 'Nil (settled)');
+  const part = (name, k) => { const b = bal(after, k); return `<div style="margin-top:8px"><span class="muted">${esc(name)}</span><br>Balance now: ${txt(bal(D, k))}<br><b>Balance after this: <span class="${b > 0.5 ? 'bdr' : b < -0.5 ? 'bcr' : ''}">${txt(b)}</span></b></div>`; };
+  return (section ? part(section, key) : '') + part(section ? acc + ' (whole account)' : acc, '');
 }
 async function saveMoney(confirmed) {
   const [type, part] = MTYPES[M.kind]; const amt = n(String(M.amount).replace(/,/g, ''));
@@ -384,13 +419,13 @@ async function saveMoney(confirmed) {
   const section = type !== 'OD withdrawn' && M.broker ? String(M.party || '').trim() : '';
   if (!amt || !acc) return toast('Fill party and amount');
   if (M.broker && !section) return toast('Choose the party behind ' + M.broker);
-  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${type !== 'OD withdrawn' ? ' · ' + PMODE[M.mode] : ''}${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; return; }
+  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${type !== 'OD withdrawn' && !oldKind(M.kind) ? ' · ' + PMODE[M.mode] : ''}${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}${type === 'OD withdrawn' ? '' : balAfterHtml(acc, section, type, amt)}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; $('#mreview').scrollIntoView({ block: 'center' }); return; }
   if (type !== 'OD withdrawn') await ensureAccounts([acc]);
   const seq = Math.max(0, ...Object.values(D.money).map((m) => n(m.seq))) + 1;
   const id = 'm' + String(seq).padStart(3, '0') + uid();
-  const doc = { date: M.date, type, acc, amount: amt, note: M.note.trim() || (part === 'Mamulu' || part === 'Advance' ? part : ''), part: part === 'Hanuman Traders OD a/c' ? acc : part, seq };
+  const doc = { date: M.date, type, acc, amount: amt, note: M.note.trim() || (part === 'Mamulu' || part === 'Advance' || part === 'Old balance' ? part : ''), part: part === 'Hanuman Traders OD a/c' ? acc : part, seq };
   if (section) doc.section = section;
-  if (type !== 'OD withdrawn' && PMODE[M.mode]) doc.mode = M.mode;
+  if (type !== 'OD withdrawn' && !oldKind(M.kind) && PMODE[M.mode]) doc.mode = M.mode;
   await db.doc('money/' + id).set(doc); D.money[id] = doc;
   await addLog(acc + (section ? ' – ' + section : ''), `${M.kind}${doc.mode ? ' – ' + PMODE[doc.mode] : ''}${doc.note && doc.note !== part ? ' – ' + doc.note : ''} (${M.date})`, '–', inr(amt));
   toast('Saved'); M = blankMoney(); render();
@@ -400,7 +435,7 @@ async function saveMoney(confirmed) {
 let EN = null;
 const brokers = () => Object.values(D.accounts).filter((a) => a.broker === true || n(a.brokerage) > 0).map((a) => a.name).sort();
 // "Add new broker" under the broker buttons (Book entry and Payment). Only ever adds an account; never changes one.
-let NB = null; // the open form: { on: 'entry' | 'money', name, rate }
+let NB = null; // the open form: { on: 'entry' | 'money' | trip line such as 'sales.0', name, rate }
 function newBrokerHtml(on) {
   if (!NB || NB.on !== on) return `<button type="button" class="ghost" style="width:100%;margin-top:6px" data-act="nbopen" data-v="${on}">+ Add new broker</button>`;
   return `<div class="doubt" style="margin-top:8px"><b>New broker</b>
@@ -410,11 +445,12 @@ function newBrokerHtml(on) {
 }
 async function saveBroker() {
   const f = NB; if (!f || f.saving) return;
-  const form = f.on === 'money' ? M : EN;
+  const form = f.on === 'money' ? M : f.on === 'entry' ? EN : null, [side, li] = f.on.split('.'), line = form ? null : F && F[side] && F[side][+li];
+  if (!form && !line) return;
   const name = f.name.trim().replace(/\s+/g, ' '), rt = f.rate.trim().replace(/,/g, ''), rate = rt ? Number(rt) : 0;
   if (!name) return toast('Enter the broker name');
   if (!Number.isFinite(rate) || rate < 0) return toast('Brokerage must be a number');
-  const pick = (nm) => { form.broker = nm; form.party = ''; if (form === EN) form.to = ''; if (NB === f) NB = null; if (tab === 'add') render(); };
+  const pick = (nm) => { if (line) setLineBroker(side, line, nm); else { form.broker = nm; form.party = ''; if (form === EN) form.to = ''; } if (NB === f) NB = null; if (tab === 'add') render(); };
   const have = Object.values(D.accounts).find((x) => x.name === name || (accKey(name) && accKey(x.name) === accKey(name)));
   if (have) {
     if (!brokers().includes(have.name)) return toast(have.name + ' is already a party in the books. Use a different name for the broker.');
@@ -722,7 +758,7 @@ function viewParties() {
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
     const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
-    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folio[x.acc] || '–')} · ${x.rows.length} entries</span></span></div>
+    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${folioForm(x.acc)}</div>` : ''}
      <div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
      <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${sb}
      ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>`;
@@ -745,6 +781,34 @@ function viewParties() {
     <div class="card list rows">${shown.length ? '' : '<p class="muted" style="padding:8px">No party matches.</p>'}${shown.map((x) => `<button class="rowbtn prow" data-act="party" data-a="${esc(x.acc)}"><span class="av">${esc(ini(x.acc))}</span><span class="sp"><b class="one">${esc(x.acc)}</b><span class="muted one">${esc(sub(x.acc))}</span></span><span class="n">${x.side === 'Nil' ? '<span class="muted">Nil</span>' : `<b class="${x.side === 'Dr' ? 'bdr' : 'bcr'}">${inr(x.balance)}</b><span class="muted sm">${x.side === 'Dr' ? 'Karchu · Dr' : 'Jama · Cr'}</span>`}</span></button>`).join('')}</div>`;
 }
 
+
+/* ---------- Folio numbers: the page of each party in the paper ledger book ---------- */
+// A party with entries but no folio is a pending task on Home. A saved folio is changed on the party's own page.
+let FO = null; // the party being edited: { acc, val }
+const folioDocs = (acc) => Object.entries(D.accounts).filter(([, a]) => a.name === acc);
+const folioOf = (acc) => folioDocs(acc).map(([, a]) => String(a.folio ?? '').trim()).find(Boolean) || '';
+const noFolio = () => Object.keys(HTC.ledgers(D)).filter((acc) => acc && !folioOf(acc)).sort((a, b) => a.localeCompare(b));
+const folioForm = (acc) => `<div class="row" style="flex-wrap:nowrap"><input id="foinp" data-fo="1" value="${esc(FO.val)}" placeholder="Folio number" aria-label="Folio number of ${esc(acc)}" maxlength="12" autocomplete="off" enterkeyhint="done"><button data-act="fosave">Save</button><button class="ghost" data-act="focancel">Cancel</button></div>`;
+function folioPendingHtml(list) {
+  if (!list.length) return '';
+  return `<div class="card pend"><div class="row"><span class="k">Folio number pending</span><span class="sp"></span><span class="muted">${list.length} ${list.length === 1 ? 'party' : 'parties'}</span></div>
+    <div class="list rows" style="padding:0">${list.map((acc) => (FO && FO.acc === acc ? `<div class="foedit"><b>${esc(acc)}</b>${folioForm(acc)}</div>` : `<button class="rowbtn" data-act="foedit" data-a="${esc(acc)}"><span class="sp"><b class="one">${esc(acc)}</b></span><span class="n muted sm">Add folio</span></button>`)).join('')}</div></div>`;
+}
+async function saveFolio() {
+  if (!FO || FO.saving) return;
+  const { acc } = FO, val = FO.val.trim().replace(/\s+/g, ' '), old = folioOf(acc);
+  if (val === old) { FO = null; render(); return; }
+  FO.saving = true;
+  try {
+    if (!folioDocs(acc).length) await ensureAccounts([acc]);
+    const docs = folioDocs(acc); if (!docs.length) throw new Error('party not found');
+    for (const [id] of docs) { await db.doc('accounts/' + id).update({ folio: val }); if (D.accounts[id]) D.accounts[id].folio = val; }
+    if (FO && FO.acc === acc) FO = null;
+    const same = val ? accNames().filter((x) => x !== acc && folioOf(x).toLowerCase() === val.toLowerCase()) : [];
+    render(); toast(val ? `Folio ${val} saved for ${acc}${same.length ? '. Same folio as ' + same.join(', ') : ''}` : `Folio removed for ${acc}`);
+    await addLog(acc, 'Folio number', old, val);
+  } finally { if (FO) FO.saving = false; }
+}
 
 /* ---------- Trips ---------- */
 let tfilter = '';
@@ -872,29 +936,51 @@ function tripsTable() {
 
 let lfilter = '';
 /* ---------- Payments (paid / received) list, with edit ---------- */
-let payfilter = '', payside = 'all', payfrom = '', payto = '', paymode = 'all';
+let payfilter = '', payside = 'all', payfrom = '', payto = '', paymode = 'all', paysort = 'new';
+const PAYSORT = { new: 'Newest first', old: 'Oldest first', high: 'Amount: high to low', low: 'Amount: low to high', party: 'Party name: A to Z' };
 function viewPayments() {
   const all = Object.entries(D.money).filter(([, m]) => m.type === 'Paid' || m.type === 'Received')
     .sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)) || n(b[1].seq) - n(a[1].seq));
   const f = payfilter.toLowerCase().replace(/[\s,₹]/g, ''), fk = payfrom ? HTC.dkey(fromIso(payfrom)) : '', tk = payto ? HTC.dkey(fromIso(payto)) : '';
-  const shown = all.filter(([, m]) => (payside === 'all' || m.type === payside) && (paymode === 'all' || modeOf(m) === paymode) && (!fk || HTC.dkey(m.date) >= fk) && (!tk || HTC.dkey(m.date) <= tk)
+  const shown = all.filter(([, m]) => (payside === 'all' || m.type === payside) && (paymode === 'all' || (paymode === 'transfer' ? HTC.isTransfer(m) : !HTC.isOld(m) && modeOf(m) === paymode)) && (!fk || HTC.dkey(m.date) >= fk) && (!tk || HTC.dkey(m.date) <= tk)
     && (!f || [m.acc, m.section, m.note, m.amount, m.date].join(' ').toLowerCase().replace(/[\s,₹]/g, '').includes(f)));
-  const sum = (t) => shown.filter(([, m]) => m.type === t).reduce((a, [, m]) => a + n(m.amount), 0);
+  if (paysort === 'old') shown.reverse();
+  else if (paysort === 'high' || paysort === 'low') shown.sort((a, b) => (n(b[1].amount) - n(a[1].amount)) * (paysort === 'high' ? 1 : -1));
+  else if (paysort === 'party') shown.sort((a, b) => a[1].acc.localeCompare(b[1].acc));
+  const byDay = paysort === 'new' || paysort === 'old', byParty = paysort === 'party';
+  // Jama left, Karchu right everywhere, like the daybook. Old balances and transfers never count: no money moved.
+  const sums = (list, mode) => { const t = { Received: 0, Paid: 0 }; for (const [, m] of list) if (mode === 'transfer' ? HTC.isTransfer(m) : !HTC.isOld(m) && (!mode || modeOf(m) === mode)) t[m.type] += n(m.amount); return t; };
+  const diff = (v) => (Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : '') + num(Math.abs(v));
+  const totRow = (label, t, cls = '') => `<div class="pyt ${cls}"><span>${label}</span><b class="dsj">${num(t.Received)}</b><b class="dsk">${num(t.Paid)}</b><b>${diff(t.Received - t.Paid)}</b></div>`;
+  const modes = ['bank', 'cash'].filter((k) => paymode === 'all' || paymode === k), icon = { bank: '🏦', cash: '💵' };
+  const totals = `<div class="card pytot"><div class="pyt pyth"><span>₹</span><span>Jama</span><span>Karchu</span><span>Difference</span></div>${modes.map((k) => totRow(`${icon[k]} ${PMODE[k]}`, sums(shown, k))).join('')}${modes.length > 1 ? totRow('Total', sums(shown), 'pyall') : ''}${paymode === 'transfer' ? totRow('🔁 Transfers', sums(shown, 'transfer')) : ''}</div>`;
+  const entry = ([id, m]) => { const j = m.type === 'Received', note = m.note && m.note !== m.part && !(catOf(m) === 'old' && /^old balance$/i.test(m.note.trim())) ? m.note : '';
+    return `<div class="pye ${j ? 'pyj' : 'pyk'}"><div class="pyw"><b>${byParty ? esc(m.date) : esc(m.acc)}</b>${byDay || byParty ? '' : `<span class="muted">${esc(m.date)} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (not counted)' : icon[modeOf(m)] + ' ' + PMODE[modeOf(m)]}</span>`}${m.section ? `<span class="muted">${esc(m.section)}</span>` : ''}${note ? `<span class="muted">${esc(note)}</span>` : ''}</div><button class="alt" data-act="payedit" data-id="${esc(id)}">✎ Edit</button><div class="pya"><i>${j ? 'Jama' : 'Karchu'}</i><b>${inr(m.amount)}</b></div></div>`; };
+  const part = (title, list, t) => (list.length ? `<div class="pys"><b>${title}</b>${t ? `<span>Jama <b class="dsj">${inr(t.Received)}</b></span><span>Karchu <b class="dsk">${inr(t.Paid)}</b></span>` : '<span>not counted</span>'}</div>${list.map(entry).join('')}` : '');
+  const days = new Map(); for (const e of shown) { const d = byParty ? e[1].acc : e[1].date; if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
+  // One card per day (or per party when sorted by party), bank entries together and cash entries together, to tick against the passbook and the cash box.
+  const dayCard = ([d, list]) => { const wd = byParty ? '' : new Date(toIso(d) + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+    return `<div class="card pyday"><h3>${esc(d)} <span class="muted">${wd === 'Invalid Date' ? '' : wd}</span></h3>${modes.map((k) => part(`${icon[k]} ${PMODE[k]}`, list.filter(([, m]) => !HTC.isOld(m) && modeOf(m) === k), sums(list, k))).join('')}${part('🔁 Transfers', list.filter(([, m]) => HTC.isTransfer(m)))}${part('Old balance', list.filter(([, m]) => catOf(m) === 'old'))}</div>`; };
+  const sortSel = `<label for="paysort">Sort</label><select id="paysort" data-act="paysort" style="margin-bottom:12px">${Object.entries(PAYSORT).map(([k, t]) => `<option value="${k}" ${paysort === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['all', 'All'], ['Received', 'Jama'], ['Paid', 'Karchu']].map(([k, t]) => `<button class="${payside === k ? 'on' : ''}" data-act="payside" data-v="${k}">${t}</button>`).join('')}</div>`;
-  return `<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div><h2>Payments</h2>
-   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} payments and receipts, newest first. Jama ${inr(sum('Received'))} · Karchu ${inr(sum('Paid'))}</p>
-   ${seg}<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px">${[['bank', '🏦 Bank'], ['cash', '💵 Cash']].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => modeOf(m) === k).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
+  return `<h2>Payments</h2>
+   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} entries${shown.some(([, m]) => HTC.isOld(m)) ? ' (transfers and old balances not in bank or cash)' : ''}</p>
+   ${totals}
+   ${seg}<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['bank', '🏦 Bank'], ['cash', '💵 Cash'], ['transfer', '🔁 Transfers']].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => (k === 'transfer' ? HTC.isTransfer(m) : !HTC.isOld(m) && modeOf(m) === k)).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
    <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><div><label>From</label><input type="date" data-act="payfrom" value="${esc(payfrom)}"></div><div><label>To</label><input type="date" data-act="payto" value="${esc(payto)}"></div></div>
-   <div class="card list" style="padding:4px 12px">${shown.map(([id, m]) => `<div class="row" style="border-bottom:1px solid var(--line);padding:10px 0;gap:10px;align-items:center;flex-wrap:nowrap"><div class="sp" style="min-width:0"><b>${esc(m.acc)}</b>${m.section ? '<br><span class="muted">' + esc(m.section) + '</span>' : ''}<br><span class="muted">${esc(m.date)} · ${m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}${' · ' + (modeOf(m) === 'bank' ? '🏦 ' : '💵 ') + PMODE[modeOf(m)]}${m.note && m.note !== m.part ? ' · ' + esc(m.note) : ''}</span></div><b class="n" style="white-space:nowrap">${inr(m.amount)}</b><button class="alt" style="padding:6px 10px;min-height:32px;white-space:nowrap" data-act="payedit" data-id="${esc(id)}">✎ Edit</button></div>`).join('') || '<p class="muted">No payment matches.</p>'}</div>`;
+   ${sortSel}
+   ${(byDay || byParty ? [...days].map(dayCard).join('') : shown.length ? `<div class="card pyday">${shown.map(entry).join('')}</div>` : '') || '<div class="card"><p class="muted">No payment matches.</p></div>'}`;
 }
 function showPayEdit(id) {
   const m = D.money[id]; if (!m) return;
   document.querySelector('.loadview')?.remove();
   const el = document.createElement('div'); el.className = 'loadview'; el.dataset.pay = id; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Edit payment');
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button></div>
-   <div class="card"><h3>Edit payment</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
+   <div class="card"><h3>Edit ${PCAT[catOf(m)].toLowerCase()}</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (' + (m.type === 'Paid' ? 'Karchu' : 'Jama') + ')' : m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
    <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" value="${esc(m.amount)}"></div></div>
-   <div id="pe-mode" data-v="${modeOf(m)}">${modeSeg(modeOf(m), 'pemode')}</div>
+   <label>Category</label><div id="pe-cat" data-v="${catOf(m)}" class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0;max-width:420px">${Object.entries(PCAT).map(([k, t]) => `<button type="button" class="${catOf(m) === k ? 'on' : ''}" data-act="pecat" data-v="${k}">${t}</button>`).join('')}</div>
+   <label>${HTC.isOld(m) ? 'Jama or Karchu' : 'Received or Paid'}</label><div id="pe-side" data-v="${esc(m.type)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${(HTC.isOld(m) ? [['Received', 'Jama'], ['Paid', 'Karchu']] : [['Received', 'Received (Jama)'], ['Paid', 'Paid (Karchu)']]).map(([k, t]) => `<button type="button" class="${m.type === k ? 'on' : ''}" data-act="peside" data-v="${k}">${t}</button>`).join('')}</div>
+   <div id="pe-mode" data-v="${modeOf(m)}"${HTC.isOld(m) ? ' hidden' : ''}>${modeSeg(modeOf(m), 'pemode')}</div>
    <label>Note</label><input id="pe-note" value="${esc(m.note || '')}">
    <div class="row" style="margin-top:12px"><button class="warn" data-act="paysave" data-id="${esc(id)}">Save changes</button><button class="ghost" data-act="closeload">Cancel</button></div>
    <p class="muted" style="margin-top:8px">The old and new values go in the Change log.</p></div></div>`;
@@ -902,11 +988,16 @@ function showPayEdit(id) {
 }
 async function savePay(id) {
   const m = D.money[id]; if (!m) return;
-  const date = fromIso($('#pe-date').value), amount = n(String($('#pe-amt').value).replace(/,/g, '')), note = $('#pe-note').value.trim(), mode = $('#pe-mode').dataset.v || '';
+  const date = fromIso($('#pe-date').value), amount = n(String($('#pe-amt').value).replace(/,/g, '')), note = $('#pe-note').value.trim(), mode = $('#pe-mode').dataset.v || '', type = $('#pe-side').dataset.v, cat = $('#pe-cat').dataset.v, was = catOf(m);
   if (!date || !amount) return toast('Fill date and amount');
-  const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']); if (mode !== modeOf(m)) ch.push(['bank/cash', PMODE[modeOf(m)], PMODE[mode]]);
+  const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']); if (cat === 'pay' && (was !== 'pay' || mode !== modeOf(m))) ch.push(['bank/cash', PMODE[modeOf(m)], PMODE[mode]]);
+  if (cat !== was) ch.push(['category', PCAT[was], PCAT[cat]]);
+  if (type !== m.type) ch.push(['jama/karchu', m.type === 'Paid' ? 'Karchu' : 'Jama', type === 'Paid' ? 'Karchu' : 'Jama']);
   if (!ch.length) { document.querySelector('.loadview')?.remove(); return toast('No change'); }
-  const doc = { ...m, date, amount, note }; if (mode) doc.mode = mode;
+  const doc = { ...m, date, amount, note, type };
+  if (type !== m.type && Object.values(MTYPES).some(([t, p]) => t === m.type && p === m.part) && /^(Paid|Received) \(/.test(m.part)) doc.part = MTYPES[type][1]; // "Received (…)" becomes "Paid (…)" and back
+  if (cat !== 'pay') doc.part = PCAT[cat]; // set every time, so it stays one when its description changes
+  else { if (was !== 'pay') { doc.part = MTYPES[type][1]; if (/^old balance$/i.test(doc.note)) doc.note = ''; } if (mode) doc.mode = mode; }
   await db.doc('money/' + id).set(doc); D.money[id] = doc;
   await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} edited (${ch.map((c) => c[0]).join(', ')})`, ch.map((c) => c[1]).join(' · '), ch.map((c) => c[2]).join(' · '));
   document.querySelector('.loadview')?.remove(); toast('Payment updated'); render();
@@ -924,9 +1015,9 @@ function viewLog() {
 /* ---------- backup ---------- */
 async function downloadBackup() {
   if (!downloads) return toast('Download is not available in this view');
-  const data = { app: 'HT Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB };
+  const data = { app: 'Anjana Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  await downloads.save({ filename: `HT Lekka backup ${TODAY}.json`, data: blob });
+  await downloads.save({ filename: `Anjana Lekka backup ${TODAY}.json`, data: blob });
   toast('Backup saved');
 }
 
@@ -974,9 +1065,52 @@ async function downloadStock() {
   if (!downloads) return toast('Download is not available in this view');
   const c = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const lines = [['Date', 'Firm', 'Opening stock (qtl)', 'Purchase (qtl)', 'Purchase bill no. – party', 'Sale (qtl)', 'Sale bill no. – party', 'Closing stock (qtl)'].map(c).join(',')];
-  for (const d of stockDays()) lines.push([d.date, HTC.firmOf(d.date) === 'H' ? 'Hanuman Traders' : 'Anjana Trading Company', q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
-  await downloads.save({ filename: `${HTC.oneFirm ? 'Hanuman' : 'Anjana'} Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
+  for (const d of stockDays()) lines.push([d.date, !HTC.oneFirm && HTC.firmOf(d.date) === 'H' ? 'Hanuman Traders' : 'Anjana Trading Company', q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
+  await downloads.save({ filename: `Anjana Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
   toast('Stock register saved');
+}
+
+/* ---------- Day sheet (More › Day sheet): one day's entries laid out like a page of the paper daybook ---------- */
+// Read only, filled from the trips, goods and payments already saved. Each entry in the order Saketh writes it:
+// folio/ broker, party, delivered to, item with Jama or Karchu, weight and rate, lorry number.
+// Details in the middle; the final amount goes in the left column for Jama and the right column for Karchu.
+let dsDate = '';
+function dayEntries() {
+  const by = {}, add = (date, e) => { if (date) (by[date] = by[date] || []).push(e); };
+  for (const L of loadsSorted()) {
+    for (const x of L.sales || []) { const [party, to] = saleDet(x); add(L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', amount: HTC.lineValue(x), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    for (const x of L.purchases || []) { const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', amount: HTC.lineValue(x), extra: n(x.extra), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+  }
+  for (const g of Object.values(D.goods)) { const [party, to] = splitDet(g.section); add(g.date, { acc: g.acc, party, to, what: g.part, side: g.side === 'J' ? 'Jama' : 'Karchu', amount: HTC.r2(n(g.qty) * n(g.rate)), qty: n(g.qty), unit: g.unit || '', rate: n(g.rate) }); }
+  for (const m of Object.values(D.money).sort((a, b) => n(a.seq) - n(b.seq))) {
+    if (m.type !== 'Paid' && m.type !== 'Received') continue;
+    const [party, to] = splitDet(m.section);
+    add(m.date, { acc: m.acc, party, to, what: HTC.isOld(m) ? HTC.oldName(m) : m.part || m.type, side: m.type === 'Received' ? 'Jama' : 'Karchu', amount: n(m.amount), old: HTC.isOld(m), mode: HTC.isOld(m) ? '' : PMODE[modeOf(m)] });
+  }
+  return by;
+}
+const dsAmt = (v) => (Math.round(n(v)) ? num(v) : '');
+function daySheetEntry(e) {
+  const rate = e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>';
+  const calc = e.old ? '' : e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
+  const amt = e.load && !(e.kg && e.rate) ? '' : dsAmt(e.amount);
+  const body = `<span class="dsm"><b>${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/ ${esc(e.acc)}</b>${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span></span>
+    <span class="dsa dsj">${e.side === 'Jama' ? amt : ''}</span><span class="dsm">${calc}</span><span class="dsa dsk">${e.side === 'Karchu' ? amt : ''}</span>
+    ${e.load ? `<span class="dsm">${e.extra ? `<span>mamulu/hamali ${e.extra > 0 ? '+' : '−'}${num(Math.abs(e.extra))}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
+  return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
+}
+function viewDaySheet() {
+  const by = dayEntries(), days = Object.keys(by).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b)));
+  const d = dsDate || (by[TODAY] ? TODAY : days[days.length - 1] || TODAY), k = HTC.dkey(d), E = by[d] || [];
+  const prev = days.filter((x) => HTC.dkey(x) < k).pop(), next = days.find((x) => HTC.dkey(x) > k);
+  const day = new Date(toIso(d) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+  // Adds the rounded amounts, so the total always matches the figures shown on the page.
+  const tot = (side) => E.reduce((t, e) => t + (e.side === side && !(e.load && !(e.kg && e.rate)) ? Math.round(n(e.amount)) : 0), 0);
+  const step = (to, t, l) => `<button class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
+  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Day sheet</h2>
+    <div class="row dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(toIso(d))}">${step(next, '›', 'Later day')}</div>
+    <div class="dspage"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm">${esc(day)} <b>${esc(d)}</b></span><b class="dsa dsk">Karchu</b></div>${E.map(daySheetEntry).join('') || '<div class="dse"><span class="dsm muted">Nothing written on this day.</span></div>'}
+    <div class="dse dstot"><b class="dsa dsj">${dsAmt(tot('Jama')) || '0'}</b><b class="dsm">Total</b><b class="dsa dsk">${dsAmt(tot('Karchu')) || '0'}</b></div></div>`;
 }
 
 /* ---------- render + events ---------- */
@@ -986,16 +1120,17 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', 'adash'].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
   if (!db) return;
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists();
-  if (tab !== 'add' && !(tab === 'bills' && B)) busy = false;
-  const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
+  if (FO && tab !== 'pending' && !(tab === 'parties' && openParty === FO.acc)) FO = null;
+  if (tab !== 'add' && !(tab === 'bills' && B) && !FO) busy = false;
+  const back = ['bills', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -1010,7 +1145,8 @@ document.addEventListener('input', (ev) => {
   if (t.tagName === 'INPUT' && (t.dataset.e === 'lorry' || t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.e && EN) EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value;
-  else if (t.dataset.m && M) M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value;
+  else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; } // changed after checking: check again, so the balance shown is never old
+  else if (t.dataset.fo && FO) FO.val = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
   else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
   else if (t.dataset.act in FILTERS) { FILTERS[t.dataset.act](t.value); const pos = t.selectionStart; render(); const i = $(`[data-act=${t.dataset.act}]`); i.focus(); i.setSelectionRange(pos, pos); }
@@ -1020,8 +1156,10 @@ document.addEventListener('change', (ev) => {
   if (t.classList && t.classList.contains('accpick')) { const inp = t.previousElementSibling; if (inp && t.value) { inp.value = t.value; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } t.value = ''; return; }
   if (t.tagName === 'INPUT' && t.getAttribute('list') === 'accs') { const c = canonAcc(t.value); if (c !== t.value) { t.value = c; t.dispatchEvent(new Event('input', { bubbles: true })); } }
   if (t.dataset.m === 'kind') render();
+  if (t.id === 'dsdate' && t.value) { dsDate = fromIso(t.value); render(); }
   if (t.dataset.act === 'dsort') { dsort = t.value; render(); }
   if (t.dataset.act === 'payfrom') { payfrom = t.value; render(); }
+  if (t.dataset.act === 'paysort') { paysort = t.value; render(); }
   if (t.dataset.act === 'payto') { payto = t.value; render(); }
   if (t.dataset.act === 'ritem') { ritem = t.value; render(); }
   if (t.dataset.act === 'ptrips') { ptrips = +t.value; render(); }
@@ -1057,6 +1195,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'gomore') location.hash = '#more';
     else if (a === 'paymode') { paymode = paymode === b.dataset.v ? 'all' : b.dataset.v; render(); } // tap again to show both
     else if (a === 'mmode') { if (M) M.mode = b.dataset.v; render(); }
+    else if (a === 'pecat') { const w = $('#pe-cat'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); $('#pe-mode').hidden = b.dataset.v !== 'pay'; }
+    else if (a === 'peside') { const w = $('#pe-side'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'pemode') { const w = $('#pe-mode'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'paysave') await savePay(b.dataset.id);
     else if (a === 'openload') showLoad(b.dataset.no);
@@ -1069,13 +1209,14 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'reventry') reviewEntry();
     else if (a === 'saveentry') { b.disabled = true; await saveEntry(); }
     else if (a === 'addline') { F[b.dataset.side].push(b.dataset.side === 'sales' ? { acc: '', detail: '', kg: '', rate: '' } : { acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }); render(); }
-    else if (a === 'rmline') { F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
-    else if (a === 'reviewload') $('#review').innerHTML = summaryHtml(cleanLoad(F));
+    else if (a === 'lpick') { setLineBroker(b.dataset.side, F[b.dataset.side][+b.dataset.i], b.dataset.v); render(); }
+    else if (a === 'rmline') { NB = null; F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
+    else if (a === 'reviewload') { if (lineGap()) toast('Choose the party'); else $('#review').innerHTML = summaryHtml(cleanLoad(F)); }
     else if (a === 'saveload') { b.disabled = true; await saveLoad(b.dataset.join ? +b.dataset.join : null); }
     else if (a === 'cancel') { F = null; busy = false; mode = 'entry'; location.hash = '#pending'; }
     else if (a === 'savemoney') await saveMoney(false);
     else if (a === 'savemoney2') { b.disabled = true; await saveMoney(true); }
-    else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); mode = 'load'; location.hash = '#add'; render(); }
+    else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); F.purchases = (F.purchases || []).map((x) => ({ ...x, was: x.acc })); NB = null; mode = 'load'; location.hash = '#add'; render(); }
     else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
     else if (a === 'editbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
     else if (a === 'viewbill') showBill(b.dataset.img);
@@ -1084,8 +1225,12 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'party') { openParty = b.dataset.a; psub = ''; ltab = 'entries'; render(); window.scrollTo(0, 0); }
     else if (a === 'ltab') { ltab = b.dataset.v; render(); }
     else if (a === 'lumpbill') { billFile = null; B = { ...blankBill(), acc: b.dataset.a, supplier: b.dataset.a, lump: true, back: b.dataset.a }; bfilter = ''; location.hash = '#bills'; render(); window.scrollTo(0, 0); }
+    else if (a === 'foedit') { FO = { acc: b.dataset.a, val: folioOf(b.dataset.a) }; busy = true; render(); const i = $('#foinp'); i.focus(); i.select(); }
+    else if (a === 'focancel') { FO = null; render(); }
+    else if (a === 'fosave') await saveFolio();
     else if (a === 'back') { openParty = null; render(); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
+    else if (a === 'dsday') { dsDate = b.dataset.v; render(); }
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();
@@ -1095,6 +1240,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
 });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'foinp') { ev.preventDefault(); $('[data-act=fosave]').click(); } });
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });

@@ -6,11 +6,10 @@ const HTC = (() => {
   // Which firm an entry belongs to: H = Hanuman Traders, A = Anjana Trading Company.
   // Empty = no date rule, every entry is Hanuman Traders (Saketh, 22-12-2026). To split by date again, put Anjana's
   // first day here as DD-MM-YYYY (it was 20-12-2026): entries from that day show as Anjana. Display only, never saved.
-  // This is Saketh's own firm (new GST registration). The earlier Anjana in M. Suneetha's name (36CAMPM4268G2ZB) is closed.
-  // Both values are needed: with either one empty, everything stays Hanuman Traders.
   const ANJANA_FROM = '';
-  const ANJANA_GSTIN = '';
-  const oneFirm = !ANJANA_FROM || !ANJANA_GSTIN;
+  // Saketh's own firm: GSTIN and the day its GST registration starts (certificate of 23-12-2026).
+  const ANJANA_GSTIN = '36GTZPM7704M1ZK', GST_FROM = '23-12-2026';
+  const oneFirm = !ANJANA_FROM;
   const firmOf = (d) => oneFirm || dkey(d) < dkey(ANJANA_FROM) ? 'H' : 'A';
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
@@ -30,6 +29,13 @@ const HTC = (() => {
     const margin = Math.round(sv) - Math.round(pv);
     return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), gap: sk - pk, margin, kirayi, brok, profit: margin - kirayi - brok };
   }
+  // An old balance written into the books: it moves the party's balance but no money was paid or received.
+  // Chosen as the type on the Payment form, or an older entry whose note is just "Old balance".
+  // A transfer between accounts works the same way, in its own category. isOld is true for both: neither is bank or cash.
+  const isTransfer = (m) => m.part === 'Transfer';
+  const isOld = (m) => isTransfer(m) || m.part === 'Old balance' || /^old balance$/i.test(String(m.note || '').trim());
+  // What an old balance is called: its own description when it has one, otherwise "Old balance".
+  const oldName = (m) => { const t = String(m.note || '').trim(); return isTransfer(m) ? t || 'Transfer' : t && !/^old balance$/i.test(t) ? t : 'Old balance'; };
   const direct = (d) => String(d || '').startsWith(' – '); // broker sold straight to the place, no party in between
   // ledger entries per account, in date order (same order rules as the Excel)
   function ledgers(D) {
@@ -53,7 +59,7 @@ const HTC = (() => {
     }
     for (const m of Object.values(D.money || {})) {
       if (m.type !== 'Paid' && m.type !== 'Received') continue;
-      E.push({ acc: m.acc, section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: m.part + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: m.note || '' });
+      E.push({ acc: m.acc, section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '' });
     }
     const by = {};
     for (const e of E) (by[e.acc] = by[e.acc] || []).push(e);
@@ -86,5 +92,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { isTransfer, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();

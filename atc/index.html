@@ -659,7 +659,7 @@ const API_URL='https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW
 //   NEW_FIRM: proprietor M. Saketh. To switch over, fill gst and pan, and set oldLast to the last bill number the
 //   old firm used, so the new firm's own numbers start at 001. While gst is empty nothing changes.
 const OLD_FIRM={gst:'36CAMPM4268G2ZB',pan:'CAMPM4268G'};
-const NEW_FIRM={gst:'',pan:'',oldLast:4};
+const NEW_FIRM={gst:'36GTZPM7704M1ZK',pan:'GTZPM7704M',oldLast:4,from:'2026-12-23'}; // from: first day of the GST registration
 const firm=NEW_FIRM.gst?NEW_FIRM:OLD_FIRM; // the firm that new bills are made for
 const firmOfBill=B=>B&&B.firm&&B.firm.gst?B.firm:OLD_FIRM; // bills saved before the switch carry no firm
 const invNo=(dt,seq)=>'ATC/'+dCode(dt)+'/'+String(seq-(firm.oldLast||0)).padStart(3,'0');
@@ -804,6 +804,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy)['pv','hv','s
 function showPv(){
   const B=collect(),T=totals(B),w=[];
   if(!editId&&B.dt&&B.dt!==today())w.push('Date is '+dIn(B.dt)+', not today. Check it is right.');
+  if(!editId&&firm.from&&B.dt&&B.dt<firm.from)w.push('The date is before '+dIn(firm.from)+', the day our GST registration starts. Change the date.');
   if(!B.vn)w.push('Lorry no. is empty.');
   [['b','Buyer'],['c','Consignee']].forEach(([k,l])=>{const v=B[k].g;if(v&&!/^[0-9A-Z]{15}$/.test(v)&&!/^\d{12}$/.test(v))w.push(l+' GSTIN / UID looks wrong ('+v.length+' characters, a GSTIN has 15).')});
   if(!B.same&&!B.c.n)w.push('Shipped to is empty.');
