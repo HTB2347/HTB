@@ -9,6 +9,7 @@ window.LEKKA_CONFIG = {
   },
   recaptchaKey: '6LcGMUkuAAAAAECpS6OUKcF8onvdcVhTOUXaI66c', // public site key; App Check (only our site can use the database)
   driveScript: 'https://script.google.com/macros/s/AKfycbzaqOqZufKBVS35BGQi-DnwksBdBs37TL_AQbjuBmsU9_O-ciA0gchFxNCfqLdlofYfkQ/exec', // Apps Script web app URL (apps-script/Code.gs) that lists our sale bills in Drive
+  anjanaBills: { url: 'https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW4kcrlttG5Dfa11ozYVx8TLmmdXIpIYao9kMl3CijET/exec', key: 'anjana' }, // the Anjana Bills app's server: same address and key as in atc/index.html
 };
 // Safari remembers a tab icon by page address and kept showing the old HT Lekka one. A changed address
 // (same page, no reload) makes it look the icon up again. Raise the number if the tab icon ever changes.
