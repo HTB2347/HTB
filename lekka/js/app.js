@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-22T19:55:00Z';
+const APP_RELEASED = '2026-12-23T05:12:47Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -139,6 +139,7 @@ function addPickers() {
     if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
     const isTo = inp.getAttribute('list') === 'tos', isDet = isTo || inp.getAttribute('list') === 'dets';
     let br = ''; if (isDet && (inp.dataset.e === 'party' || inp.dataset.e === 'to')) { try { br = (EN && EN.broker) || ''; } catch (e) { br = ''; } } else if (isDet && inp.dataset.m === 'party') { try { br = (M && M.broker) || ''; } catch (e) { br = ''; } }
+    if (isDet && inp.dataset.br) br = inp.dataset.br;
     const list = isDet ? detNames(br, isTo ? 1 : 0) : names;
     // Payment for lorries the broker sold straight to a place: goes to the "Direct sales" part of the statement.
     if (br && inp.dataset.m === 'party' && Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === br && String(x.detail || '').startsWith(' – ')))) list.push('Direct sales');
@@ -299,12 +300,22 @@ const sameDay = (date, lorry, except) => { const l = String(lorry || '').toUpper
 /* ---------- Add: load form ---------- */
 let F = null, M = null, mode = 'entry';
 const blankLoad = () => ({ no: null, date: TODAY, lorry: '', item: 'Nukalu', note: '', kirayi_override: null, sales: [{ acc: '', detail: '', kg: '', rate: '' }], purchases: [{ acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }] });
+// Trip form: put a broker on a line, change it, or take it off. The party typed before stays as the party behind the broker.
+function setLineBroker(side, x, name) {
+  const had = brokers().includes(canonAcc(x.acc)), split = side === 'purchases' && !had;
+  if (name && !had) x.detail = [x.acc, split ? x.detail : ''].map((t) => String(t || '').trim()).filter(Boolean).join(' – ');
+  if (name) x.acc = name;
+  else if (had) [x.acc, x.detail] = side === 'purchases' ? splitDet(x.detail) : [x.detail, ''];
+}
+// A line with a weight or rate but no party would be dropped on saving, so ask for it first.
+const lineGap = () => F.sales.concat(F.purchases).some((x) => !String(x.acc || '').trim() && (n(x.kg) || n(x.rate) || String(x.detail || x.to || '').trim()));
 function lineHtml(side, x, i) {
-  const pre = `${side}.${i}`;
+  const pre = `${side}.${i}`, bk = brokers().includes(canonAcc(x.acc)) ? canonAcc(x.acc) : '';
   return `<div class="line"><div class="row"><b>${side === 'sales' ? 'Sold to (karchu)' : 'Bought from (jama)'} ${i + 1}</b><span class="sp"></span><button class="ghost" data-act="rmline" data-side="${side}" data-i="${i}" aria-label="Remove line">✕</button></div>
-   <label>Account</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Vinayaka Brokers">
-   <label>Party behind the broker (optional)</label><input list="dets" data-f="${pre}.detail" value="${esc(x.detail)}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">
-   ${side === 'sales' ? `<label>Delivered to (optional)</label><input list="tos" data-f="${pre}.to" value="${esc(x.to)}" placeholder="where the lorry was unloaded">` : ''}
+   <label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${[''].concat(brokers()).map((bn) => `<button type="button" class="${bk === bn ? 'on' : ''}" data-act="lpick" data-side="${side}" data-i="${i}" data-v="${esc(bn)}">${esc(bn.replace(/ \(.*\)/, '') || 'None')}</button>`).join('')}</div>${newBrokerHtml(pre)}
+   ${bk ? '' : `<label>Party</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
+   ${bk || x.detail ? `<label>${bk ? 'Party behind the broker (blank if direct)' : 'Party behind them (optional)'}</label><input list="dets" data-f="${pre}.detail" data-br="${esc(bk)}" value="${esc(x.detail)}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : ''}
+   ${side === 'sales' ? `<label>Delivered to (optional)</label><input list="tos" data-f="${pre}.to" data-br="${esc(bk)}" value="${esc(x.to)}" placeholder="where the lorry was unloaded">` : ''}
    <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-f="${pre}.kg" value="${esc(x.kg)}" placeholder="leave blank if not known"></div>
    <div><label>Rate ₹/q</label><input inputmode="decimal" data-f="${pre}.rate" value="${esc(x.rate)}"></div>
    ${side === 'purchases' ? `<div><label>Extra ₹ (mamulu/hamali)</label><input inputmode="decimal" data-f="${pre}.extra" value="${esc(x.extra)}"></div>` : ''}</div></div>`;
@@ -348,6 +359,9 @@ async function joinLines(no, sales, purchases, how) {
   return L;
 }
 async function saveLoad(joinNo) {
+  if (lineGap()) return toast('Choose the party');
+  // Purchase lines whose account changed (a broker was added): their bills must follow to the new account.
+  const moved = F.purchases.map((x) => [x.was, canonAcc(x.acc)]).filter(([o, nw]) => o && nw && o !== nw);
   const c = cleanLoad(F);
   if (!c.sales.length && !c.purchases.length) return toast('Add at least one line');
   if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to trip #${joinNo}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
@@ -356,7 +370,15 @@ async function saveLoad(joinNo) {
   await ensureAccounts(c.sales.concat(c.purchases).map((x) => x.acc));
   if (isNew) c.no = await db.newTrip(c, nextNo()); else await db.doc('loads/' + c.no).set(c);
   D.loads[String(c.no)] = c;
-  const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
+  for (const [o, nw] of isNew ? [] : moved) {
+    if (c.purchases.some((x) => x.acc === o)) continue;
+    for (const [id, bl] of Object.entries(D.bills)) {
+      if (!(bl.links || []).some((l) => String(l.load) === String(c.no) && l.acc === o)) continue;
+      const links = bl.links.map((l) => (String(l.load) === String(c.no) && l.acc === o ? { ...l, acc: nw } : l));
+      await db.doc('bills/' + id).update({ links }); D.bills[id] = { ...bl, links };
+    }
+  }
+  const desc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat((L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
   await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : desc(old), desc(c));
   toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
 }
@@ -410,7 +432,7 @@ async function saveMoney(confirmed) {
 let EN = null;
 const brokers = () => Object.values(D.accounts).filter((a) => a.broker === true || n(a.brokerage) > 0).map((a) => a.name).sort();
 // "Add new broker" under the broker buttons (Book entry and Payment). Only ever adds an account; never changes one.
-let NB = null; // the open form: { on: 'entry' | 'money', name, rate }
+let NB = null; // the open form: { on: 'entry' | 'money' | trip line such as 'sales.0', name, rate }
 function newBrokerHtml(on) {
   if (!NB || NB.on !== on) return `<button type="button" class="ghost" style="width:100%;margin-top:6px" data-act="nbopen" data-v="${on}">+ Add new broker</button>`;
   return `<div class="doubt" style="margin-top:8px"><b>New broker</b>
@@ -420,11 +442,12 @@ function newBrokerHtml(on) {
 }
 async function saveBroker() {
   const f = NB; if (!f || f.saving) return;
-  const form = f.on === 'money' ? M : EN;
+  const form = f.on === 'money' ? M : f.on === 'entry' ? EN : null, [side, li] = f.on.split('.'), line = form ? null : F && F[side] && F[side][+li];
+  if (!form && !line) return;
   const name = f.name.trim().replace(/\s+/g, ' '), rt = f.rate.trim().replace(/,/g, ''), rate = rt ? Number(rt) : 0;
   if (!name) return toast('Enter the broker name');
   if (!Number.isFinite(rate) || rate < 0) return toast('Brokerage must be a number');
-  const pick = (nm) => { form.broker = nm; form.party = ''; if (form === EN) form.to = ''; if (NB === f) NB = null; if (tab === 'add') render(); };
+  const pick = (nm) => { if (line) setLineBroker(side, line, nm); else { form.broker = nm; form.party = ''; if (form === EN) form.to = ''; } if (NB === f) NB = null; if (tab === 'add') render(); };
   const have = Object.values(D.accounts).find((x) => x.name === name || (accKey(name) && accKey(x.name) === accKey(name)));
   if (have) {
     if (!brokers().includes(have.name)) return toast(have.name + ' is already a party in the books. Use a different name for the broker.');
@@ -1109,13 +1132,14 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'reventry') reviewEntry();
     else if (a === 'saveentry') { b.disabled = true; await saveEntry(); }
     else if (a === 'addline') { F[b.dataset.side].push(b.dataset.side === 'sales' ? { acc: '', detail: '', kg: '', rate: '' } : { acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }); render(); }
-    else if (a === 'rmline') { F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
-    else if (a === 'reviewload') $('#review').innerHTML = summaryHtml(cleanLoad(F));
+    else if (a === 'lpick') { setLineBroker(b.dataset.side, F[b.dataset.side][+b.dataset.i], b.dataset.v); render(); }
+    else if (a === 'rmline') { NB = null; F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
+    else if (a === 'reviewload') { if (lineGap()) toast('Choose the party'); else $('#review').innerHTML = summaryHtml(cleanLoad(F)); }
     else if (a === 'saveload') { b.disabled = true; await saveLoad(b.dataset.join ? +b.dataset.join : null); }
     else if (a === 'cancel') { F = null; busy = false; mode = 'entry'; location.hash = '#pending'; }
     else if (a === 'savemoney') await saveMoney(false);
     else if (a === 'savemoney2') { b.disabled = true; await saveMoney(true); }
-    else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); mode = 'load'; location.hash = '#add'; render(); }
+    else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); F.purchases = (F.purchases || []).map((x) => ({ ...x, was: x.acc })); NB = null; mode = 'load'; location.hash = '#add'; render(); }
     else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
     else if (a === 'editbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
     else if (a === 'viewbill') showBill(b.dataset.img);
