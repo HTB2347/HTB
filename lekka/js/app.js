@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T16:07:00Z';
+const APP_RELEASED = '2026-12-23T16:51:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -97,7 +97,7 @@ function viewFirmDash() {
   const pbills = Object.entries(D.bills).filter(([, b]) => isF(HTC.firmOfBill(b, D))).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
   const pba = pbills.reduce((t, [, b]) => t + n(b.amount), 0), pbq = pbills.reduce((t, [, b]) => t + n(b.qtl), 0);
   const bvq = buys.reduce((t, { x }) => t + n(x.kg) / 100, 0), bva = buys.reduce((t, { x }) => t + HTC.lineValue(x), 0);
-  const sbills = []; for (const L of loads) for (const b of L.sale_bills || []) sbills.push({ L, b });
+  const noSb = loads.filter((L) => !(L.sale_bills || []).length).length, sbills = []; for (const L of loads) for (const b of L.sale_bills || []) sbills.push({ L, b });
   const money = Object.values(D.money).filter((m) => (m.type === 'Paid' || m.type === 'Received') && !HTC.isOld(m) && isF(HTC.firmOf(m.date, m.firm))).sort((a, b) => HTC.dkey(b.date).localeCompare(HTC.dkey(a.date)));
   const paid = money.filter((m) => m.type === 'Paid'), recd = money.filter((m) => m.type === 'Received');
   const sum = (a) => a.reduce((t, m) => t + n(m.amount), 0);
@@ -112,7 +112,7 @@ function viewFirmDash() {
     ['profit', 'Profit', inr(pf), `margin ${inr(mg)} · kirayi ${inr(kr)} · brokerage ${inr(bk)}`],
     ['pbills', 'Purchase bills', pbills.length, `${(Math.round(pbq * 100) / 100).toLocaleString('en-IN')} q · ${inr(pba)}`],
     ['need', 'Bills still to come', inr(Math.max(bva - pba, 0)), `${(Math.round(Math.max(bvq - pbq, 0) * 100) / 100).toLocaleString('en-IN')} q bought, not billed`],
-    ['sbills', 'Sale bills', sbills.length, adFirm === 'A' && !sbills.length ? 'Anjana bills are not linked to Lekka yet' : 'bills we gave'],
+    ['sbills', 'Sale bills', sbills.length, adFirm === 'A' ? [sbills.length ? inr(sbills.reduce((t, x) => t + n(x.b.amount), 0)) : '', noSb ? `${noSb} trip${noSb === 1 ? '' : 's'} without our bill` : 'every trip has our bill'].filter(Boolean).join(' · ') : 'bills we gave'],
     ['paid', 'Paid (Karchu)', inr(sum(paid)), `${paid.length} payments`],
     ['recd', 'Received (Jama)', inr(sum(recd)), `${recd.length} receipts`],
     ['owe', 'Parties owe us', inr(owe.reduce((t, x) => t + x.b, 0)), `${owe.length} parties`],
@@ -247,13 +247,14 @@ function parseSaleBill(text, f) {
   return { fid: f.id, no: inv[4], date: `${inv[1]}-${MON[inv[2]]}-20${inv[3]}`, vehicle: veh.toUpperCase().replace(/\s+/g, ''), qtl: tot ? +tot[1] : 0, amount: tot ? +tot[2].replace(/,/g, '') : 0,
     party: buyer ? tc(buyer) + (cons && cons !== buyer ? ' → ' + tc(cons) : '') : '', url: `https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view`, title: String(f.title || '') };
 }
-const matchTrips = (b) => loadsSorted().filter((L) => L.date === b.date && L.lorry === b.vehicle && !(L.sale_bills || []).some((x) => String(x.no) === String(b.no)));
+const matchTrips = (b) => loadsSorted().filter((L) => L.date === b.date && L.lorry === b.vehicle && (!b.firm || HTC.firmOfLoad(L) === b.firm) && !(L.sale_bills || []).some((x) => String(x.no) === String(b.no)));
 async function attachSale(no, b, how) {
   const cur = D.loads[String(no)]; if (!cur) return;
   const L = JSON.parse(JSON.stringify(cur));
-  const rec = { no: b.no, date: b.date, qtl: b.qtl, amount: b.amount, party: b.party, url: b.url };
-  const had = (L.sale_bills || []).find((x) => String(x.no) === String(b.no));
-  L.sale_bills = (L.sale_bills || []).filter((x) => String(x.no) !== String(b.no)).concat(rec);
+  const rec = { no: b.no, date: b.date, qtl: b.qtl, amount: b.amount, party: b.party, url: b.url, ...(b.up ? { fid: b.fid, up: b.up } : {}) };
+  const mine = (x) => String(x.no) === String(b.no) || (!!b.up && x.fid === b.fid); // a corrected Anjana bill can carry a new number
+  const had = (L.sale_bills || []).find(mine);
+  L.sale_bills = (L.sale_bills || []).filter((x) => !mine(x)).concat(rec);
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
   await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), how, had ? 'Bill ' + had.no : 'No sale bill', `Bill ${b.no} (${b.date}, ${vehFmt(b.vehicle) || 'no vehicle'})`);
 }
@@ -267,6 +268,31 @@ async function tryWaiting() {
     if (n) { SB.waiting = left; await saveSB(); toast(n + ' sale bill' + (n > 1 ? 's' : '') + ' attached to the new trip'); }
   } catch (e) { /* tried again on the next change */ }
   twBusy = false;
+}
+// Anjana's sale bills come straight from the Anjana Bills app as figures, so no PDF is read. Only bills on Saketh's own
+// GSTIN: the four of the closed firm (cancelled) stay out. fid + up tell one bill apart and show when it was corrected.
+function anjanaBill(r) {
+  const f = r.f || {}, iso = String(r.dt || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!r.inv || !iso || (f.firm || {}).gst !== HTC.ANJANA_GSTIN) return null;
+  const tc = (t) => String(t || '').trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const buyer = tc((f.b || {}).n || r.party), cons = f.same ? '' : tc((f.c || {}).n), url = String((r.driveEdited || r.drive || {}).url || '');
+  return { fid: 'atc-' + r._id, up: n(r.updatedAt) || 1, firm: 'A', no: String(r.inv), date: `${iso[3]}-${iso[2]}-${iso[1]}`, vehicle: String(r.vn || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), qtl: n(r.qtl), amount: n(r.amt),
+    party: buyer + (cons && cons !== buyer ? ' → ' + cons : ''), url: url.split('?')[0] };
+}
+async function syncAnjanaBills() {
+  let added = 0, waiting = 0, changed = false;
+  try {
+    for (const b of (await api.anjanaBills()).map(anjanaBill).filter(Boolean).reverse()) { // oldest first
+      if ((SB.ignored || []).includes(b.fid)) continue;
+      const on = loadsSorted().find((L) => (L.sale_bills || []).some((x) => x.fid === b.fid)), had = on && on.sale_bills.find((x) => x.fid === b.fid);
+      if (on) { if (had.up !== b.up) await attachSale(on.no, b, 'Sale bill updated from the bill app'); continue; }
+      const m = matchTrips(b), w = SB.waiting.find((x) => x.fid === b.fid);
+      if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); added++; if (w) { SB.waiting = SB.waiting.filter((x) => x !== w); changed = true; } }
+      else if (!w || w.up !== b.up) { SB.waiting = SB.waiting.filter((x) => x !== w).concat(b); changed = true; if (!w) waiting++; }
+    }
+    if (added || waiting) toast([added ? `${added} Anjana sale bill${added > 1 ? 's' : ''} attached` : '', waiting ? `${waiting} waiting for a matching trip (see Home)` : ''].filter(Boolean).join('. '));
+  } catch (e) { console.warn('Anjana bills check failed', e); }
+  if (changed) await saveSB().catch(() => {});
 }
 async function syncSaleBills() {
   if (sbBusy || !gd || loaded.size < 6) return;
@@ -297,16 +323,17 @@ async function syncSaleBills() {
     console.warn('Drive bills check failed', e);
     if (changed) await saveSB().catch(() => {});
   }
+  if (api.anjanaBills && !HTC.oneFirm) await syncAnjanaBills();
   sbBusy = false; soft();
 }
 function sbWaitingHtml() {
   return SB.waiting.map((b, i) => {
     const same = loadsSorted().filter((L) => L.lorry === b.vehicle).sort((x, y) => Math.abs(+HTC.dkey(x.date) - +HTC.dkey(b.date)) - Math.abs(+HTC.dkey(y.date) - +HTC.dkey(b.date)));
     const rest = loadsSorted().slice().reverse().filter((L) => L.lorry !== b.vehicle);
-    const opt = (L) => `<option value="${esc(L.no)}">#${esc(L.no)} · ${esc(L.date)} · ${esc(L.lorry || 'no vehicle')} · ${esc((L.sales || []).map((x) => x.detail || x.acc).join(' + '))}</option>`;
+    const opt = (L) => `<option value="${esc(L.no)}">#${esc(L.no)} · ${esc(L.date)} · ${esc(L.lorry || 'no vehicle')} · ${esc((L.sales || []).map((x) => x.detail || x.acc).join(' + '))}${b.firm && HTC.firmOfLoad(L) !== b.firm ? ' · ' + FNAME[HTC.firmOfLoad(L)] : ''}</option>`;
     return `<div class="card pend"><div class="row"><span class="k">Sale bill not matched</span><span class="sp"></span><span class="muted">${esc(b.date)}</span></div>
-     <div style="margin:4px 0 2px"><b>Bill ${esc(b.no)}</b> · ${esc(vehFmt(b.vehicle) || 'no vehicle')}</div><div class="muted">${esc(b.party)}${b.qtl ? ' · ' + esc(b.qtl) + ' Qtl · ' + inr(b.amount) : ''}</div>
-     <div class="muted" style="margin-top:4px">No trip has the same date and vehicle yet. It attaches by itself when you enter that trip, or pick the trip here.</div>
+     <div style="margin:4px 0 2px"><b>Bill ${esc(b.no)}</b> ${b.firm ? fTag(b.firm, b.date) : ''} · ${esc(vehFmt(b.vehicle) || 'no vehicle')}</div><div class="muted">${esc(b.party)}${b.qtl ? ' · ' + esc(b.qtl) + ' Qtl · ' + inr(b.amount) : ''}</div>
+     <div class="muted" style="margin-top:4px">No ${b.firm ? FSHORT[b.firm] + ' ' : ''}trip has the same date and vehicle yet. It attaches by itself when you enter that trip, or pick the trip here.</div>
      ${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;margin-top:6px;padding:6px 12px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}
      <div class="row" style="margin-top:8px"><select id="sbsel${i}" style="flex:1;width:auto"><option value="">Choose trip…</option>${same.length ? `<optgroup label="Same vehicle">${same.map(opt).join('')}</optgroup>` : ''}<optgroup label="Other trips">${rest.map(opt).join('')}</optgroup></select><button data-act="sbattach" data-i="${i}">Attach</button><button class="ghost" data-act="sbignore" data-i="${i}">Ignore</button></div></div>`;
   }).join('');

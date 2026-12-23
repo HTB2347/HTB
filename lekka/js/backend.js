@@ -132,6 +132,11 @@ const downloads = {
 };
 
 /* ---------- our sale bills in Drive (HT bills folder), read through our own Apps Script ---------- */
+// Sale bills made in the Anjana Bills app (atc/): read only, from that app's own server.
+const anjanaBills = C.anjanaBills ? async () => {
+  const r = await fetch(C.anjanaBills.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key: C.anjanaBills.key, action: 'load' }) });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Bill app error'); return j.bills || [];
+} : null;
 let drive = null;
 if (C.driveScript) {
   const call = async (body) => {
@@ -189,7 +194,7 @@ onAuthStateChanged(auth, async (user) => {
   document.documentElement.classList.remove('locked');
   view.innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>';
   window.startLekka({
-    db, photos, downloads, drive, email: user.email,
+    db, photos, downloads, drive, anjanaBills, email: user.email,
     online: () => navigator.onLine,
     onStatus: (f) => listeners.add(f),
     signOut: () => signOut(auth),
