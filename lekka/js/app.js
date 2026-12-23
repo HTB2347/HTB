@@ -1059,8 +1059,8 @@ function dayEntries() {
   return by;
 }
 function daySheetEntry(e) {
-  const amt = e.amount != null ? inr(e.amount) : e.unit ? `${n(e.qty).toLocaleString('en-IN')} ${esc(e.unit)} × ${n(e.rate).toLocaleString('en-IN')}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>'}`;
-  const body = `<span class="dsf">${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/</span><span class="dsb"><b>${esc(e.acc)}</b>${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span><span>${amt}</span>${e.load ? `<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span>` : e.mode ? `<span>${e.mode}</span>` : ''}</span>`;
+  const amt = e.amount != null ? `${inr(e.amount)} – ${e.mode}` : e.unit ? `${n(e.qty).toLocaleString('en-IN')} ${esc(e.unit)} × ${n(e.rate).toLocaleString('en-IN')}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>'}`;
+  const body = `<span class="dsf">${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/</span><span class="dsb"><b>${esc(e.acc)}</b>${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span><span>${amt}</span>${e.load ? `<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span>` : ''}</span>`;
   return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
 }
 function viewDaySheet() {
