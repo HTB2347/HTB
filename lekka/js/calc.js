@@ -31,11 +31,13 @@ const HTC = (() => {
   }
   // An old balance written into the books: it moves the party's balance but no money was paid or received.
   // Chosen as the type on the Payment form, or an older entry whose note is just "Old balance".
-  // A transfer between accounts works the same way, in its own category. isOld is true for both: neither is bank or cash.
+  // A transfer between accounts, and a settlement that closes or adjusts a balance, work the same way, each in its own category.
+  // isOld is true for all three: none is bank or cash.
   const isTransfer = (m) => m.part === 'Transfer';
-  const isOld = (m) => isTransfer(m) || m.part === 'Old balance' || /^old balance$/i.test(String(m.note || '').trim());
+  const isSettlement = (m) => m.part === 'Settlement';
+  const isOld = (m) => isTransfer(m) || isSettlement(m) || m.part === 'Old balance' || /^old balance$/i.test(String(m.note || '').trim());
   // What an old balance is called: its own description when it has one, otherwise "Old balance".
-  const oldName = (m) => { const t = String(m.note || '').trim(); return isTransfer(m) ? t || 'Transfer' : t && !/^old balance$/i.test(t) ? t : 'Old balance'; };
+  const oldName = (m) => { const t = String(m.note || '').trim(); return isSettlement(m) ? 'Settlement' + (t && !/^settlement$/i.test(t) ? ' – ' + t : '') : isTransfer(m) ? t || 'Transfer' : t && !/^old balance$/i.test(t) ? t : 'Old balance'; };
   const direct = (d) => String(d || '').startsWith(' – '); // broker sold straight to the place, no party in between
   // ledger entries per account, in date order (same order rules as the Excel)
   function ledgers(D) {
@@ -92,5 +94,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { isTransfer, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();

@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T14:32:00Z';
+const APP_RELEASED = '2026-12-23T14:42:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -407,12 +407,12 @@ async function saveLoad(joinNo) {
 }
 
 /* ---------- Add: money form ---------- */
-const MTYPES = { Paid: ['Paid', 'Paid (mill a/c / cash)'], Received: ['Received', 'Received (mill a/c / cash)'], 'Mamulu (jama)': ['Received', 'Mamulu'], 'Advance (jama)': ['Received', 'Advance'], 'Old balance (jama)': ['Received', 'Old balance'], 'Old balance (karchu)': ['Paid', 'Old balance'], 'Transfer (jama)': ['Received', 'Transfer'], 'Transfer (karchu)': ['Paid', 'Transfer'], 'OD withdrawn': ['OD withdrawn', 'Hanuman Traders OD a/c'] };
+const MTYPES = { Paid: ['Paid', 'Paid (mill a/c / cash)'], Received: ['Received', 'Received (mill a/c / cash)'], 'Mamulu (jama)': ['Received', 'Mamulu'], 'Advance (jama)': ['Received', 'Advance'], 'Old balance (jama)': ['Received', 'Old balance'], 'Old balance (karchu)': ['Paid', 'Old balance'], 'Transfer (jama)': ['Received', 'Transfer'], 'Transfer (karchu)': ['Paid', 'Transfer'], 'Settlement (jama)': ['Received', 'Settlement'], 'Settlement (karchu)': ['Paid', 'Settlement'], 'OD withdrawn': ['OD withdrawn', 'Hanuman Traders OD a/c'] };
 const PMODE = { bank: 'Bank', cash: 'Cash' };
 const modeOf = (m) => (m.mode === 'bank' ? 'bank' : 'cash'); // a payment without a tag counts as cash (Saketh 19-12)
-const oldKind = (k) => ['Old balance', 'Transfer'].includes((MTYPES[k] || [])[1]); // no bank or cash: no money moved
-const PCAT = { pay: 'Payment', transfer: 'Transfer', old: 'Old balance' };
-const catOf = (m) => (HTC.isTransfer(m) ? 'transfer' : HTC.isOld(m) ? 'old' : 'pay');
+const oldKind = (k) => ['Old balance', 'Transfer', 'Settlement'].includes((MTYPES[k] || [])[1]); // no bank or cash: no money moved
+const PCAT = { pay: 'Payment', transfer: 'Transfer', settle: 'Settlement', old: 'Old balance' };
+const catOf = (m) => (HTC.isTransfer(m) ? 'transfer' : HTC.isSettlement(m) ? 'settle' : HTC.isOld(m) ? 'old' : 'pay');
 const modeSeg = (cur, act) => `<label>Bank or cash</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${Object.entries(PMODE).map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${k === 'bank' ? '🏦 ' : '💵 '}${t}</button>`).join('')}</div>`;
 const blankMoney = () => ({ date: TODAY, kind: 'Paid', broker: '', acc: '', party: '', amount: '', note: '', mode: 'bank' });
 function moneyFormHtml() {
@@ -959,37 +959,40 @@ function tripsTable() {
 
 let lfilter = '';
 /* ---------- Payments (paid / received) list, with edit ---------- */
+// Which Payments button an entry sits under: its own category when no money moved, otherwise bank or cash.
+const NOCASH = { transfer: '🔁 Transfers', settle: '🤝 Settlement' };
+const inMode = (m, k) => (NOCASH[k] ? catOf(m) === k : !HTC.isOld(m) && modeOf(m) === k);
 let payfilter = '', payside = 'all', payfrom = '', payto = '', paymode = 'all', paysort = 'new';
 const PAYSORT = { new: 'Newest first', old: 'Oldest first', high: 'Amount: high to low', low: 'Amount: low to high', party: 'Party name: A to Z' };
 function viewPayments() {
   const all = Object.entries(D.money).filter(([, m]) => m.type === 'Paid' || m.type === 'Received')
     .sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)) || n(b[1].seq) - n(a[1].seq));
   const f = payfilter.toLowerCase().replace(/[\s,₹]/g, ''), fk = payfrom ? HTC.dkey(fromIso(payfrom)) : '', tk = payto ? HTC.dkey(fromIso(payto)) : '';
-  const shown = all.filter(([, m]) => (payside === 'all' || m.type === payside) && (paymode === 'all' || (paymode === 'transfer' ? HTC.isTransfer(m) : !HTC.isOld(m) && modeOf(m) === paymode)) && (!fk || HTC.dkey(m.date) >= fk) && (!tk || HTC.dkey(m.date) <= tk)
+  const shown = all.filter(([, m]) => (payside === 'all' || m.type === payside) && (paymode === 'all' || inMode(m, paymode)) && (!fk || HTC.dkey(m.date) >= fk) && (!tk || HTC.dkey(m.date) <= tk)
     && (!f || [m.acc, m.section, m.note, m.amount, m.date].join(' ').toLowerCase().replace(/[\s,₹]/g, '').includes(f)));
   if (paysort === 'old') shown.reverse();
   else if (paysort === 'high' || paysort === 'low') shown.sort((a, b) => (n(b[1].amount) - n(a[1].amount)) * (paysort === 'high' ? 1 : -1));
   else if (paysort === 'party') shown.sort((a, b) => a[1].acc.localeCompare(b[1].acc));
   const byDay = paysort === 'new' || paysort === 'old', byParty = paysort === 'party';
-  // Jama left, Karchu right everywhere, like the daybook. Old balances and transfers never count: no money moved.
-  const sums = (list, mode) => { const t = { Received: 0, Paid: 0 }; for (const [, m] of list) if (mode === 'transfer' ? HTC.isTransfer(m) : !HTC.isOld(m) && (!mode || modeOf(m) === mode)) t[m.type] += n(m.amount); return t; };
+  // Jama left, Karchu right everywhere, like the daybook. Old balances, transfers and settlements never count: no money moved.
+  const sums = (list, mode) => { const t = { Received: 0, Paid: 0 }; for (const [, m] of list) if (mode ? inMode(m, mode) : !HTC.isOld(m)) t[m.type] += n(m.amount); return t; };
   const diff = (v) => (Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : '') + num(Math.abs(v));
   const totRow = (label, t, cls = '') => `<div class="pyt ${cls}"><span>${label}</span><b class="dsj">${num(t.Received)}</b><b class="dsk">${num(t.Paid)}</b><b>${diff(t.Received - t.Paid)}</b></div>`;
   const modes = ['bank', 'cash'].filter((k) => paymode === 'all' || paymode === k), icon = { bank: '🏦', cash: '💵' };
-  const totals = `<div class="card pytot"><div class="pyt pyth"><span>₹</span><span>Jama</span><span>Karchu</span><span>Difference</span></div>${modes.map((k) => totRow(`${icon[k]} ${PMODE[k]}`, sums(shown, k))).join('')}${modes.length > 1 ? totRow('Total', sums(shown), 'pyall') : ''}${paymode === 'transfer' ? totRow('🔁 Transfers', sums(shown, 'transfer')) : ''}</div>`;
+  const totals = `<div class="card pytot"><div class="pyt pyth"><span>₹</span><span>Jama</span><span>Karchu</span><span>Difference</span></div>${modes.map((k) => totRow(`${icon[k]} ${PMODE[k]}`, sums(shown, k))).join('')}${modes.length > 1 ? totRow('Total', sums(shown), 'pyall') : ''}${NOCASH[paymode] ? totRow(NOCASH[paymode], sums(shown, paymode), 'pync') : ''}</div>`;
   const entry = ([id, m]) => { const j = m.type === 'Received', note = m.note && m.note !== m.part && !(catOf(m) === 'old' && /^old balance$/i.test(m.note.trim())) ? m.note : '';
     return `<div class="pye ${j ? 'pyj' : 'pyk'}"><div class="pyw"><b>${byParty ? esc(m.date) : esc(m.acc)}</b>${byDay || byParty ? '' : `<span class="muted">${esc(m.date)} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (not counted)' : icon[modeOf(m)] + ' ' + PMODE[modeOf(m)]}</span>`}${m.section ? `<span class="muted">${esc(m.section)}</span>` : ''}${note ? `<span class="muted">${esc(note)}</span>` : ''}</div><button class="alt" data-act="payedit" data-id="${esc(id)}">✎ Edit</button><div class="pya"><i>${j ? 'Jama' : 'Karchu'}</i><b>${inr(m.amount)}</b></div></div>`; };
   const part = (title, list, t) => (list.length ? `<div class="pys"><b>${title}</b>${t ? `<span>Jama <b class="dsj">${inr(t.Received)}</b></span><span>Karchu <b class="dsk">${inr(t.Paid)}</b></span>` : '<span>not counted</span>'}</div>${list.map(entry).join('')}` : '');
   const days = new Map(); for (const e of shown) { const d = byParty ? e[1].acc : e[1].date; if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
   // One card per day (or per party when sorted by party), bank entries together and cash entries together, to tick against the passbook and the cash box.
   const dayCard = ([d, list]) => { const wd = byParty ? '' : new Date(toIso(d) + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long' });
-    return `<div class="card pyday"><h3>${esc(d)} <span class="muted">${wd === 'Invalid Date' ? '' : wd}</span></h3>${modes.map((k) => part(`${icon[k]} ${PMODE[k]}`, list.filter(([, m]) => !HTC.isOld(m) && modeOf(m) === k), sums(list, k))).join('')}${part('🔁 Transfers', list.filter(([, m]) => HTC.isTransfer(m)))}${part('Old balance', list.filter(([, m]) => catOf(m) === 'old'))}</div>`; };
+    return `<div class="card pyday"><h3>${esc(d)} <span class="muted">${wd === 'Invalid Date' ? '' : wd}</span></h3>${modes.map((k) => part(`${icon[k]} ${PMODE[k]}`, list.filter(([, m]) => inMode(m, k)), sums(list, k))).join('')}${Object.entries(NOCASH).map(([k, t]) => part(t, list.filter(([, m]) => inMode(m, k)))).join('')}${part('Old balance', list.filter(([, m]) => catOf(m) === 'old'))}</div>`; };
   const sortSel = `<label for="paysort">Sort</label><select id="paysort" data-act="paysort" style="margin-bottom:12px">${Object.entries(PAYSORT).map(([k, t]) => `<option value="${k}" ${paysort === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['all', 'All'], ['Received', 'Jama'], ['Paid', 'Karchu']].map(([k, t]) => `<button class="${payside === k ? 'on' : ''}" data-act="payside" data-v="${k}">${t}</button>`).join('')}</div>`;
   return `<h2>Payments</h2>
-   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} entries${shown.some(([, m]) => HTC.isOld(m)) ? ' (transfers and old balances not in bank or cash)' : ''}</p>
+   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} entries${shown.some(([, m]) => HTC.isOld(m)) ? ' (transfers, settlements and old balances not in bank or cash)' : ''}</p>
    ${totals}
-   ${seg}<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['bank', '🏦 Bank'], ['cash', '💵 Cash'], ['transfer', '🔁 Transfers']].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => (k === 'transfer' ? HTC.isTransfer(m) : !HTC.isOld(m) && modeOf(m) === k)).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
+   ${seg}<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px">${[['bank', '🏦 Bank'], ['cash', '💵 Cash'], ...Object.entries(NOCASH)].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => inMode(m, k)).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
    <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><div><label>From</label><input type="date" data-act="payfrom" value="${esc(payfrom)}"></div><div><label>To</label><input type="date" data-act="payto" value="${esc(payto)}"></div></div>
    ${sortSel}
    ${(byDay || byParty ? [...days].map(dayCard).join('') : shown.length ? `<div class="card pyday">${shown.map(entry).join('')}</div>` : '') || '<div class="card"><p class="muted">No payment matches.</p></div>'}`;
@@ -1001,7 +1004,7 @@ function showPayEdit(id) {
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button></div>
    <div class="card"><h3>Edit ${PCAT[catOf(m)].toLowerCase()}</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (' + (m.type === 'Paid' ? 'Karchu' : 'Jama') + ')' : m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
    <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" value="${esc(m.amount)}"></div></div>
-   <label>Category</label><div id="pe-cat" data-v="${catOf(m)}" class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0;max-width:420px">${Object.entries(PCAT).map(([k, t]) => `<button type="button" class="${catOf(m) === k ? 'on' : ''}" data-act="pecat" data-v="${k}">${t}</button>`).join('')}</div>
+   <label>Category</label><div id="pe-cat" data-v="${catOf(m)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:420px">${Object.entries(PCAT).map(([k, t]) => `<button type="button" class="${catOf(m) === k ? 'on' : ''}" data-act="pecat" data-v="${k}">${t}</button>`).join('')}</div>
    <label>${HTC.isOld(m) ? 'Jama or Karchu' : 'Received or Paid'}</label><div id="pe-side" data-v="${esc(m.type)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${(HTC.isOld(m) ? [['Received', 'Jama'], ['Paid', 'Karchu']] : [['Received', 'Received (Jama)'], ['Paid', 'Paid (Karchu)']]).map(([k, t]) => `<button type="button" class="${m.type === k ? 'on' : ''}" data-act="peside" data-v="${k}">${t}</button>`).join('')}</div>
    <div id="pe-mode" data-v="${modeOf(m)}"${HTC.isOld(m) ? ' hidden' : ''}>${modeSeg(modeOf(m), 'pemode')}</div>
    <label>Note</label><input id="pe-note" value="${esc(m.note || '')}">
