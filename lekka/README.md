@@ -8,7 +8,7 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 - **Bill photos:** stored in Firestore (`photos`), shrunk to under 1 MB.
 - **Read bill photo:** Gemini through Firebase AI Logic (free tier), protected by App Check.
 - **Sale bills in Drive + nightly backup:** `apps-script/Code.gs`, an Apps Script in the business Google account.
-  Backups go to the Drive folder "HT Lekka backups" every night at 23:00 IST.
+  Backups go to the Drive folder "Anjana Lekka backups" every night at 23:00 IST.
 
 No ledger data is ever committed here: this repository is public.
 

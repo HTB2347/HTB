@@ -1,4 +1,4 @@
-// HT Lekka – screens and actions. Runs after the sign-in in backend.js hands over `api`.
+// Anjana Lekka – screens and actions. Runs after the sign-in in backend.js hands over `api`.
 function startLekka(api) {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1015,9 +1015,9 @@ function viewLog() {
 /* ---------- backup ---------- */
 async function downloadBackup() {
   if (!downloads) return toast('Download is not available in this view');
-  const data = { app: 'HT Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB };
+  const data = { app: 'Anjana Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  await downloads.save({ filename: `HT Lekka backup ${TODAY}.json`, data: blob });
+  await downloads.save({ filename: `Anjana Lekka backup ${TODAY}.json`, data: blob });
   toast('Backup saved');
 }
 

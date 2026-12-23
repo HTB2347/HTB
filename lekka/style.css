@@ -1,4 +1,4 @@
-/* HT Lekka styles. Calm greys, one column, bottom tabs on phone. */
+/* Anjana Lekka styles. Calm greys, one column, bottom tabs on phone. */
 :root{color-scheme:light dark;--bg:light-dark(#f5f5f3,#111312);--paper:light-dark(#fff,#1a1c1b);--ink:light-dark(#1d1f1e,#ececea);--mute:light-dark(#6b6f6d,#9a9f9c);--line:light-dark(#e6e6e3,#2a2d2b);--g:light-dark(#560e19,#e0ac45);--g2:light-dark(#fbf3e2,#2a1f1a);--s:light-dark(#4a4d4b,#c9ccca);--s2:light-dark(#f3f3f1,#222523);--bad:light-dark(#a3392e,#ef9a8f);--ok:light-dark(#2f6b4f,#8cc2a6)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}

@@ -1,16 +1,16 @@
 /**
- * HT Lekka helper, runs in the Hanuman Traders Google account (script.google.com).
+ * Anjana Lekka helper, runs in the Hanuman Traders Google account (script.google.com).
  *  1. doPost: lets the app list and read our sale-bill PDFs in the "HT bills" Drive folder.
- *     Only a signed-in HT Lekka user gets an answer: the app sends its Firebase sign-in token,
+ *     Only a signed-in Anjana Lekka user gets an answer: the app sends its Firebase sign-in token,
  *     we ask Google whose token it is, and check that e-mail against ALLOWED.
- *  2. dailyBackup: every night copies all of HT Lekka's data into the "HT Lekka backups" Drive folder.
+ *  2. dailyBackup: every night copies all of Anjana Lekka's data into the "Anjana Lekka backups" Drive folder.
  *
  * Script properties (Project settings → Script properties):
  *   API_KEY        Firebase web API key (from config.js)
  *   PROJECT_ID     Firebase project id
  *   ALLOWED        comma-separated Gmail addresses that may use the app
  *   BILLS_FOLDER   Drive folder id of "HT bills"
- *   BACKUP_FOLDER  Drive folder id of "HT Lekka backups"
+ *   BACKUP_FOLDER  Drive folder id of "Anjana Lekka backups"
  * Run setup() once to start the nightly backup.
  */
 const P = PropertiesService.getScriptProperties();
@@ -79,10 +79,10 @@ function readCollection(name) {
 }
 function dailyBackup() {
   const when = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HHmm');
-  const data = { app: 'HT Lekka', made: new Date().toISOString(), collections: {} };
+  const data = { app: 'Anjana Lekka', made: new Date().toISOString(), collections: {} };
   ['loads', 'money', 'goods', 'bills', 'accounts', 'log', 'meta'].forEach((c) => { data.collections[c] = readCollection(c); });
   const folder = DriveApp.getFolderById(prop('BACKUP_FOLDER'));
-  folder.createFile('HT Lekka backup ' + when + '.json', JSON.stringify(data, null, 1), 'application/json');
+  folder.createFile('Anjana Lekka backup ' + when + '.json', JSON.stringify(data, null, 1), 'application/json');
   // bill photos: each one saved once as a .jpg in "photos"
   const pf = folder.getFoldersByName('photos').hasNext() ? folder.getFoldersByName('photos').next() : folder.createFolder('photos');
   const photos = readCollection('photos');
