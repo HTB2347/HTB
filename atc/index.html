@@ -177,8 +177,9 @@ a{color:var(--acc)}a.btn{text-decoration:none}.up::placeholder{text-transform:no
 <section class="card"><h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Bill</h2><div class="g">
 <div class="f s"><label for="inv">Invoice no.</label><input id="inv" readonly placeholder="Auto on confirm"></div>
 <div class="f"><label for="dt">Date</label><input id="dt" type="date"></div>
-<div class="f"><label for="vn">Lorry no.</label><input id="vn" class="up" autocomplete="off" placeholder="TS 04 AB 1234"></div>
 <div class="f"><label for="mt">Mode of transport</label><input id="mt" value="Road"></div>
+<div class="f"><label for="vp">Saved vehicle</label><select id="vp"><option value="">No saved vehicles yet</option></select></div>
+<div class="f"><label for="vn">Lorry no.</label><input id="vn" class="up" autocomplete="off" placeholder="TS 04 AB 1234"></div>
 <div class="f s"><label for="dth">Despatch through</label><input id="dth" class="up" autocomplete="off" placeholder="Transport or driver name"></div>
 </div></section>
 
@@ -691,7 +692,16 @@ function fmtLive(raw){const c=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g
   while(i<c.length&&ser.length<3&&/[A-Z]/.test(c[i]))ser+=c[i++];while(i<c.length&&num.length<4&&/\d/.test(c[i]))num+=c[i++];
   let out=[st,rto,ser,num].filter(Boolean).join(' ');if(!rto&&st.length===2)out+=' ';if(rto.length===2&&!ser&&!num)out+=' ';return out}
 $('vn').addEventListener('input',e=>{if(e.inputType&&e.inputType.startsWith('delete'))return;const f=fmtLive($('vn').value);if(f!==$('vn').value)$('vn').value=f});
-$('vn').addEventListener('blur',()=>{$('vn').value=fmtVeh($('vn').value)});
+$('vn').addEventListener('blur',()=>{$('vn').value=fmtVeh($('vn').value);syncVeh()});
+
+/* ---------- saved vehicles ----------
+ * The list is every lorry number on the bills, last used first. It needs no storage of its own: a new number is
+ * saved with its bill, reaches every phone, and a wrong number leaves the list when its bill is corrected. */
+function fillVeh(){const L=[...new Set(bills.map(b=>fmtVeh(b.vn)).filter(Boolean))],sel=$('vp');
+  sel.innerHTML='<option value="">'+(L.length?'Choose ('+L.length+')':'No saved vehicles yet')+'</option>'+L.map(v=>'<option>'+esc(v)+'</option>').join('');syncVeh()}
+function syncVeh(){const v=fmtVeh($('vn').value),sel=$('vp');sel.value=v;if(sel.selectedIndex<0)sel.value=''} // the dropdown always shows what is in the box
+$('vn').addEventListener('input',syncVeh);
+$('vp').addEventListener('change',()=>{if($('vp').value)$('vn').value=$('vp').value;else syncVeh()});
 
 /* ---------- items ---------- */
 const hsnDef=()=>firm.hsn||'1006 40';
@@ -764,7 +774,7 @@ function collect(){
 function totals(B){let t=0,tq=0,tb=0;const I=B.items.map(x=>{const q=parseFloat(x.qt)||0,r=parseFloat(x.rt)||0,v=Math.round(q*r*100)/100;t+=v;tq+=q;tb+=parseInt(x.bg)||0;return {...x,q,r,v}});
   return {I,t:Math.round(t*100)/100,tq:Math.round(tq*1000)/1000,tb}}
 function fill(B){
-  ['dt','mt','dth'].forEach(k=>$(k).value=B[k]||'');$('vn').value=B.vn||'';$('inv').value=B.inv||'';
+  ['dt','mt','dth'].forEach(k=>$(k).value=B[k]||'');$('vn').value=B.vn||'';fillVeh();$('inv').value=B.inv||'';
   BB.forEach((id,i)=>$(id).value=B.b?.[['n','a','s','g'][i]]||'');
   $('same').checked=!!B.same;CC.forEach((id,i)=>$(id).value=B.c?.[['n','a','s','g'][i]]||'');syncSame();
   [['bp','bn'],['cp','cn']].forEach(([a,b])=>{const v=$(b).value;$(a).value=parties.some(x=>x.n===v)?v:''});
@@ -948,7 +958,7 @@ let loading=null,lastLoad=0;
 function applyData(d){
   if(d.parties)parties=d.parties.filter(p=>p&&p.n);
   if(d.bills)bills=d.bills;
-  mergeLocal();fillDL();showNext();if($('hv').classList.contains('open'))renderHist();
+  mergeLocal();fillDL();fillVeh();showNext();if($('hv').classList.contains('open'))renderHist();
 }
 function mergeLocal(){ // bills and parties still waiting on this phone show up straight away
   const Q=lsGet(LS.q,[]);
@@ -1089,7 +1099,7 @@ $('wt')&&$('wt').querySelector('button').addEventListener('click',async()=>{if(a
 function setChip(id,state,title){const c=$(id);c.classList.remove('on','off');if(state)c.classList.add(state);if(title)c.title=title}
 function start(){
   $('dt').value=today();addItem(null,true);
-  const c=lsGet(LS.cache,null);if(c)applyData(c);else mergeLocal();
+  const c=lsGet(LS.cache,null);if(c)applyData(c);else{mergeLocal();fillVeh()}
   updWaiting();
   if(!API_URL){setChip('cDb','off','Bill server not set up yet');setChip('cDr','off');$('inv').placeholder='Server not set up';return}
   wake();load(true).then(autoFlush);
