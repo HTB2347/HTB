@@ -287,8 +287,6 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .dsf{flex:0 0 57px;padding-right:8px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .dsb{flex:1;padding-left:11px}
 .dsb>span,.dsb>b{display:block;overflow-wrap:anywhere}
-.dsb>.dsl{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:12px}
-.dsl .n{margin-left:auto}
-.dsl i{font-style:normal;font-weight:600}
+.dsb i{font-style:normal;font-weight:600}
 .dsj{color:var(--ok)}.dsk,.dswait{color:var(--bad)}
 .dsend{height:calc(var(--dl)*2)}
