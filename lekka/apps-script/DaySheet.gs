@@ -109,8 +109,9 @@ ${E.map(row).join('\n') || none}
   return { entries, total, html, text, num };
 })();
 
-function sendDaySheet(to) {
-  const y = new Date(Date.now() - 24 * 60 * 60 * 1000); // India has no clock changes, so this is always yesterday
+/** Mails one day's page. Without a date it is yesterday (India has no clock changes, so 24 hours back is always yesterday). */
+function sendDaySheet(to, date) {
+  const y = date || new Date(Date.now() - 24 * 60 * 60 * 1000);
   const f = (p) => Utilities.formatDate(y, 'Asia/Kolkata', p);
   const day = f('dd-MM-yyyy'), weekday = f('EEEE'), D = {};
   ['loads', 'goods', 'money', 'accounts'].forEach((c) => { D[c] = readCollection(c); });
