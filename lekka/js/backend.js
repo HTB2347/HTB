@@ -1,4 +1,4 @@
-// HT Lekka – connection to Google: sign-in, the database (Firestore), bill photos,
+// Anjana Lekka – connection to Google: sign-in, the database (Firestore), bill photos,
 // downloads and the sale bills in Drive.
 // It hands one `api` object to startLekka() in app.js once the person is signed in.
 import {

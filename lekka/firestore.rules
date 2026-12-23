@@ -1,5 +1,5 @@
 rules_version = '2';
-// HT Lekka database rules (paste into Firebase console → Firestore → Rules).
+// Anjana Lekka database rules (paste into Firebase console → Firestore → Rules).
 // The real e-mail addresses are typed in the console only; this public copy has placeholders.
 service cloud.firestore {
   match /databases/{database}/documents {

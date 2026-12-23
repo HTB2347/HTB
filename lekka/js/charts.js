@@ -1,4 +1,4 @@
-// HT Lekka charts: small, dependency-free charts drawn as HTML/SVG strings.
+// Anjana Lekka charts: small, dependency-free charts drawn as HTML/SVG strings.
 // Every mark carries data-tip (shown by the tooltip below) and, where it makes sense,
 // data-act="openload" so tapping a bar opens that trip.
 const LC = (() => {

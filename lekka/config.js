@@ -1,4 +1,4 @@
-// HT Lekka settings. These values are not secret: Firebase web keys are public by design.
+// Anjana Lekka settings. These values are not secret: Firebase web keys are public by design.
 // Who may open the books is decided by the database rules in Firebase (see firestore.rules), not here.
 window.LEKKA_CONFIG = {
   firebase: {
