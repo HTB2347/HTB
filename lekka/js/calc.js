@@ -27,6 +27,9 @@ const HTC = (() => {
     const margin = Math.round(sv) - Math.round(pv);
     return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), gap: sk - pk, margin, kirayi, brok, profit: margin - kirayi - brok };
   }
+  // An old balance written into the books: it moves the party's balance but no money was paid or received.
+  // Chosen as the type on the Payment form, or an older entry whose note is just "Old balance".
+  const isOld = (m) => m.part === 'Old balance' || /^old balance$/i.test(String(m.note || '').trim());
   const direct = (d) => String(d || '').startsWith(' – '); // broker sold straight to the place, no party in between
   // ledger entries per account, in date order (same order rules as the Excel)
   function ledgers(D) {
@@ -50,7 +53,7 @@ const HTC = (() => {
     }
     for (const m of Object.values(D.money || {})) {
       if (m.type !== 'Paid' && m.type !== 'Received') continue;
-      E.push({ acc: m.acc, section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: m.part + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: m.note || '' });
+      E.push({ acc: m.acc, section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? 'Old balance' : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) && /^old balance$/i.test(String(m.note || '').trim()) ? '' : m.note || '' });
     }
     const by = {};
     for (const e of E) (by[e.acc] = by[e.acc] || []).push(e);
@@ -83,5 +86,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { isOld, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, firmOf, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
