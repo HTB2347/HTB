@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T11:50:00Z';
+const APP_RELEASED = '2026-12-23T12:00:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -934,13 +934,18 @@ function tripsTable() {
 
 let lfilter = '';
 /* ---------- Payments (paid / received) list, with edit ---------- */
-let payfilter = '', payside = 'all', payfrom = '', payto = '', paymode = 'all';
+let payfilter = '', payside = 'all', payfrom = '', payto = '', paymode = 'all', paysort = 'new';
+const PAYSORT = { new: 'Newest first', old: 'Oldest first', high: 'Amount: high to low', low: 'Amount: low to high', party: 'Party name: A to Z' };
 function viewPayments() {
   const all = Object.entries(D.money).filter(([, m]) => m.type === 'Paid' || m.type === 'Received')
     .sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)) || n(b[1].seq) - n(a[1].seq));
   const f = payfilter.toLowerCase().replace(/[\s,₹]/g, ''), fk = payfrom ? HTC.dkey(fromIso(payfrom)) : '', tk = payto ? HTC.dkey(fromIso(payto)) : '';
   const shown = all.filter(([, m]) => (payside === 'all' || m.type === payside) && (paymode === 'all' || (!HTC.isOld(m) && modeOf(m) === paymode)) && (!fk || HTC.dkey(m.date) >= fk) && (!tk || HTC.dkey(m.date) <= tk)
     && (!f || [m.acc, m.section, m.note, m.amount, m.date].join(' ').toLowerCase().replace(/[\s,₹]/g, '').includes(f)));
+  if (paysort === 'old') shown.reverse();
+  else if (paysort === 'high' || paysort === 'low') shown.sort((a, b) => (n(b[1].amount) - n(a[1].amount)) * (paysort === 'high' ? 1 : -1));
+  else if (paysort === 'party') shown.sort((a, b) => a[1].acc.localeCompare(b[1].acc));
+  const byDay = paysort === 'new' || paysort === 'old', byParty = paysort === 'party';
   // Jama left, Karchu right everywhere, like the daybook. Old balances never count: no money moved.
   const sums = (list, mode) => { const t = { Received: 0, Paid: 0 }; for (const [, m] of list) if (!HTC.isOld(m) && (!mode || modeOf(m) === mode)) t[m.type] += n(m.amount); return t; };
   const diff = (v) => (Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : '') + num(Math.abs(v));
@@ -948,19 +953,21 @@ function viewPayments() {
   const modes = ['bank', 'cash'].filter((k) => paymode === 'all' || paymode === k), icon = { bank: '🏦', cash: '💵' };
   const totals = `<div class="card pytot"><div class="pyt pyth"><span>₹</span><span>Jama</span><span>Karchu</span><span>Difference</span></div>${modes.map((k) => totRow(`${icon[k]} ${PMODE[k]}`, sums(shown, k))).join('')}${modes.length > 1 ? totRow('Total', sums(shown), 'pyall') : ''}</div>`;
   const entry = ([id, m]) => { const j = m.type === 'Received', note = m.note && m.note !== m.part && !(HTC.isOld(m) && /^old balance$/i.test(m.note.trim())) ? m.note : '';
-    return `<div class="pye ${j ? 'pyj' : 'pyk'}"><div class="pyw"><b>${esc(m.acc)}</b>${m.section ? `<span class="muted">${esc(m.section)}</span>` : ''}${note ? `<span class="muted">${esc(note)}</span>` : ''}</div><button class="alt" data-act="payedit" data-id="${esc(id)}">✎ Edit</button><div class="pya"><i>${j ? 'Jama' : 'Karchu'}</i><b>${inr(m.amount)}</b></div></div>`; };
+    return `<div class="pye ${j ? 'pyj' : 'pyk'}"><div class="pyw"><b>${byParty ? esc(m.date) : esc(m.acc)}</b>${byDay || byParty ? '' : `<span class="muted">${esc(m.date)} · ${HTC.isOld(m) ? 'Old balance (not counted)' : icon[modeOf(m)] + ' ' + PMODE[modeOf(m)]}</span>`}${m.section ? `<span class="muted">${esc(m.section)}</span>` : ''}${note ? `<span class="muted">${esc(note)}</span>` : ''}</div><button class="alt" data-act="payedit" data-id="${esc(id)}">✎ Edit</button><div class="pya"><i>${j ? 'Jama' : 'Karchu'}</i><b>${inr(m.amount)}</b></div></div>`; };
   const part = (title, list, t) => (list.length ? `<div class="pys"><b>${title}</b>${t ? `<span>Jama <b class="dsj">${inr(t.Received)}</b></span><span>Karchu <b class="dsk">${inr(t.Paid)}</b></span>` : '<span>not counted</span>'}</div>${list.map(entry).join('')}` : '');
-  const days = new Map(); for (const e of shown) { const d = e[1].date; if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
-  // One card per day, bank entries together and cash entries together, to tick against the passbook and the cash box.
-  const dayCard = ([d, list]) => { const wd = new Date(toIso(d) + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+  const days = new Map(); for (const e of shown) { const d = byParty ? e[1].acc : e[1].date; if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
+  // One card per day (or per party when sorted by party), bank entries together and cash entries together, to tick against the passbook and the cash box.
+  const dayCard = ([d, list]) => { const wd = byParty ? '' : new Date(toIso(d) + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long' });
     return `<div class="card pyday"><h3>${esc(d)} <span class="muted">${wd === 'Invalid Date' ? '' : wd}</span></h3>${modes.map((k) => part(`${icon[k]} ${PMODE[k]}`, list.filter(([, m]) => !HTC.isOld(m) && modeOf(m) === k), sums(list, k))).join('')}${part('Old balance', list.filter(([, m]) => HTC.isOld(m)))}</div>`; };
+  const sortSel = `<label for="paysort">Sort</label><select id="paysort" data-act="paysort" style="margin-bottom:12px">${Object.entries(PAYSORT).map(([k, t]) => `<option value="${k}" ${paysort === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const seg = `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['all', 'All'], ['Received', 'Jama'], ['Paid', 'Karchu']].map(([k, t]) => `<button class="${payside === k ? 'on' : ''}" data-act="payside" data-v="${k}">${t}</button>`).join('')}</div>`;
   return `<h2>Payments</h2>
-   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} entries, newest first${shown.some(([, m]) => HTC.isOld(m)) ? ' (old balances not counted)' : ''}</p>
+   <p class="muted" style="margin:0 0 10px">${shown.length === all.length ? all.length : shown.length + ' of ' + all.length} entries${shown.some(([, m]) => HTC.isOld(m)) ? ' (old balances not counted)' : ''}</p>
    ${totals}
    ${seg}<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px">${[['bank', '🏦 Bank'], ['cash', '💵 Cash']].map(([k, t]) => `<button class="${paymode === k ? 'on' : ''}" data-act="paymode" data-v="${k}">${t} (${all.filter(([, m]) => !HTC.isOld(m) && modeOf(m) === k).length})</button>`).join('')}</div><input placeholder="Search party, amount or note" data-act="payfilter" value="${esc(payfilter)}" style="margin-bottom:8px">
    <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px"><div><label>From</label><input type="date" data-act="payfrom" value="${esc(payfrom)}"></div><div><label>To</label><input type="date" data-act="payto" value="${esc(payto)}"></div></div>
-   ${[...days].map(dayCard).join('') || '<div class="card"><p class="muted">No payment matches.</p></div>'}`;
+   ${sortSel}
+   ${(byDay || byParty ? [...days].map(dayCard).join('') : shown.length ? `<div class="card pyday">${shown.map(entry).join('')}</div>` : '') || '<div class="card"><p class="muted">No payment matches.</p></div>'}`;
 }
 function showPayEdit(id) {
   const m = D.money[id]; if (!m) return;
@@ -1147,6 +1154,7 @@ document.addEventListener('change', (ev) => {
   if (t.id === 'dsdate' && t.value) { dsDate = fromIso(t.value); render(); }
   if (t.dataset.act === 'dsort') { dsort = t.value; render(); }
   if (t.dataset.act === 'payfrom') { payfrom = t.value; render(); }
+  if (t.dataset.act === 'paysort') { paysort = t.value; render(); }
   if (t.dataset.act === 'payto') { payto = t.value; render(); }
   if (t.dataset.act === 'ritem') { ritem = t.value; render(); }
   if (t.dataset.act === 'ptrips') { ptrips = +t.value; render(); }
