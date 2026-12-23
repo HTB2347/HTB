@@ -318,3 +318,10 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .pya i{font-style:normal;font-weight:700;font-size:15px;padding:4px 10px;border-radius:7px;background:var(--ok);color:var(--paper);line-height:1.2}
 .pyk .pya i{background:var(--bad)}
 .pya b{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
+/* Which firm an entry belongs to, and the comparison table */
+.ftag{display:inline-block;font-style:normal;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:6px;margin-right:5px;vertical-align:1px}
+.ftag.fa{background:var(--g2);color:var(--g)}
+.ftag.fh{background:var(--s2);color:var(--s)}
+.pyw .ftag{align-self:flex-start;margin:2px 0}
+.fcmp td,.fcmp th{padding:8px 4px}
+.fcmp .fcs td{font-weight:700;color:var(--g);padding-top:14px}
