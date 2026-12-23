@@ -146,7 +146,7 @@ function viewFirmDash() {
 function tripRow(L, br) {
   const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
   const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || 'No sale line';
-  const bills = (L.sale_bills || []).map((b) => b.no).join(', ');
+  const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', '); // ATC/23DEC26/001 shows as 001 here
   return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>TRIP</small>${esc(L.no)}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
 }
 function viewMore() {
