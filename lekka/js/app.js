@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T05:12:47Z';
+const APP_RELEASED = '2026-12-23T08:40:52Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -109,7 +109,7 @@ function tripRow(L, br) {
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'trips, bills, sales, payments ›')}${row('#daysheet', '☰', 'Day sheet', 'like the daybook ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#vehicles', '⛟', 'Vehicles')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#payments', '₹', 'Payments', 'paid & received ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -1040,6 +1040,49 @@ async function downloadStock() {
   toast('Stock register saved');
 }
 
+/* ---------- Day sheet (More › Day sheet): one day's entries laid out like a page of the paper daybook ---------- */
+// Read only, filled from the trips, goods and payments already saved. Each entry in the order Saketh writes it:
+// folio/ broker, party, delivered to, item with Jama or Karchu, weight and rate, lorry number.
+// Details in the middle; the final amount goes in the left column for Jama and the right column for Karchu.
+let dsDate = '';
+function dayEntries() {
+  const by = {}, add = (date, e) => { if (date) (by[date] = by[date] || []).push(e); };
+  for (const L of loadsSorted()) {
+    for (const x of L.sales || []) { const [party, to] = saleDet(x); add(L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', amount: HTC.lineValue(x), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    for (const x of L.purchases || []) { const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', amount: HTC.lineValue(x), extra: n(x.extra), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+  }
+  for (const g of Object.values(D.goods)) { const [party, to] = splitDet(g.section); add(g.date, { acc: g.acc, party, to, what: g.part, side: g.side === 'J' ? 'Jama' : 'Karchu', amount: HTC.r2(n(g.qty) * n(g.rate)), qty: n(g.qty), unit: g.unit || '', rate: n(g.rate) }); }
+  for (const m of Object.values(D.money).sort((a, b) => n(a.seq) - n(b.seq))) {
+    if (m.type !== 'Paid' && m.type !== 'Received') continue;
+    const [party, to] = splitDet(m.section);
+    add(m.date, { acc: m.acc, party, to, what: m.part || m.type, side: m.type === 'Received' ? 'Jama' : 'Karchu', amount: n(m.amount), mode: PMODE[modeOf(m)] });
+  }
+  return by;
+}
+const dsAmt = (v) => (Math.round(n(v)) ? num(v) : '');
+function daySheetEntry(e) {
+  const rate = e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>';
+  const calc = e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
+  const amt = e.load && !(e.kg && e.rate) ? '' : dsAmt(e.amount);
+  const body = `<span class="dsm"><b>${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/ ${esc(e.acc)}</b>${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span></span>
+    <span class="dsa dsj">${e.side === 'Jama' ? amt : ''}</span><span class="dsm">${calc}</span><span class="dsa dsk">${e.side === 'Karchu' ? amt : ''}</span>
+    ${e.load ? `<span class="dsm">${e.extra ? `<span>mamulu/hamali ${e.extra > 0 ? '+' : '−'}${num(Math.abs(e.extra))}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
+  return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
+}
+function viewDaySheet() {
+  const by = dayEntries(), days = Object.keys(by).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b)));
+  const d = dsDate || (by[TODAY] ? TODAY : days[days.length - 1] || TODAY), k = HTC.dkey(d), E = by[d] || [];
+  const prev = days.filter((x) => HTC.dkey(x) < k).pop(), next = days.find((x) => HTC.dkey(x) > k);
+  const day = new Date(toIso(d) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+  // Adds the rounded amounts, so the total always matches the figures shown on the page.
+  const tot = (side) => E.reduce((t, e) => t + (e.side === side && !(e.load && !(e.kg && e.rate)) ? Math.round(n(e.amount)) : 0), 0);
+  const step = (to, t, l) => `<button class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
+  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Day sheet</h2>
+    <div class="row dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(toIso(d))}">${step(next, '›', 'Later day')}</div>
+    <div class="dspage"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm">${esc(day)} <b>${esc(d)}</b></span><b class="dsa dsk">Karchu</b></div>${E.map(daySheetEntry).join('') || '<div class="dse"><span class="dsm muted">Nothing written on this day.</span></div>'}
+    <div class="dse dstot"><b class="dsa dsj">${dsAmt(tot('Jama')) || '0'}</b><b class="dsm">Total</b><b class="dsa dsk">${dsAmt(tot('Karchu')) || '0'}</b></div></div>`;
+}
+
 /* ---------- render + events ---------- */
 function fitKpis() {
   for (const v of document.querySelectorAll('.kpi .v')) { let f = 24; v.style.fontSize = f + 'px'; while (v.scrollWidth > v.clientWidth && f > 11) { f -= 1; v.style.fontSize = f + 'px'; } }
@@ -1047,7 +1090,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -1057,7 +1100,7 @@ function render() {
   if (FO && tab !== 'pending' && !(tab === 'parties' && openParty === FO.acc)) FO = null;
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO) busy = false;
   const back = ['bills', 'vehicles', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : viewDash());
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -1083,6 +1126,7 @@ document.addEventListener('change', (ev) => {
   if (t.classList && t.classList.contains('accpick')) { const inp = t.previousElementSibling; if (inp && t.value) { inp.value = t.value; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } t.value = ''; return; }
   if (t.tagName === 'INPUT' && t.getAttribute('list') === 'accs') { const c = canonAcc(t.value); if (c !== t.value) { t.value = c; t.dispatchEvent(new Event('input', { bubbles: true })); } }
   if (t.dataset.m === 'kind') render();
+  if (t.id === 'dsdate' && t.value) { dsDate = fromIso(t.value); render(); }
   if (t.dataset.act === 'dsort') { dsort = t.value; render(); }
   if (t.dataset.act === 'payfrom') { payfrom = t.value; render(); }
   if (t.dataset.act === 'payto') { payto = t.value; render(); }
@@ -1153,6 +1197,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'fosave') await saveFolio();
     else if (a === 'back') { openParty = null; render(); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
+    else if (a === 'dsday') { dsDate = b.dataset.v; render(); }
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();

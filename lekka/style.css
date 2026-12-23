@@ -279,3 +279,16 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .foedit{padding:12px 0;border-bottom:1px solid var(--line2)}
 .foedit .row{margin-top:8px}
 .foedit input{flex:1;min-width:0}
+/* Day sheet: a page of the paper daybook. Every line is --dl high, so the text sits on the ruled lines. */
+.dsnav{flex-wrap:nowrap;max-width:640px;margin-bottom:10px}
+.dspage{--dl:32px;--ac:clamp(82px,22%,130px);--rule:light-dark(#c9d8e6,#2c3a45);--mar:light-dark(#d9837b,#8a4a44);max-width:640px;background:linear-gradient(90deg,transparent var(--ac),var(--mar) var(--ac),var(--mar) calc(var(--ac) + 1px),transparent calc(var(--ac) + 1px)),linear-gradient(270deg,transparent var(--ac),var(--mar) var(--ac),var(--mar) calc(var(--ac) + 1px),transparent calc(var(--ac) + 1px)),repeating-linear-gradient(transparent 0 calc(var(--dl) - 1px),var(--rule) calc(var(--dl) - 1px) var(--dl)),light-dark(#fffdf6,#1c1b17);border-radius:6px;box-shadow:0 0 0 1px var(--line);line-height:var(--dl);overflow:hidden}
+.dspage .dse{display:grid;grid-template-columns:var(--ac) minmax(0,1fr) var(--ac);width:100%;min-height:0;margin:0;padding:0 0 var(--dl);background:transparent;color:var(--ink);border-radius:0;font-size:15px;line-height:var(--dl);font-weight:400;text-align:left}
+.dsm{grid-column:2;padding:0 6px 0 10px;overflow-wrap:anywhere}
+.dsm>span:not(.dswait),.dsm>b:first-child{display:block}
+.dshead .dsm{text-align:center}.dshead .dsm>b{display:inline;white-space:nowrap}
+.dsa{padding:0 8px;text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dsa.dsj{grid-column:1}.dsa.dsk{grid-column:3}
+.dsm i{font-style:normal;font-weight:600}
+.dsj{color:var(--ok)}.dsk,.dswait{color:var(--bad)}
+.dstot .dsm{text-align:center}
+.dstot .dsa{box-shadow:inset 0 1px var(--ink),inset 0 -2px var(--ink)}
