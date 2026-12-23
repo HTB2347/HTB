@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T14:11:00Z';
+const APP_RELEASED = '2026-12-23T14:32:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -150,8 +150,8 @@ function addPickers() {
     inp.after(sel);
   }
 }
-let goneNo = 0; // highest number among deleted trips: they stay in the database, so their numbers are never used again
-const nextNo = () => Math.max(goneNo, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
+// Next number after the last trip. A deleted last trip frees its number (Saketh 23-12); newTrip keeps a copy of the deleted one.
+const nextNo = () => Math.max(0, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
 const uid = () => '-' + Math.random().toString(36).slice(2, 6);
 const loadsSorted = () => Object.values(D.loads).sort((a, b) => n(a.no) - n(b.no));
 
@@ -371,7 +371,13 @@ function deleteTripHtml(L) {
 // Nothing is erased: the trip is only marked removed, so it can be brought back.
 async function deleteTrip() {
   const no = String(F.no), old = D.loads[no]; if (!old) return toast('This trip is already deleted');
-  await db.doc('loads/' + no).update({ removed: true, removedOn: TODAY }); delete D.loads[no]; goneNo = Math.max(goneNo, n(no));
+  const mine = (l) => String(l.load) === no, linked = Object.entries(D.bills).filter(([, b]) => (b.links || []).some(mine));
+  await db.doc('loads/' + no).update({ removed: true, removedOn: TODAY, ...(linked.length ? { removedLinks: linked.map(([bill, b]) => ({ bill, links: b.links.filter(mine) })) } : {}) }); delete D.loads[no];
+  // Its purchase bills stay with the mill but let go of the trip number, so a new trip with this number does not pick them up.
+  for (const [id, b] of linked) {
+    const ch = { links: b.links.filter((l) => !mine(l)) }, acc = billParty(b); if (acc && !b.acc) ch.acc = acc;
+    await db.doc('bills/' + id).update(ch); D.bills[id] = { ...b, ...ch };
+  }
   await addLog(`Load #${no} ${old.lorry || ''}`.trim(), 'Load deleted', loadDesc(old), 'Deleted');
   toast(`Trip #${no} deleted`); F = null; NB = null; mode = 'entry'; busy = false; location.hash = '#trips'; render();
 }
@@ -1285,7 +1291,7 @@ function tidy(c, v) {
 }
 for (const c of Object.keys(D)) {
   db.collection(c).onSnapshot((snap) => {
-    const m = {}; for (const d of snap.docs) { const v = tidy(c, d.data()); if (v.removed && (c === 'bills' || c === 'loads')) { if (c === 'loads') goneNo = Math.max(goneNo, n(v.no)); continue; } m[d.id] = v; } D[c] = m; /* removed bills and trips stay in the database, hidden here */ loaded.add(c);
+    const m = {}; for (const d of snap.docs) { const v = tidy(c, d.data()); if (v.removed && (c === 'bills' || c === 'loads')) continue; m[d.id] = v; } D[c] = m; /* removed bills and trips stay in the database, hidden here */ loaded.add(c);
     if (c === 'loads') setTimeout(() => tryWaiting(), 400);
     if (!busy) render(); else soft();
   }, (e) => { console.warn('Could not read ' + c, e); loaded.add(c); render(); toast('Could not read ' + c + ': ' + (e.code || e.message)); });
