@@ -46,6 +46,7 @@ async function written(p) {
 }
 const touch = () => written(setDoc(doc(fs, 'meta/updated'), { at: new Date().toISOString() }));
 const snapOf = (s) => ({ id: s.id, exists: s.exists(), data: () => s.data() });
+const goneCopy = (no) => doc(fs, `loads/${no}-deleted-${Date.now().toString(36)}`);
 const db = {
   doc(path) {
     const ref = doc(fs, path);
@@ -60,6 +61,8 @@ const db = {
   collection(name) {
     return { onSnapshot: (ok, bad) => onSnapshot(collection(fs, name), ok, bad) };
   },
+  // A deleted trip can give its number to a new one. The deleted trip is first copied to loads/<no>-deleted-<time>, so nothing is lost.
+  // (A trip marked renumberedTo is only the empty place of a trip that now has another number: no copy needed.)
   // New trip: the database picks the number, so two phones saving at once never get the same trip #.
   async newTrip(L, start) {
     let no = start;
@@ -67,12 +70,17 @@ const db = {
       no = await runTransaction(fs, async (tx) => {
         for (let k = start; k < start + 50; k++) {
           const ref = doc(fs, 'loads/' + k);
-          if (!(await tx.get(ref)).exists()) { tx.set(ref, { ...L, no: k }); return k; }
+          const s = await tx.get(ref), old = s.exists() ? s.data() : null;
+          if (old && !old.removed) continue;
+          if (old && !old.renumberedTo) tx.set(goneCopy(k), old);
+          tx.set(ref, { ...L, no: k }); return k;
         }
         throw new Error('no free trip number');
       });
     } catch (e) {
       if (navigator.onLine) throw e;
+      const s = await getDoc(doc(fs, 'loads/' + no)).catch(() => null), old = s && s.exists() ? s.data() : null;
+      if (old && old.removed && !old.renumberedTo) await written(setDoc(goneCopy(no), old));
       await written(setDoc(doc(fs, 'loads/' + no), { ...L, no })); // offline: next number on this phone
     }
     L.no = no; await touch(); return no;
