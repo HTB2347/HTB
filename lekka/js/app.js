@@ -956,6 +956,7 @@ function showPayEdit(id) {
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button></div>
    <div class="card"><h3>${HTC.isOld(m) ? 'Edit old balance' : 'Edit payment'}</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${HTC.isOld(m) ? 'Old balance (' + (m.type === 'Paid' ? 'Karchu' : 'Jama') + ')' : m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
    <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" value="${esc(m.amount)}"></div></div>
+   <label>Jama or Karchu</label><div id="pe-side" data-v="${esc(m.type)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${[['Received', 'Jama'], ['Paid', 'Karchu']].map(([k, t]) => `<button type="button" class="${m.type === k ? 'on' : ''}" data-act="peside" data-v="${k}">${t}</button>`).join('')}</div>
    <div id="pe-mode" data-v="${modeOf(m)}"${HTC.isOld(m) ? ' hidden' : ''}>${modeSeg(modeOf(m), 'pemode')}</div>
    <label>Note</label><input id="pe-note" value="${esc(m.note || '')}">
    <div class="row" style="margin-top:12px"><button class="warn" data-act="paysave" data-id="${esc(id)}">Save changes</button><button class="ghost" data-act="closeload">Cancel</button></div>
@@ -964,11 +965,14 @@ function showPayEdit(id) {
 }
 async function savePay(id) {
   const m = D.money[id]; if (!m) return;
-  const date = fromIso($('#pe-date').value), amount = n(String($('#pe-amt').value).replace(/,/g, '')), note = $('#pe-note').value.trim(), mode = $('#pe-mode').dataset.v || '';
+  const date = fromIso($('#pe-date').value), amount = n(String($('#pe-amt').value).replace(/,/g, '')), note = $('#pe-note').value.trim(), mode = $('#pe-mode').dataset.v || '', type = $('#pe-side').dataset.v;
   if (!date || !amount) return toast('Fill date and amount');
   const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']); if (mode !== modeOf(m)) ch.push(['bank/cash', PMODE[modeOf(m)], PMODE[mode]]);
+  if (type !== m.type) ch.push(['jama/karchu', m.type === 'Paid' ? 'Karchu' : 'Jama', type === 'Paid' ? 'Karchu' : 'Jama']);
   if (!ch.length) { document.querySelector('.loadview')?.remove(); return toast('No change'); }
-  const doc = { ...m, date, amount, note }; if (HTC.isOld(m)) doc.part = 'Old balance'; else if (mode) doc.mode = mode; // stays an old balance when its description changes
+  const doc = { ...m, date, amount, note, type };
+  if (type !== m.type && Object.values(MTYPES).some(([t, p]) => t === m.type && p === m.part) && /^(Paid|Received) \(/.test(m.part)) doc.part = MTYPES[type][1]; // "Received (…)" becomes "Paid (…)" and back
+  if (HTC.isOld(m)) doc.part = 'Old balance'; else if (mode) doc.mode = mode; // stays an old balance when its description changes
   await db.doc('money/' + id).set(doc); D.money[id] = doc;
   await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} edited (${ch.map((c) => c[0]).join(', ')})`, ch.map((c) => c[1]).join(' · '), ch.map((c) => c[2]).join(' · '));
   document.querySelector('.loadview')?.remove(); toast('Payment updated'); render();
@@ -1165,6 +1169,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'gomore') location.hash = '#more';
     else if (a === 'paymode') { paymode = paymode === b.dataset.v ? 'all' : b.dataset.v; render(); } // tap again to show both
     else if (a === 'mmode') { if (M) M.mode = b.dataset.v; render(); }
+    else if (a === 'peside') { const w = $('#pe-side'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'pemode') { const w = $('#pe-mode'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'paysave') await savePay(b.dataset.id);
     else if (a === 'openload') showLoad(b.dataset.no);
