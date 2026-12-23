@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T14:42:00Z';
+const APP_RELEASED = '2026-12-23T16:03:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -713,16 +713,16 @@ const loadScript = (src, ready) => {
   return loadScript.p[src];
 };
 /* ---------- Party statement PDF ---------- */
-async function ledgerPdf(acc) {
-  const btn = $('#pdfbtn'); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
+async function ledgerPdf(acc, after) {
+  const btn = $(after ? '#pdfbtn2' : '#pdfbtn'), label = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
   try {
     await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
     await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
-    const blob = await ST.pdf(acc, D, esc, TODAY);
-    await downloads.save({ filename: `Statement - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`, data: blob });
+    const blob = await ST.pdf(acc, D, esc, TODAY, after);
+    await downloads.save({ filename: `Statement${after ? ' after settlement' : ''} - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`, data: blob });
     toast('PDF ready');
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
-  if (btn) { btn.disabled = false; btn.textContent = 'Statement PDF'; }
+  if (btn) { btn.disabled = false; btn.textContent = label; }
 }
 /* ---------- All-parties balance PDF (follows the Parties filter and search) ---------- */
 const PSIDE = { all: 'All parties', Dr: 'Karchu – parties owe us', Cr: 'Jama – we owe parties', Nil: 'Settled parties' };
@@ -781,10 +781,11 @@ function viewParties() {
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
     const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
+    const settled = x.rows.some((e) => e.settle); // a party with a settlement also gets a PDF of only what came after it
     const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${folioForm(x.acc)}</div>` : ''}
      <div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
      <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${sb}
-     ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>`;
+     ${downloads ? `<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF${settled ? ' – whole account' : ''}</button>${settled ? ` <button data-act="ledgerpdf" data-v="after" id="pdfbtn2" class="wide alt">Statement PDF – after settlement</button>` : ''}` : ''}</div>`;
     if (ltab === 'bills') return lhead + lseg + partyBillsHtml(x.acc);
     return lhead + lseg + `${chips}
      <div class="card scroll ldesk" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
@@ -1261,7 +1262,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
     else if (a === 'dsday') { dsDate = b.dataset.v; render(); }
     else if (a === 'vback') { openVeh = null; render(); }
-    else if (a === 'ledgerpdf') await ledgerPdf(openParty);
+    else if (a === 'ledgerpdf') await ledgerPdf(openParty, b.dataset.v === 'after');
     else if (a === 'partiespdf') await partiesPdf();
     else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`]);
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, plfilter ? `Parties matching "${plfilter}"` : 'All parties'), `Purchase bills to come - ${TODAY}.pdf`]);
