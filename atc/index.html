@@ -919,7 +919,7 @@ function build(B,edited){
 const fname=(inv,ed)=>String(inv||'bill').replace(/[^\w-]+/g,'_')+(ed?'-EDITED':'')+'.pdf';
 
 /* ---------- server (Google Apps Script) ---------- */
-// GitHub version: everything is kept in Google (Drive folder "ATC sales bills" + sheet "ATC bill data")
+// GitHub version: everything is kept in Google (Drive folder "Anjana new bills" + sheet "ATC bill data")
 // through our own Apps Script. Lessons from the Hanuman app are built in:
 //  - one request id per bill, so a lost reply gives back the SAME number (no skipped / double numbers)
 //  - the bill is kept on the phone until Drive confirms, and goes up by itself later if the internet drops
@@ -961,7 +961,7 @@ async function load(force){
   if(loading)return loading;
   if(!force&&Date.now()-lastLoad<20000)return;
   loading=(async()=>{try{const j=await api('load',{},25000);lastLoad=Date.now();
-      const d={parties:j.parties||[],bills:(j.bills||[]).map(b=>({...b,_id:b._id}))};lsSet(LS.cache,d);applyData(d);setChip('cDb','on','Invoice numbers are given automatically');setChip('cDr','on','Bills are saved to ATC sales bills')}
+      const d={parties:j.parties||[],bills:(j.bills||[]).map(b=>({...b,_id:b._id}))};lsSet(LS.cache,d);applyData(d);setChip('cDb','on','Invoice numbers are given automatically');setChip('cDr','on','Bills are saved to Anjana new bills')}
     catch(e){if(!bills.length&&!parties.length)setChip('cDb','off','Could not reach the server: '+e.message)}
     finally{loading=null}})();
   return loading;
@@ -1037,7 +1037,7 @@ $('pc').onclick=async()=>{
     closeSheet('pv');
     lastDone={d,fn,inv:B.inv};
     $('dnh').textContent=edited?'Bill corrected':'Bill made';$('dnn').textContent=B.inv;
-    stepState('s1','', 'Saving to Google Drive (ATC sales bills)');stepState('s2','sk','PDF is ready');
+    stepState('s1','', 'Saving to Google Drive (Anjana new bills)');stepState('s2','sk','PDF is ready');
     $('dnp').disabled=true;$('dn').classList.add('open');$('dnx').disabled=true;
     let ok=false;
     if(kept)ok=await flushQueue();
@@ -1055,12 +1055,12 @@ $('dnp').onclick=async()=>{if(!lastDone)return;try{const r=await deliver(lastDon
 $('dnx').onclick=()=>{$('dn').classList.remove('open');resetForm();window.scrollTo({top:0,behavior:'smooth'});toast(lastDone?'Bill '+lastDone.inv+' done. Ready for the next lorry.':'Ready')};
 
 /* ---------- earlier bills ---------- */
-function renderHist(){
+function renderHist(){ // the closed firm's bills are not listed; they still count in the numbering (oldLast)
   const q=$('hs').value.trim().toLowerCase(),box=$('hvb');
-  const L=bills.filter(b=>b.inv&&(!q||[b.inv,b.party,b.vn].join(' ').toLowerCase().includes(q)));
+  const L=bills.filter(b=>b.inv&&firmOfBill(b.f).gst===firm.gst&&(!q||[b.inv,b.party,b.vn].join(' ').toLowerCase().includes(q)));
   if(!L.length){box.innerHTML='<div class="wn">'+(q?'No bill matches.':'No bills yet. Bills you make will show here.')+'</div>';return}
   box.innerHTML=L.slice(0,80).map((b,i)=>{const dr=b.edits?b.driveEdited:b.drive;
-    return '<div class="hi" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(b.edits?'<span class="tag ed">Corrected</span>':'')+(firmOfBill(b.f).gst!==firm.gst?'<span class="tag ed">Old firm</span>':'')+
+    return '<div class="hi" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(b.edits?'<span class="tag ed">Corrected</span>':'')+
     (b.waiting?'<span class="tag no">Waiting for internet</span>':dr?'<span class="tag ok">In Drive</span>':'<span class="tag no">Not in Drive</span>')+
     '<div class="pt">'+esc(b.party||'—')+'</div><div class="meta">'+esc(dIn(b.dt))+(b.vn?' · '+esc(b.vn):'')+' · '+esc(b.qtl)+' Qtl</div></div>'+
     '<div class="amt">Rs. '+fmt(b.amt)+'</div><div class="acts">'+

@@ -14,3 +14,5 @@ It runs in whichever Google account you set it up in. On first run it makes an "
 After a change to Code.gs: go to **Deploy > Manage deployments**, then Edit (pencil), set the version to *New version*, and Deploy. The URL stays the same.
 
 The sheet "ATC bill data" has one row per bill or party. Don't edit it by hand while someone is making a bill.
+
+On 23 Dec 2026 the folder was renamed in Drive to "Anjana new bills", and the closed firm's bills 001 to 004 go in "Anjana old bills". The script finds its folder by ID, so the rename needs no redeploy. Keep "ATC bill data" in "Anjana new bills".
