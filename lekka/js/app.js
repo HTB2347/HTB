@@ -968,7 +968,7 @@ async function savePay(id) {
   if (!date || !amount) return toast('Fill date and amount');
   const ch = []; if (date !== m.date) ch.push(['date', m.date, date]); if (amount !== n(m.amount)) ch.push(['amount', inr(m.amount), inr(amount)]); if (note !== (m.note || '')) ch.push(['note', m.note || '–', note || '–']); if (mode !== modeOf(m)) ch.push(['bank/cash', PMODE[modeOf(m)], PMODE[mode]]);
   if (!ch.length) { document.querySelector('.loadview')?.remove(); return toast('No change'); }
-  const doc = { ...m, date, amount, note }; if (mode && !HTC.isOld(m)) doc.mode = mode;
+  const doc = { ...m, date, amount, note }; if (HTC.isOld(m)) doc.part = 'Old balance'; else if (mode) doc.mode = mode; // stays an old balance when its description changes
   await db.doc('money/' + id).set(doc); D.money[id] = doc;
   await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} edited (${ch.map((c) => c[0]).join(', ')})`, ch.map((c) => c[1]).join(' · '), ch.map((c) => c[2]).join(' · '));
   document.querySelector('.loadview')?.remove(); toast('Payment updated'); render();
@@ -1056,7 +1056,7 @@ function dayEntries() {
   for (const m of Object.values(D.money).sort((a, b) => n(a.seq) - n(b.seq))) {
     if (m.type !== 'Paid' && m.type !== 'Received') continue;
     const [party, to] = splitDet(m.section);
-    add(m.date, { acc: m.acc, party, to, what: HTC.isOld(m) ? 'Old balance' : m.part || m.type, side: m.type === 'Received' ? 'Jama' : 'Karchu', amount: n(m.amount), old: HTC.isOld(m), mode: HTC.isOld(m) ? '' : PMODE[modeOf(m)] });
+    add(m.date, { acc: m.acc, party, to, what: HTC.isOld(m) ? HTC.oldName(m) : m.part || m.type, side: m.type === 'Received' ? 'Jama' : 'Karchu', amount: n(m.amount), old: HTC.isOld(m), mode: HTC.isOld(m) ? '' : PMODE[modeOf(m)] });
   }
   return by;
 }
