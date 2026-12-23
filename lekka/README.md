@@ -7,6 +7,7 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 - **Data:** Cloud Firestore, project `ht-lekka`. A copy stays on the phone, so it opens and saves offline.
 - **Bill photos:** stored in Firestore (`photos`), shrunk to under 1 MB.
 - **Read bill photo:** Gemini through Firebase AI Logic (free tier), protected by App Check.
+- **Day sheet by e-mail:** `apps-script/DaySheet.gs` mails yesterday's day sheet around 5 AM IST. The addresses are in the script property `DAYSHEET_TO`, not in this public repo.
 - **Sale bills in Drive + nightly backup:** `apps-script/Code.gs`, an Apps Script in the business Google account.
   Backups go to the Drive folder "Anjana Lekka backups" every night at 23:00 IST.
 
@@ -21,5 +22,5 @@ No ledger data is ever committed here: this repository is public.
 | `js/calc.js` | balances, profit, stock |
 | `js/statement.js` | party statements (PDF) |
 | `firestore.rules` | who may read/write (template; real e-mails only in Firebase) |
-| `apps-script/` | Drive helper and nightly backup |
+| `apps-script/` | Drive helper, nightly backup, day sheet e-mail |
 | `vendor/` | Firebase, pdf.js, jsPDF, html2canvas (self-hosted) |
