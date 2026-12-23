@@ -178,8 +178,8 @@ a{color:var(--acc)}a.btn{text-decoration:none}.up::placeholder{text-transform:no
 <div class="f s"><label for="inv">Invoice no.</label><input id="inv" readonly placeholder="Auto on confirm"></div>
 <div class="f"><label for="dt">Date</label><input id="dt" type="date"></div>
 <div class="f"><label for="mt">Mode of transport</label><input id="mt" value="Road"></div>
-<div class="f"><label for="vp">Saved vehicle</label><select id="vp"><option value="">No saved vehicles yet</option></select></div>
-<div class="f"><label for="vn">Lorry no.</label><input id="vn" class="up" autocomplete="off" placeholder="TS 04 AB 1234"></div>
+<div class="f s"><label for="vp">Saved vehicle</label><select id="vp"><option value="">No saved vehicles yet</option></select></div>
+<div class="f s"><label for="vn">Lorry no.</label><input id="vn" class="up" autocomplete="off" placeholder="Or type a new one, TS 04 AB 1234"></div>
 <div class="f s"><label for="dth">Despatch through</label><input id="dth" class="up" autocomplete="off" placeholder="Transport or driver name"></div>
 </div></section>
 
@@ -698,7 +698,7 @@ $('vn').addEventListener('blur',()=>{$('vn').value=fmtVeh($('vn').value);syncVeh
  * The list is every lorry number on the bills, last used first. It needs no storage of its own: a new number is
  * saved with its bill, reaches every phone, and a wrong number leaves the list when its bill is corrected. */
 function fillVeh(){const L=[...new Set(bills.map(b=>fmtVeh(b.vn)).filter(Boolean))],sel=$('vp');
-  sel.innerHTML='<option value="">'+(L.length?'Choose ('+L.length+')':'No saved vehicles yet')+'</option>'+L.map(v=>'<option>'+esc(v)+'</option>').join('');syncVeh()}
+  sel.innerHTML='<option value="">'+(L.length?'Choose a saved vehicle ('+L.length+')':'No saved vehicles yet')+'</option>'+L.map(v=>'<option>'+esc(v)+'</option>').join('');syncVeh()}
 function syncVeh(){const v=fmtVeh($('vn').value),sel=$('vp');sel.value=v;if(sel.selectedIndex<0)sel.value=''} // the dropdown always shows what is in the box
 $('vn').addEventListener('input',syncVeh);
 $('vp').addEventListener('change',()=>{if($('vp').value)$('vn').value=$('vp').value;else syncVeh()});
