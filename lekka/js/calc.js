@@ -15,16 +15,18 @@ const HTC = (() => {
   const firmOfLoad = (L) => firmOf(L.date, L.firm);
   const firmOfBill = (b, D) => { const L = (b.links || []).map((l) => (D.loads || {})[String(l.load)]).find(Boolean); return firmOf(b.date, b.firm || (L ? firmOfLoad(L) : '')); };
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
+  const perTon = (kg) => (kg >= 5500 ? 800 : 500); // kirayi estimate, ₹ per tonne: lorry or small vehicle
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
   // ---- Godown. A purchase line with `gd` was unloaded into the godown, a sale line with `gd` was loaded out of it.
-  // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, rate, note } }.
+  // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, bags, rate, note } }.
+  // G also holds the godown's expenses: { side: 'exp', date, kind, amount, note }.
   // All movements, oldest first; on one day the unloads come before the loads.
   function godownMoves(loads, G, item) {
     const M = [];
     for (const L of Object.values(loads || {})) for (const [side, lines] of [['in', L.purchases], ['out', L.sales]]) for (const x of lines || []) {
-      if (x.gd) M.push({ side, date: (side === 'in' && x.date) || L.date, item: L.item, kg: n(x.kg), value: n(x.rate) ? lineValue(x) : 0, acc: x.acc, detail: x.detail || '', lorry: L.lorry || '', load: L.no, line: x });
+      if (x.gd) M.push({ side, date: (side === 'in' && x.date) || L.date, item: L.item, kg: n(x.kg), bags: n(x.bags), value: n(x.rate) ? lineValue(x) : 0, acc: x.acc, detail: x.detail || '', lorry: L.lorry || '', load: L.no, line: x });
     }
-    for (const [id, e] of Object.entries(G || {})) if (e && !e.removed) M.push({ side: e.side, date: e.date, item: e.item, kg: n(e.kg), value: r2(n(e.kg) * n(e.rate) / 100), note: e.note || '', id });
+    for (const [id, e] of Object.entries(G || {})) if (e && !e.removed && e.side !== 'exp') M.push({ side: e.side, date: e.date, item: e.item, kg: n(e.kg), bags: n(e.bags), value: r2(n(e.kg) * n(e.rate) / 100), note: e.note || '', id });
     return M.filter((m) => !item || m.item === item).sort((a, b) => dkey(a.date).localeCompare(dkey(b.date)) || (a.side === b.side ? n(a.load) - n(b.load) : a.side === 'in' ? -1 : 1));
   }
   // One row per day, oldest first, with what lay in the godown before and after.
@@ -39,18 +41,33 @@ const HTC = (() => {
   }
   // What lies in the godown now, per item, and its average buying cost (₹ per kg, moving average over the unloads whose rate is known).
   // low = the first day the book goes below zero (more loaded out than unloaded): an entry is missing or wrong.
+  // bags = bags in the godown by the entries; noBags = how many entries have a weight but no bag count.
+  // lots = the loads still lying there, taking the oldest as sold first: [{ move, left (kg) }].
   // each(line, cost) is told the cost of every sale out of the godown, null when no buying rate is known yet.
   function godownStock(loads, G, each = () => {}) {
     const M = godownMoves(loads, G);
     return [...new Set(M.map((m) => m.item))].map((item) => {
-      let ck = 0, cv = 0, cost = null; // kg and value behind the average
+      let ck = 0, cv = 0, cost = null, bags = 0, noBags = 0; const lots = []; // kg and value behind the average
       for (const m of M) {
         if (m.item !== item) continue;
+        bags += m.side === 'in' ? m.bags : -m.bags; if (m.kg && !m.bags) noBags++;
+        if (m.side === 'in') { if (m.kg) lots.push({ move: m, left: m.kg }); } else for (let k = m.kg; k > 0 && lots.length;) { const t = Math.min(k, lots[0].left); k = r2(k - t); lots[0].left = r2(lots[0].left - t); if (lots[0].left <= 0) lots.shift(); }
         if (m.side === 'in') { if (m.kg && m.value) { ck += m.kg; cv += m.value; cost = cv / ck; } } else { if (m.line) each(m.line, cost); ck = Math.max(0, ck - m.kg); cv = ck * (cost || 0); }
       }
       const days = godownDays(loads, G, item), kg = days[days.length - 1].close;
-      return { item, kg, cost, value: Math.round(Math.max(0, kg) * (cost || 0)), low: days.find((d) => d.close < 0) || null };
+      return { item, kg, bags, noBags, lots, cost, value: Math.round(Math.max(0, kg) * (cost || 0)), low: days.find((d) => d.close < 0) || null };
     });
+  }
+  const godownCosts = (G) => Object.entries(G || {}).filter(([, e]) => e && !e.removed && e.side === 'exp').map(([id, e]) => ({ ...e, id })).sort((a, b) => dkey(b.date).localeCompare(dkey(a.date)));
+  // Lowest rate (₹/q) at which stock sold from the godown makes no loss: average buying rate and buying brokerage, the godown's
+  // expenses so far spread over every quintal unloaded so far, and the kirayi and brokerage of this sale. null = buying rate not known.
+  function godownFloor(loads, G, item, brokerRate, kg = 0, broker = '') {
+    const s = godownStock(loads, G).find((x) => x.item === item); if (!s || s.cost == null) return null;
+    const I = godownMoves(loads, G).filter((m) => m.side === 'in'), mine = I.filter((m) => m.item === item), sum = (a, f) => a.reduce((t, m) => t + f(m), 0), all = sum(I, (m) => m.kg);
+    const buy = s.cost * 100 + sum(mine, (m) => m.kg * n(brokerRate[m.acc])) / (sum(mine, (m) => m.kg) || 1);
+    const p = { buy, exp: all ? sum(godownCosts(G), (e) => n(e.amount)) / all * 100 : 0, kirayi: NOKIRAYI.includes(item) ? 0 : perTon(kg || 5500) / 10, brok: n(brokerRate[broker]) };
+    for (const k in p) p[k] = Math.ceil(r2(p[k])); // whole rupees, so the parts add up to the rate shown
+    return { ...p, rate: p.buy + p.exp + p.kirayi + p.brok };
   }
   // Works out the godown cost of every saved sale line, for loadCalc. Called whenever the books are drawn.
   // A line not saved yet (the form) uses today's average of its item.
@@ -70,7 +87,7 @@ const HTC = (() => {
     let kirayi;
     if (NOKIRAYI.includes(L.item)) kirayi = 0;
     else if (L.kirayi_override != null && L.kirayi_override !== '') kirayi = n(L.kirayi_override);
-    else kirayi = Math.round(sk / 1000 * (sk >= 5500 ? 800 : 500));
+    else kirayi = Math.round(sk / 1000 * perTon(sk));
     let brok = 0;
     for (const x of L.sales || []) brok += n(x.kg) / 100 * n(brokerRate[x.acc]);
     for (const x of L.purchases || []) brok += n(x.kg) / 100 * n(brokerRate[x.acc]);
@@ -143,5 +160,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
