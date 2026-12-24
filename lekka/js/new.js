@@ -259,8 +259,8 @@ window.LekkaNew = (X) => {
       const ids = Object.keys(D.money).filter((k) => !had.has(k)); if (!ids.length) return; // saveMoney has said why
       const party = w.acc; freshMoney(M.kind === 'Paid' ? 'Paid' : 'Received'); X.busy = false; X.render();
       note('Payment saved', async () => {
-        // Nothing can be deleted in the database: the entry stays there with no amount, marked removed, and is hidden from the books.
-        for (const id of ids) { const m = D.money[id]; if (!m) continue; await X.db.doc('money/' + id).set({ ...m, was: m.amount, amount: 0, removed: true, removedOn: day() }); delete D.money[id]; }
+        // Nothing can be deleted in the database: the entry stays there, marked removed, with no amount or date, so the books and the day sheet mail leave it out.
+        for (const id of ids) { const m = D.money[id]; if (!m) continue; await X.db.doc('money/' + id).set({ ...m, was: { amount: m.amount, date: m.date }, amount: 0, date: '', removed: true, removedOn: day() }); delete D.money[id]; }
         await X.addLog(party, 'Undo: payment taken back', inr(X.amtIn(M.amount)), 'Removed'); X.M = M; X.render(); return 'Taken back. The page is filled as before.';
       });
     } finally { saving = false; }
