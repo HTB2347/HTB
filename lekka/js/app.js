@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-24T19:20:00Z';
+const APP_RELEASED = '2026-12-24T19:40:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -133,11 +133,11 @@ function viewFirmDash() {
   const none = '<p class="muted" style="padding:8px">Nothing here yet.</p>';
   let list = '', check = '';
   if (adSec === 'trips' || adSec === 'profit') list = loads.map((L) => tripRow(L, br)).join('');
-  else if (adSec === 'sales') list = sales.map(({ L, x }) => r(x.acc + saleTxt(x, ' · '), `${L.date} · Trip ${L.no} · ${vehFmt(L.lorry) || ''} · ${num(n(x.kg))} kg @ ${n(x.rate)}${extraAdd(x)}`, inr(HTC.lineValue(x)), `data-act="openload" data-no="${esc(L.no)}"`)).join('');
-  else if (adSec === 'buys') list = buys.map(({ L, x }) => r(x.acc, `${x.date || L.date} · Trip ${L.no} · ${vehFmt(L.lorry) || ''} · ${num(n(x.kg))} kg @ ${n(x.rate)}${extraAdd(x, true)}`, inr(HTC.lineValue(x)), `data-act="openload" data-no="${esc(L.no)}"`)).join('');
+  else if (adSec === 'sales') list = sales.map(({ L, x }) => r(x.acc + saleTxt(x, ' · '), `${L.date} · ${tRef(L.no)} · ${vehFmt(L.lorry) || ''} · ${num(n(x.kg))} kg @ ${n(x.rate)}${extraAdd(x)}`, inr(HTC.lineValue(x)), `data-act="openload" data-no="${esc(L.no)}"`)).join('');
+  else if (adSec === 'buys') list = buys.map(({ L, x }) => r(x.acc, `${x.date || L.date} · ${tRef(L.no)} · ${vehFmt(L.lorry) || ''} · ${num(n(x.kg))} kg @ ${n(x.rate)}${extraAdd(x, true)}`, inr(HTC.lineValue(x)), `data-act="openload" data-no="${esc(L.no)}"`)).join('');
   else if (adSec === 'pbills') list = pbills.map(([id, b]) => r(billParty(b) || b.supplier || '', `${b.date} · Bill ${b.no || ''} · ${n(b.qtl)} q`, inr(n(b.amount)), `data-act="editbill" data-id="${esc(id)}"`)).join('');
   else if (adSec === 'need') { const by = {}; for (const { x } of buys) { by[x.acc] = by[x.acc] || [0, 0]; by[x.acc][0] += HTC.lineValue(x); } for (const [, b] of pbills) { const a = billParty(b); if (a) { by[a] = by[a] || [0, 0]; by[a][1] += n(b.amount); } } list = Object.entries(by).filter(([, v]) => Math.round(v[0] - v[1])).sort((a, b) => (b[1][0] - b[1][1]) - (a[1][0] - a[1][1])).map(([a, v]) => r(a, `bought ${inr(v[0])} · billed ${inr(v[1])}`, inr(v[0] - v[1]), pa(a))).join(''); }
-  else if (adSec === 'sbills') list = sbills.map(({ L, b }) => r(`Bill ${b.no}`, `${L.date} · Trip ${L.no} · ${(L.sales || []).map((x) => x.acc).join(', ')}`, b.amount ? inr(n(b.amount)) : '', `data-act="openload" data-no="${esc(L.no)}"`)).join('');
+  else if (adSec === 'sbills') list = sbills.map(({ L, b }) => r(`Bill ${b.no}`, `${L.date} · ${tRef(L.no)} · ${(L.sales || []).map((x) => x.acc).join(', ')}`, b.amount ? inr(n(b.amount)) : '', `data-act="openload" data-no="${esc(L.no)}"`)).join('');
   else if (adSec === 'paid' || adSec === 'recd') list = (adSec === 'paid' ? paid : recd).map((m) => r(m.acc, `${m.date} · ${m.part || ''}${m.note ? ' · ' + m.note : ''} · ${PMODE[modeOf(m)]}`, inr(n(m.amount)), pa(m.acc))).join('');
   else if (adSec === 'owe' || adSec === 'owed') list = (adSec === 'owe' ? owe : owed).map((x) => r(x.acc, `${x.c} entries in this firm`, inr(Math.abs(x.b)), pa(x.acc))).join('');
   else if (adSec === 'veh') list = veh.map((v) => { const ls = loads.filter((L) => L.lorry === v); return r(vehFmt(v), `${tripsTxt(ls)} · last ${ls[0].date}`, num(ls.reduce((t, L) => t + HTC.loadCalc(L, br).sk, 0)) + ' kg'); }).join('');
@@ -155,7 +155,7 @@ function tripRow(L, br) {
   const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
   const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || (HTC.inward(L) ? L.purchases.map((x) => x.acc).join(' + ') + ' → Godown' : 'No sale line');
   const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', '); // ATC/23DEC26/001 shows as 001 here
-  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>${HTC.isTrip(L) ? 'TRIP' : 'GDN'}</small>${esc(L.no)}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(HTC.inward(L) ? c.pk : c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
+  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>${HTC.isTrip(L) ? 'TRIP' : 'GDN'}</small>${esc(tNo(L.no))}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(HTC.inward(L) ? c.pk : c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
@@ -217,6 +217,17 @@ function addVehPicker() {
 const nextNo = () => Math.max(0, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
 const uid = () => '-' + Math.random().toString(36).slice(2, 6);
 const loadsSorted = () => Object.values(D.loads).sort((a, b) => n(a.no) - n(b.no));
+// The number shown for a trip. `no` is only its place in the database: trips are counted 1, 2, 3… without gaps and godown
+// entries G1, G2, G3… on their own (Saketh 25-12), so a godown entry or a deleted trip never makes a trip number skip.
+// Kept for one pass of drawing only, so it always follows the books. Links, buttons and saved entries use `no`.
+let noMap = null;
+function shownNos() {
+  if (!noMap) { noMap = new Map(); let t = 0, g = 0; for (const L of loadsSorted()) noMap.set(String(L.no), HTC.isTrip(L) ? String(++t) : 'G' + ++g); queueMicrotask(() => { noMap = null; }); }
+  return noMap;
+}
+const tNo = (no) => shownNos().get(String(no)) || String(no ?? '');
+const tHash = (no) => { const t = tNo(no); return t[0] === 'G' ? t : '#' + t; };
+const tRef = (no, low) => (tNo(no)[0] === 'G' ? (low ? 'godown entry ' : 'Godown entry ') : low ? 'trip ' : 'Trip ') + tHash(no);
 
 function fillLists() {
   $('#accs').innerHTML = accNames().map((a) => `<option value="${esc(a)}">`).join('');
@@ -352,7 +363,7 @@ function sbWaitingHtml() {
   return SB.waiting.map((b, i) => {
     const same = loadsSorted().filter((L) => L.lorry === b.vehicle).sort((x, y) => Math.abs(+HTC.dkey(x.date) - +HTC.dkey(b.date)) - Math.abs(+HTC.dkey(y.date) - +HTC.dkey(b.date)));
     const rest = loadsSorted().slice().reverse().filter((L) => L.lorry !== b.vehicle);
-    const opt = (L) => `<option value="${esc(L.no)}">#${esc(L.no)} · ${esc(L.date)} · ${esc(L.lorry || 'no vehicle')} · ${esc((L.sales || []).map((x) => x.detail || x.acc).join(' + '))}${b.firm && HTC.firmOfLoad(L) !== b.firm ? ' · ' + FNAME[HTC.firmOfLoad(L)] : ''}</option>`;
+    const opt = (L) => `<option value="${esc(L.no)}">${esc(tHash(L.no))} · ${esc(L.date)} · ${esc(L.lorry || 'no vehicle')} · ${esc((L.sales || []).map((x) => x.detail || x.acc).join(' + '))}${b.firm && HTC.firmOfLoad(L) !== b.firm ? ' · ' + FNAME[HTC.firmOfLoad(L)] : ''}</option>`;
     return `<div class="card pend"><div class="row"><span class="k">Sale bill not matched</span><span class="sp"></span><span class="muted">${esc(b.date)}</span></div>
      <div style="margin:4px 0 2px"><b>Bill ${esc(b.no)}</b> ${b.firm ? fTag(b.firm, b.date) : ''} · ${esc(vehFmt(b.vehicle) || 'no vehicle')}</div><div class="muted">${esc(b.party)}${b.qtl ? ' · ' + esc(b.qtl) + ' Qtl · ' + inr(b.amount) : ''}</div>
      <div class="muted" style="margin-top:4px">No ${b.firm ? FSHORT[b.firm] + ' ' : ''}trip has the same date and vehicle yet. It attaches by itself when you enter that trip, or pick the trip here.</div>
@@ -371,7 +382,7 @@ function sbDiffHtml(DF) {
   return DF.map((d) => {
     const nos = d.bills.map((b) => b.no), many = nos.length > 1, uniq = (a) => [...new Set(a)].map(esc).join('<br>');
     const row = (l, t, b, bad) => `<tr><th scope="row">${l}</th><td>${bad ? `<b class="dr">${t}</b>` : t}</td><td>${bad ? `<b class="dr">${b}</b>` : b}</td></tr>`, none = '<span class="muted">not entered</span>';
-    return `<div class="card pend"><div class="row"><span class="k">Bill does not match the trip</span><span class="sp"></span><span class="muted">Trip #${esc(d.L.no)} · ${esc(d.L.date)}</span></div>
+    return `<div class="card pend"><div class="row"><span class="k">Bill does not match the trip</span><span class="sp"></span><span class="muted">${esc(tRef(d.L.no))} · ${esc(d.L.date)}</span></div>
      <div style="margin:4px 0 6px"><b>Bill${many ? 's' : ''} ${nos.map(esc).join(' + ')}</b> · ${esc(vehFmt(d.L.lorry) || 'no vehicle')}</div>
      <table class="sbdiff"><thead><tr><th></th><th>Trip</th><th>Bill${many ? 's' : ''}</th></tr></thead><tbody>
      ${row('Buyer', uniq(d.lines.map((x) => x.acc + saleTxt(x, ' – '))), uniq(d.bills.map((b) => b.party)) || none, d.buyer)}
@@ -395,7 +406,7 @@ function viewPending() {
   if (!P.length && !SB.waiting.length && !DF.length && !NF.length && !OL.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate, vehicle and folio number is entered and every bill received is matched.</p></div>`;
   return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length + DF.length + NF.length + OL.length}</span></div>` + oldLotsHtml(OL) + sbDiffHtml(DF) + sbWaitingHtml() + P.map((p, i) => `
     <div class="card pend">
-      <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
+      <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? esc(tRef(p.load)) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
       <div class="muted">${esc(p.lorry || '')}${p.lorry ? ' · ' : ''}${esc(p.detail)}</div>
       ${`<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
@@ -458,7 +469,7 @@ function lineHtml(side, x, i) {
 const loadFirmHtml = (L) => (HTC.oneFirm ? '' : `<label>Firm (GST)</label>${firmSeg(HTC.firmOfLoad(L), 'lfirm')}${gstWarn(HTC.firmOfLoad(L), L.date)}`);
 function loadFormHtml() {
   const L = F;
-  return `<div class="card"><h3>${L.no ? 'Edit trip #' + esc(L.no) : 'New trip'}</h3>
+  return `<div class="card"><h3>${L.no ? 'Edit ' + esc(tRef(L.no, true)) : 'New trip'}</h3>
    <div class="grid"><div><label>Date</label><input type="date" data-f="date" value="${esc(toIso(L.date))}"></div>
    <div><label>Lorry no.</label><input autocapitalize="characters" data-f="lorry" value="${esc(L.lorry)}" placeholder="blank if not known"></div>
    <div><label>Item</label><select data-f="item">${ITEMS.map((i) => `<option ${i === L.item ? 'selected' : ''}>${i}</option>`).join('')}</select></div></div>
@@ -485,7 +496,7 @@ function summaryHtml(c) {
    ${c.purchases.map((x) => `Jama: ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${esc(extraAdd(x, true))} = ${inr(HTC.lineValue(x))}${brokTxt(x)}${x.gd ? ' · <b>into godown</b>' : ''}`).join('<br>')}<br>
    Margin ${inr(k.margin)} · kirayi ${inr(k.kirayi)} · brokerage ${inr(k.brok)} · profit <b>${inr(k.profit)}</b>${c.sales.filter((x) => x.gd).map((x) => floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate)).join('')}${gdLoadHtml(c)}
    ${newA.length ? `<br><b>New account(s) will be opened:</b> ${newA.map(esc).join(', ')}` : ''}</div>
-   ${(() => { const m = !c.no && sameDay(c.date, c.lorry); return m ? `<div class="doubt" style="margin-top:8px">Trip #${esc(m.no)} already has lorry ${esc(m.lorry)} on ${esc(m.date)}.</div><div class="row" style="margin-top:8px"><button class="warn" data-act="saveload" data-join="${esc(m.no)}">Add to trip #${esc(m.no)}</button><button class="ghost" data-act="saveload">Save as new trip</button></div>` : `<div class="row" style="margin-top:8px"><button class="warn" data-act="saveload">Confirm & save</button></div>`; })()}`;
+   ${(() => { const m = !c.no && sameDay(c.date, c.lorry); return m ? `<div class="doubt" style="margin-top:8px">${esc(tRef(m.no))} already has lorry ${esc(m.lorry)} on ${esc(m.date)}.</div><div class="row" style="margin-top:8px"><button class="warn" data-act="saveload" data-join="${esc(m.no)}">Add to ${esc(tRef(m.no, true))}</button><button class="ghost" data-act="saveload">Save as new trip</button></div>` : `<div class="row" style="margin-top:8px"><button class="warn" data-act="saveload">Confirm & save</button></div>`; })()}`;
 }
 async function joinLines(no, sales, purchases, how) {
   const L = JSON.parse(JSON.stringify(D.loads[String(no)]));
@@ -500,13 +511,13 @@ const loadDesc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat(L.firm 
 function deleteTripHtml(L) {
   const pb = Object.values(D.bills).filter((b) => (b.links || []).some((l) => String(l.load) === String(L.no))).map((b) => b.no), sb = (L.sale_bills || []).map((b) => b.no);
   const lines = (side, word) => (L[side] || []).map((x) => `${word}: ${esc(x.acc)}${side === 'sales' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} = ${inr(HTC.lineValue(x))}<br>`).join('');
-  return `<div class="doubt" style="margin-top:12px"><b style="color:var(--bad)">Delete trip #${esc(L.no)}?</b><br>${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br>${lines('sales', 'Karchu')}${lines('purchases', 'Jama')}
+  return `<div class="doubt" style="margin-top:12px"><b style="color:var(--bad)">Delete ${esc(tRef(L.no, true))}?</b><br>${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br>${lines('sales', 'Karchu')}${lines('purchases', 'Jama')}
    These amounts come off the party balances and the profit. Payments do not change.${pb.length ? `<br>Purchase bill ${pb.map(esc).join(', ')} stays in Bills.` : ''}${sb.length ? `<br>Our sale bill ${sb.map(esc).join(', ')} will wait on Home for another trip.` : ''}</div>
-   <div class="row" style="margin-top:8px"><button class="warn" style="background:var(--bad);color:var(--paper)" data-act="deltrip2">Yes, delete trip #${esc(L.no)}</button><button class="ghost" data-act="deltripno">No, keep it</button></div>`;
+   <div class="row" style="margin-top:8px"><button class="warn" style="background:var(--bad);color:var(--paper)" data-act="deltrip2">Yes, delete ${esc(tRef(L.no, true))}</button><button class="ghost" data-act="deltripno">No, keep it</button></div>`;
 }
 // Nothing is erased: the trip is only marked removed, so it can be brought back.
 async function deleteTrip() {
-  const no = String(F.no), old = D.loads[no]; if (!old) return toast('This trip is already deleted');
+  const no = String(F.no), old = D.loads[no], name = tRef(no); if (!old) return toast('This trip is already deleted');
   const mine = (l) => String(l.load) === no, linked = Object.entries(D.bills).filter(([, b]) => (b.links || []).some(mine));
   await db.doc('loads/' + no).update({ removed: true, removedOn: TODAY, ...(linked.length ? { removedLinks: linked.map(([bill, b]) => ({ bill, links: b.links.filter(mine) })) } : {}) }); delete D.loads[no];
   // Its purchase bills stay with the mill but let go of the trip number, so a new trip with this number does not pick them up.
@@ -515,7 +526,7 @@ async function deleteTrip() {
     await db.doc('bills/' + id).update(ch); D.bills[id] = { ...b, ...ch };
   }
   await addLog(`Load #${no} ${old.lorry || ''}`.trim(), 'Load deleted', loadDesc(old), 'Deleted');
-  toast(`Trip #${no} deleted`); F = null; NB = null; mode = 'entry'; busy = false; location.hash = '#trips'; render();
+  toast(`${name} deleted`); F = null; NB = null; mode = 'entry'; busy = false; location.hash = '#trips'; render();
 }
 async function saveLoad(joinNo) {
   if (lineGap()) return toast('Choose the party'); if (brokBad()) return toast('Brokerage must be a number');
@@ -524,7 +535,7 @@ async function saveLoad(joinNo) {
   const moved = F.purchases.map((x) => [x.was, canonAcc(x.acc)]).filter(([o, nw]) => o && nw && o !== nw);
   const c = cleanLoad(F);
   if (!c.sales.length && !c.purchases.length) return toast('Add at least one line');
-  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to trip #${joinNo}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
+  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to ${tRef(joinNo, true)}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
   const isNew = !c.no;
   const old = isNew ? null : D.loads[String(c.no)];
   if (!isNew && !old) return toast('This trip was deleted on another phone');
@@ -540,7 +551,7 @@ async function saveLoad(joinNo) {
     }
   }
   await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : loadDesc(old), loadDesc(c));
-  toast(`Trip #${c.no} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
+  toast(`${tRef(c.no)} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
 }
 
 /* ---------- Add: money form ---------- */
@@ -664,12 +675,12 @@ const blankEntry = (keep) => ({ date: keep ? keep.date : TODAY, side: keep ? kee
 const pill = (key, val, label, cur) => `<button class="${cur === val ? 'on' : ''}" data-act="epick" data-k="${key}" data-v="${esc(val)}" type="button">${esc(label)}</button>`;
 function joinHtml() {
   const m = sameDay(EN.date, String(EN.lorry || '').toUpperCase().replace(/\s+/g, ''));
-  return m ? `<label class="row" style="color:var(--ink);margin:10px 0 0"><input type="checkbox" data-act="ejoin" ${EN.join ? 'checked' : ''} style="width:22px;min-height:22px"> Add to trip #${esc(m.no)} (same vehicle, same day)</label>` : '';
+  return m ? `<label class="row" style="color:var(--ink);margin:10px 0 0"><input type="checkbox" data-act="ejoin" ${EN.join ? 'checked' : ''} style="width:22px;min-height:22px"> Add to ${esc(tRef(m.no, true))} (same vehicle, same day)</label>` : '';
 }
 // A new trip gets its own firm; an entry added to a trip already there takes that trip's firm.
 function entryFirmHtml() {
   const m = EN.join && sameDay(EN.date, EN.lorry); if (HTC.oneFirm) return '';
-  return m ? `<p class="muted" style="margin:8px 0 0">Firm: <b>${FNAME[HTC.firmOfLoad(m)]}</b>, same as trip #${esc(m.no)}</p>` : `<label>Firm (GST)</label>${firmSeg(HTC.firmOfLoad(EN), 'efirm')}${gstWarn(HTC.firmOfLoad(EN), EN.date)}`;
+  return m ? `<p class="muted" style="margin:8px 0 0">Firm: <b>${FNAME[HTC.firmOfLoad(m)]}</b>, same as ${esc(tRef(m.no, true))}</p>` : `<label>Firm (GST)</label>${firmSeg(HTC.firmOfLoad(EN), 'efirm')}${gstWarn(HTC.firmOfLoad(EN), EN.date)}`;
 }
 function entryHtml() {
   const e = EN;
@@ -702,7 +713,7 @@ function reviewEntry() {
   const m = e.join && sameDay(e.date, lorry);
   const isNewAcc = !accNames().includes(x.acc), sd = e.side === 'karchu' ? 'sales' : 'purchases';
   const after = m ? { ...m, [sd]: (m[sd] || []).concat(x) } : { date: e.date, item: e.item, [sd]: [x] };
-  $('#ereview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(e.date)} · ${esc(lorry || 'vehicle pending')} · ${esc(e.item)}<br><b>${e.side === 'karchu' ? 'Karchu' : 'Jama'}:</b> ${esc(x.acc)}${e.side === 'karchu' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${esc(extraAdd(x, e.side === 'jama'))} = ${inr(HTC.lineValue(x))}<br>${m ? `Will be added to <b>trip #${esc(m.no)}</b>.` : (x.gd ? 'Will be a <b>godown entry</b>, not counted as a trip.' : 'Will be a <b>new trip</b>.')}${HTC.oneFirm ? '' : ` Firm: <b>${FNAME[HTC.firmOfLoad(m || e)]}</b>.`}${x.gd ? `<br><b>${e.side === 'karchu' ? 'Loaded from' : 'Unloaded into'} our godown</b>${x.bags ? ' · ' + num(x.bags) + ' bags' : ''}${e.side === 'karchu' ? floorHtml(e.item, x.kg, e.broker, x.rate) : ''}${gdLoadHtml(after)}` : ''}${isNewAcc ? `<br><b>New account will be opened:</b> ${esc(x.acc)}` : ''}</div>
+  $('#ereview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(e.date)} · ${esc(lorry || 'vehicle pending')} · ${esc(e.item)}<br><b>${e.side === 'karchu' ? 'Karchu' : 'Jama'}:</b> ${esc(x.acc)}${e.side === 'karchu' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${esc(extraAdd(x, e.side === 'jama'))} = ${inr(HTC.lineValue(x))}<br>${m ? `Will be added to <b>${esc(tRef(m.no, true))}</b>.` : (x.gd ? 'Will be a <b>godown entry</b>, not counted as a trip.' : 'Will be a <b>new trip</b>.')}${HTC.oneFirm ? '' : ` Firm: <b>${FNAME[HTC.firmOfLoad(m || e)]}</b>.`}${x.gd ? `<br><b>${e.side === 'karchu' ? 'Loaded from' : 'Unloaded into'} our godown</b>${x.bags ? ' · ' + num(x.bags) + ' bags' : ''}${e.side === 'karchu' ? floorHtml(e.item, x.kg, e.broker, x.rate) : ''}${gdLoadHtml(after)}` : ''}${isNewAcc ? `<br><b>New account will be opened:</b> ${esc(x.acc)}` : ''}</div>
    <div class="row" style="margin-top:8px"><button class="warn" data-act="saveentry">Confirm & save</button></div>`;
 }
 async function saveEntry() {
@@ -730,7 +741,7 @@ function viewAdd() {
 
 /* ---------- Bills ---------- */
 let B = null, bfilter = '', plfilter = '', bview = 'bills', ltab = 'entries', backParty = null;
-const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">#${esc(no)}</button>`;
+const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">${esc(tHash(no))}</button>`;
 function showLoad(no) {
   const L = D.loads[String(no)]; if (!L) return;
   document.querySelector('.loadview')?.remove();
@@ -742,7 +753,7 @@ function showLoad(no) {
   const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
   const el = document.createElement('div'); el.className = 'loadview'; el.dataset.no = String(no); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Trip ' + no);
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
-   <div class="card"><h2>${HTC.isTrip(L) ? 'Trip' : 'Godown entry'} #${esc(L.no)}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
+   <div class="card"><h2>${esc(tRef(L.no))}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
    <div class="card"><h3>Sold to (karchu)</h3>${sl}${sbs ? `<h3 style="margin-top:12px">Our sale bill</h3>${sbs}` : ''}</div>
    <div class="card"><h3>Bought from (jama)</h3>${pl}</div>
    <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${row('Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.buy))}${c.gdIn ? row('Kept in godown (not a cost of this trip)', '−' + inr(c.gdIn)) : ''}${c.gdOut ? row('Cost of godown stock sold', c.noCost ? '<span class="cr">not known: enter the purchase</span>' : inr(c.gdOut)) : ''}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
@@ -813,7 +824,7 @@ function viewBills() {
      <label>Party in our books</label><select data-b="acc"><option value="">– Pick party (optional) –</option>${accNames().map((a) => `<option value="${esc(a)}" ${B.acc === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
      <p class="muted" style="margin:4px 0 0">Matching to trips is optional. A bill saved with only a party counts in that party's Bills tab.</p>`}
      ${B.lump ? '' : `<h3 style="margin-top:14px">Attach to trips (optional)</h3><input placeholder="Filter by party, lorry or date" data-act="bfilter" value="${esc(bfilter)}" style="margin:6px 0">
-     <div class="scroll" style="max-height:340px;overflow-y:auto">${lines.map((p) => { const k = p.load + '|' + p.acc; return `<label class="row" style="color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);padding:6px 0;margin:0"><input type="checkbox" data-act="blink" data-k="${esc(k)}" ${sel.has(k) ? 'checked' : ''} style="width:22px;min-height:22px"> #${esc(p.load)} · ${esc(p.date)} · ${esc(p.lorry || '–')} · ${esc(p.acc)} · ${num(p.kg)} kg</label>`; }).join('') || '<p class="muted">No purchases without a bill match this filter.</p>'}</div>`}
+     <div class="scroll" style="max-height:340px;overflow-y:auto">${lines.map((p) => { const k = p.load + '|' + p.acc; return `<label class="row" style="color:var(--ink);font-size:15px;border-bottom:1px solid var(--line);padding:6px 0;margin:0"><input type="checkbox" data-act="blink" data-k="${esc(k)}" ${sel.has(k) ? 'checked' : ''} style="width:22px;min-height:22px"> ${esc(tHash(p.load))} · ${esc(p.date)} · ${esc(p.lorry || '–')} · ${esc(p.acc)} · ${num(p.kg)} kg</label>`; }).join('') || '<p class="muted">No purchases without a bill match this filter.</p>'}</div>`}
      <div class="row" style="margin-top:12px"><button class="warn" data-act="savebill">Save bill</button><button class="ghost" data-act="cancelbill">Cancel</button>${B.id ? `<span class="sp"></span>${B.askRemove ? `<span style="font-weight:700;color:var(--bad)">Remove bill ${esc(B.no)}?</span><button class="warn" style="background:var(--bad);color:#fff" data-act="rmbill2">Yes, remove</button>` : '<button class="ghost" style="color:var(--bad)" data-act="rmbill">Remove bill</button>'}` : ''}</div>
      ${B.askRemove ? '<p class="muted">The bill goes off the books. Ledgers and amounts do not change. It stays in the backup.</p>' : ''}</div>`;
   }
@@ -823,7 +834,7 @@ function viewBills() {
     const bsw = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
     const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>${bsw}`;
     if (bview === 'lines') {
-      const PL = purchaseLines().sort((a, b) => n(b.load) - n(a.load)).filter((p) => !f3 || ('#' + p.load + p.date + p.lorry + p.acc + p.item).toLowerCase().replace(/\s+/g, '').includes(f3));
+      const PL = purchaseLines().sort((a, b) => n(b.load) - n(a.load)).filter((p) => !f3 || (tHash(p.load) + p.date + p.lorry + p.acc + p.item).toLowerCase().replace(/\s+/g, '').includes(f3));
       const tk = PL.reduce((t, p) => t + n(p.kg), 0);
       return `${head}<input placeholder="Filter by party, lorry, date or item" data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
        <div class="card scroll" style="padding:6px;overflow-x:auto"><table style="white-space:nowrap"><thead><tr><th>Trip</th><th>Date</th><th>Lorry</th><th>Bought from</th><th>Item</th><th class="n">Kg (book)</th><th class="n">Rate</th></tr></thead><tbody>
@@ -842,7 +853,7 @@ function viewBills() {
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
        return `<div class="card list" style="margin-bottom:10px"><div class="lrow" style="border-bottom:1px solid var(--line)"><span class="sp"><b>${esc(a)}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span></span><span class="n">${due}</span></div>
-       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)} ${fTag(HTC.firmOfBill(b, D), b.date)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).some((l) => D.loads[String(l.load)]) ? ' · Trip ' + b.links.filter((l) => D.loads[String(l.load)]).map((l) => '#' + esc(l.load)).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
+       ${g.map(([id, b]) => `<div class="lrow"><span class="sp"><b>Bill ${esc(b.no)} ${fTag(HTC.firmOfBill(b, D), b.date)}</b><span class="muted">${esc(b.date)} · ${q1(n(b.qtl))}${(b.links || []).some((l) => D.loads[String(l.load)]) ? ' · ' + b.links.filter((l) => D.loads[String(l.load)]).map((l) => esc(tRef(l.load))).join(', ') : ''}${b.image ? '' : ' · no photo'}</span></span><span class="n"><b>${n(b.amount) ? inr(b.amount) : '–'}</b><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap">${b.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(b.image)}">View</button>` : ''}<button class="alt sm" data-act="editbill" data-id="${esc(id)}">Edit</button></span></span></div>`).join('') || '<p class="muted" style="margin:8px 0">No bills yet.</p>'}
        ${acc ? `<div class="row" style="padding:6px 0 2px"><span class="sp"></span><button class="ghost sm" data-act="gopbills" data-a="${esc(a)}">Party bills ›</button></div>` : ''}</div>`; }).join('') || '<p class="muted">No party matches.</p>'}`;
   }
 }
@@ -1054,7 +1065,7 @@ function viewTrips() {
   if (tview === 'table') return `<div class="row" style="margin-bottom:10px"><h2>Trips</h2><span class="sp"></span>${seg}</div>${tripsTable()}`;
   const br = brokerRates(), all = loadsSorted().slice().reverse();
   const f = tfilter.toLowerCase().replace(/\s+/g, '');
-  const txt = (L) => ['#' + L.no, L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
+  const txt = (L) => [tHash(L.no), L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
   const shown = all.filter((L) => !f || txt(L).includes(f));
   return `<div class="row" style="margin-bottom:10px"><h2>Trips</h2><span class="sp"></span>${seg}</div><p class="muted" style="margin:0 0 10px">${shown.length === all.length ? tripsTxt(all) : 'Showing ' + tripsTxt(shown) + ' of ' + tripsTxt(all)}, newest first</p>
     <input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
@@ -1103,8 +1114,8 @@ function dashCharts(C) {
   const waitW = (L) => (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
   const byNo = C.filter(([L]) => !waitW(L) && HTC.isTrip(L)).sort((a, b) => n(a[0].no) - n(b[0].no)), skipped = C.filter(([L]) => waitW(L) && HTC.isTrip(L)).length; // godown entries are not trips
   const last = ptrips ? byNo.slice(-ptrips) : byNo;
-  const pts = last.map(([L, c]) => ({ label: '#' + L.no, v: c.profit, no: L.no,
-    tip: `Trip #${L.no} · ${L.date} · ${vehFmt(L.lorry) || 'no vehicle'}\n${L.item} · ${num(c.sk)} kg sold\nProfit ${inr(c.profit)}${c.sk ? ` (${c.profit < 0 ? '−₹' : '₹'}${Math.abs(c.profit / (c.sk / 100)).toFixed(0)}/q)` : ''}` }));
+  const pts = last.map(([L, c]) => ({ label: tHash(L.no), v: c.profit, no: L.no,
+    tip: `${tRef(L.no)} · ${L.date} · ${vehFmt(L.lorry) || 'no vehicle'}\n${L.item} · ${num(c.sk)} kg sold\nProfit ${inr(c.profit)}${c.sk ? ` (${c.profit < 0 ? '−₹' : '₹'}${Math.abs(c.profit / (c.sk / 100)).toFixed(0)}/q)` : ''}` }));
   const loss = last.filter(([, c]) => c.profit < 0).length;
   const profitCard = `<div class="card"><div class="row"><h3>Profit per trip</h3><span class="sp"></span><select data-act="ptrips" aria-label="How many trips" style="width:auto">${[[20, 'Last 20'], [40, 'Last 40'], [0, 'All trips']].map(([v, l]) => `<option value="${v}" ${v === ptrips ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <p class="muted">${last.length} trips · ${loss ? `<span class="dr">${loss} in loss</span>` : 'none in loss'}${skipped ? ` · ${skipped} waiting for weight` : ''}</p>${LC.signedBars(pts)}</div>`;
@@ -1141,12 +1152,14 @@ function dashCharts(C) {
 }
 
 /* ---------- Trips table (Trips tab) ---------- */
+// The log keeps the database number ("Load #15"): shown here as the number the trip has now. A deleted trip has none any more.
+const logNos = (s) => { const one = (no) => (shownNos().has(no) ? tHash(no) : `(deleted, was #${no})`); return String(s ?? '').replace(/^Load #(\d+)/, (_, no) => (tNo(no)[0] === 'G' ? 'Godown entry ' : 'Load ') + one(no)).replace(/^Loads ((?:#\d+(?:, )?)+)/, (_, l) => 'Loads ' + l.replace(/#(\d+)/g, (m, no) => one(no))); };
 const tripWord = (s) => String(s ?? '').replace(/\bLoads\b/g, 'Trips').replace(/\bloads\b/g, 'trips').replace(/\bLoad\b/g, 'Trip').replace(/\bload\b/g, 'trip');
 let dsort = 'no-desc', dfilter = '';
 const DSORTS = [['no-desc', 'Trip # (newest first)'], ['no-asc', 'Trip # (oldest first)'], ['date-desc', 'Date (newest first)'], ['date-asc', 'Date (oldest first)'], ['lorry', 'Lorry (A to Z)'], ['item', 'Item (A to Z)'], ['sold', 'Sold to (A to Z)'], ['sk-desc', 'Sold kg (high to low)'], ['gap-asc', 'Kg gap (low to high)'], ['sv-desc', 'Sale ₹ (high to low)'], ['profit-desc', 'Profit (high to low)'], ['profit-asc', 'Profit (low to high)'], ['pq-desc', 'Profit ₹/q (high to low)'], ['pq-asc', 'Profit ₹/q (low to high)']];
 function dashRows(C) {
   const f = dfilter.toLowerCase().replace(/\s+/g, '');
-  const txt = (L) => [L.no, L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
+  const txt = (L) => [tHash(L.no), L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
   const R = C.filter(([L]) => !f || txt(L).includes(f));
   const pq = (c) => c.sk ? c.profit / (c.sk / 100) : -Infinity;
   const sold = (L) => (L.sales || []).map((x) => x.acc).join(' + ');
@@ -1249,11 +1262,11 @@ async function savePay(id) {
 function viewLog() {
   const q = lfilter.trim().toLowerCase();
   const all = Object.values(D.log).sort((a, b) => n(b.n) - n(a.n));
-  const rows = q ? all.filter((l) => [l.n, l.when, l.where, l.what, l.old, l.new].join(' ').toLowerCase().includes(q)) : all;
+  const rows = q ? all.filter((l) => [l.n, l.when, tripWord(logNos(l.where)), l.what, l.old, l.new].join(' ').toLowerCase().includes(q)) : all;
   return `<div class="row" style="margin-bottom:6px"><h2>Change log</h2></div><p class="muted" style="margin:0 0 10px">Every change made in the books, newest first. ${rows.length === all.length ? all.length + ' changes' : 'Showing ' + rows.length + ' of ' + all.length}.</p>
     <input placeholder="Search party, trip #, date or what changed" data-act="lfilter" value="${esc(lfilter)}" style="margin-bottom:8px">
     <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Trip / party</th><th>What changed</th><th>Old</th><th>New</th></tr></thead><tbody>
-    ${rows.map((l) => `<tr><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${esc(tripWord(l.where))}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ${rows.map((l) => `<tr><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${esc(tripWord(logNos(l.where)))}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------- backup ---------- */
@@ -1314,7 +1327,7 @@ const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumF
 function viewStock() {
   const days = stockDays(true).reverse();
   const items = [...new Set(Object.values(D.loads).map((L) => L.item))];
-  const tripBtn = (no) => `<button class="alt sm" data-act="openload" data-no="${esc(no)}">Trip #${esc(no)}</button>`;
+  const tripBtn = (no) => `<button class="alt sm" data-act="openload" data-no="${esc(no)}">${esc(tRef(no))}</button>`;
   const trips = (t) => String(t).split(', ').map(tripBtn).join(' ');
   const line = (l1, l2, right) => `<div class="lrow"><span class="sp"><b>${l1}</b><span class="muted">${l2}</span></span><span class="row" style="gap:6px;justify-content:flex-end">${right}</span></div>`;
   const buy = (r) => line(`${r.image ? '<span class="okc" role="img" aria-label="Bill attached">✓</span> ' : ''}${esc(r.party)}`, `Bill ${esc(r.no)} · ${q2(r.qtl)} q`,
@@ -1417,7 +1430,7 @@ function viewGodown() {
   const br = brokerRates(), floorLine = (s) => { const p = HTC.godownFloor(D.loads, GD, s.item, br); return `<span class="muted">Lowest selling rate <b>${rq(p.rate)}/q</b> (${floorParts(p)}), plus brokerage</span>`; };
   const X = HTC.godownCosts(GD), left = new Map(S.flatMap((s) => s.lots).map((l) => [l.move.line || l.move.id, l]));
   const lying = (m) => { const l = m.side === 'in' && left.get(m.line || m.id); return l ? `${kgq(l.left)} left, ${daysSince(m.date)} days` : ''; };
-  const line = (m) => `<button class="rowbtn" ${m.id ? `data-act="gdedit" data-id="${esc(m.id)}"` : `data-act="openload" data-no="${esc(m.load)}"`}><span class="sp"><b class="one">${esc(gdWho(m))}</b><span class="muted one">${[m.load && 'Trip #' + m.load, vehFmt(m.lorry), m.item].filter(Boolean).map(esc).join(' · ')}</span>${lying(m) ? `<span class="muted sm">${lying(m)}</span>` : ''}</span><span class="n">${m.kg || m.id ? `<b class="${m.side === 'in' ? 'okc' : 'dr'}">${m.side === 'in' ? '+' : '−'}${kgq(m.kg)}</b>${m.bags ? `<span class="muted sm">${num(m.bags)} bags</span>` : ''}` : '<span class="cr2">Weight<br>pending</span>'}</span></button>`;
+  const line = (m) => `<button class="rowbtn" ${m.id ? `data-act="gdedit" data-id="${esc(m.id)}"` : `data-act="openload" data-no="${esc(m.load)}"`}><span class="sp"><b class="one">${esc(gdWho(m))}</b><span class="muted one">${[m.load && tRef(m.load), vehFmt(m.lorry), m.item].filter(Boolean).map(esc).join(' · ')}</span>${lying(m) ? `<span class="muted sm">${lying(m)}</span>` : ''}</span><span class="n">${m.kg || m.id ? `<b class="${m.side === 'in' ? 'okc' : 'dr'}">${m.side === 'in' ? '+' : '−'}${kgq(m.kg)}</b>${m.bags ? `<span class="muted sm">${num(m.bags)} bags</span>` : ''}` : '<span class="cr2">Weight<br>pending</span>'}</span></button>`;
   return top(downloads && days.length ? '<button class="alt" data-act="gdcsv">⬇ Download</button>' : '') + `
    <div class="card"><span class="muted">In godown now</span><div class="bigbal">${kgq(sum('kg'))}</div>
      ${S.map((s) => `<div class="lrow"><span class="sp"><b>${esc(s.item)}</b>${s.cost && s.kg > 0 ? `<span class="muted">bought at ₹${num(s.cost * 100)}/q on average · ${inr(s.value)}</span>${floorLine(s)}` : ''}${s.lots.length ? `<span class="muted">Oldest load: ${daysSince(s.lots[0].move.date)} days${daysSince(s.lots[0].move.date) >= OLD_DAYS ? ' <b class="dr">· sell this first</b>' : ''}</span>` : ''}${s.bags && s.noBags ? `<span class="muted">${s.noBags} ${s.noBags === 1 ? 'entry has' : 'entries have'} no bag count</span>` : ''}</span><span class="n"><b>${kgq(s.kg)}</b>${s.bags ? `<span class="muted">${num(s.bags)} bags</span>` : ''}</span></div>`).join('')}
@@ -1434,7 +1447,7 @@ async function downloadGodown() {
   const lines = [['Date', 'Item', 'In (qtl)', 'Out (qtl)', 'Bags', 'Party or note', 'Lorry', 'Trip', 'Stock after (qtl)'].map(c).join(',')];
   for (const d of HTC.godownDays(D.loads, GD, gdItem)) for (const m of d.moves) {
     const inn = m.side === 'in'; kg += inn ? m.kg : -m.kg;
-    lines.push([m.date, m.item, inn ? q2(m.kg / 100) : '', inn ? '' : q2(m.kg / 100), m.bags || '', gdWho(m), m.lorry, m.load, q2(kg / 100)].map(c).join(','));
+    lines.push([m.date, m.item, inn ? q2(m.kg / 100) : '', inn ? '' : q2(m.kg / 100), m.bags || '', gdWho(m), m.lorry, m.load ? tNo(m.load) : '', q2(kg / 100)].map(c).join(','));
   }
   await downloads.save({ filename: `Anjana Godown${gdItem ? ' ' + gdItem : ''} ${TODAY}.csv`, data: new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' }) });
   toast('Godown list saved');
@@ -1636,7 +1649,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'partiespdf') await partiesPdf();
     else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`]);
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, plfilter ? `Parties matching "${plfilter}"` : 'All parties'), `Purchase bills to come - ${TODAY}.pdf`]);
-    else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to trip #' + sel.value); render(); }
+    else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }
     else if (a === 'sbok') { b.disabled = true; await sbOk(b.dataset.no, JSON.parse(b.dataset.bills)); toast('Marked OK'); render(); }
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
