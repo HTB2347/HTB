@@ -55,6 +55,8 @@ const db = {
       get: async () => snapOf(await getDoc(ref)),
       onSnapshot: (ok, bad) => onSnapshot(ref, (s) => ok(snapOf(s)), bad),
       set: async (data) => { await written(setDoc(ref, data)); if (!path.startsWith('meta/')) await touch(); },
+      // Adds to the document (made if it is not there yet); entries saved from another phone stay.
+      merge: async (data) => { await written(setDoc(ref, data, { merge: true })); await touch(); },
       update: async (data) => { await written(updateDoc(ref, data)); await touch(); },
     };
   },

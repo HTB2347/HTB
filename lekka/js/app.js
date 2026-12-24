@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-23T18:50:00Z';
+const APP_RELEASED = '2026-12-24T15:30:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -24,26 +24,28 @@ let lastTab = '';
 const waitW = (L) => (L.sales || []).some((x) => !n(x.kg));
 function homeTop() {
   const br = brokerRates(); let profit = 0, done = 0, wait = 0;
-  for (const L of Object.values(D.loads)) { if (waitW(L)) { wait++; continue; } profit += HTC.loadCalc(L, br).profit; done++; }
+  for (const L of Object.values(D.loads)) { if (waitW(L)) { wait++; continue; } profit += HTC.loadCalc(L, br).profit; if (!HTC.inward(L)) done++; }
   const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
   const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
   // Same totals split by firm. Hidden when there is only one firm (HTC.oneFirm).
   const F = { H: [0, 0], A: [0, 0] };
   for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
   const split = HTC.oneFirm ? '' : `<div class="muted" style="padding:6px 2px 0;font-size:13px">Hanuman Traders (old books): owe us ${inr(F.H[0])} · we owe ${inr(F.H[1])}<br>Anjana Trading Company (from ${HTC.ANJANA_FROM}): owe us ${inr(F.A[0])} · we owe ${inr(F.A[1])}</div>`;
+  const gdNow = HTC.godownStock(D.loads, GD).filter((s) => s.kg);
   const net = `<div class="card net"><div class="nethead"><span class="eyebrow">Net position</span><span class="started">Business started <b>${STARTED}</b></span></div>
     <div class="net2"><a href="#parties" data-act="gopside" data-v="Dr"><span class="l">Parties owe us</span><span class="v bdr">${inr(dr)}</span><span class="l">${DR.length} parties · Karchu</span></a>
     <a href="#parties" data-act="gopside" data-v="Cr"><span class="l">We owe parties</span><span class="v bcr">${inr(cr)}</span><span class="l">${CR.length} parties · Jama</span></a></div>${split}
-    <a class="netp" href="#dash"><span class="muted">Profit so far · ${done} trips${wait ? '<br><span class="sm">' + wait + ' more waiting for weight</span>' : ''}</span><b class="${profit < 0 ? 'dr' : ''}">${inr(profit)}</b></a>${HTC.oneFirm ? '' : '<a class="netp" href="#adash"><span class="muted">Anjana dashboard<br><span class="sm">my GST: trips, bills, payments</span></span><b>›</b></a>'}</div>`;
+    ${gdNow.length ? `<a class="netp" href="#godown"><span class="muted">In godown now<br><span class="sm">${gdNow.map((s) => esc(s.item) + ' ' + kgq(s.kg)).join(' · ')}</span></span><b>${kgq(gdNow.reduce((t, s) => t + s.kg, 0))}</b></a>` : ''}<a class="netp" href="#dash"><span class="muted">Profit so far · ${done} trips${wait ? '<br><span class="sm">' + wait + ' more waiting for weight</span>' : ''}</span><b class="${profit < 0 ? 'dr' : ''}">${inr(profit)}</b></a>${HTC.oneFirm ? '' : '<a class="netp" href="#adash"><span class="muted">Anjana dashboard<br><span class="sm">my GST: trips, bills, payments</span></span><b>›</b></a>'}</div>`;
   const recent = loadsSorted().slice(-3).reverse();
   const rec = `<div class="colh"><h3>Recent trips</h3><span class="sp"></span><a class="more" href="#trips">See all</a></div><div class="card list rows">${recent.map((L) => tripRow(L, br)).join('') || '<p class="muted">No trips yet.</p>'}</div>`;
   return { net, rec };
 }
 function viewDashPage() {
   const br = brokerRates(); let sv = 0, pv = 0, m = 0, k = 0, b = 0;
-  for (const L of Object.values(D.loads)) { if (waitW(L)) continue; const c = HTC.loadCalc(L, br); sv += c.sv; pv += c.pv; m += c.margin; k += c.kirayi; b += c.brok; }
+  for (const L of Object.values(D.loads)) { if (waitW(L)) continue; const c = HTC.loadCalc(L, br); sv += c.sv; pv += c.buy; m += c.margin; k += c.kirayi; b += c.brok; }
+  const gv = HTC.godownStock(D.loads, GD).reduce((t, s) => t + s.value, 0);
   return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
-    <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
+    <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ...(gv ? [['Lying in godown', inr(gv), '']] : []), ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), '']].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
 }
 /* ---------- Two firms: Hanuman Traders (old books) and Anjana Trading Company (Saketh's own GSTIN) ---------- */
 const FNAME = { A: 'Anjana Trading Company', H: 'Hanuman Traders' }, FSHORT = { A: 'Anjana', H: 'Hanuman' };
@@ -68,7 +70,7 @@ const unsureMoney = () => { if (HTC.oneFirm) return []; const old = new Set(); f
 // Figures of one firm, for the comparison. Profit and averages leave out trips still waiting for weight.
 function firmNums(f, br) {
   const Ls = loadsSorted().filter((L) => HTC.firmOfLoad(L) === f), N = { trips: Ls.length, days: new Set(Ls.map((L) => L.date)).size, veh: new Set(Ls.map((L) => L.lorry).filter(Boolean)).size, q: 0, sv: 0, pv: 0, pf: 0, done: 0, dq: 0 };
-  for (const L of Ls) { const c = HTC.loadCalc(L, br); N.q += c.sk / 100; if (waitW(L)) continue; N.done++; N.dq += c.sk / 100; N.sv += c.sv; N.pv += c.pv; N.pf += c.profit; }
+  for (const L of Ls) { const c = HTC.loadCalc(L, br); N.q += c.sk / 100; if (waitW(L)) continue; if (!HTC.inward(L)) N.done++; N.dq += c.sk / 100; N.sv += c.sv; N.pv += c.buy; N.pf += c.profit; }
   N.buy = wavg(Ls.flatMap((L) => L.purchases || [])); N.sale = wavg(Ls.flatMap((L) => L.sales || []));
   return N;
 }
@@ -90,14 +92,14 @@ function viewFirmDash() {
   const isF = (f) => adFirm === 'all' || f === adFirm;
   const br = brokerRates();
   const loads = loadsSorted().filter((L) => isF(HTC.firmOfLoad(L))).reverse();
-  let sv = 0, pv = 0, mg = 0, kr = 0, bk = 0, pf = 0, sk = 0, pk = 0, wait = 0;
-  for (const L of loads) { const c = HTC.loadCalc(L, br); sk += c.sk; pk += c.pk; if (waitW(L)) { wait++; continue; } sv += c.sv; pv += c.pv; mg += c.margin; kr += c.kirayi; bk += c.brok; pf += c.profit; }
+  let sv = 0, pv = 0, mg = 0, kr = 0, bk = 0, pf = 0, sk = 0, pk = 0, wait = 0, gv = 0;
+  for (const L of loads) { const c = HTC.loadCalc(L, br); sk += c.sk; pk += c.pk; if (waitW(L)) { wait++; continue; } sv += c.sv; pv += c.buy; gv += c.gdIn - c.gdOut; mg += c.margin; kr += c.kirayi; bk += c.brok; pf += c.profit; }
   const sales = [], buys = [];
   for (const L of loads) { for (const x of L.sales || []) sales.push({ L, x }); for (const x of L.purchases || []) buys.push({ L, x }); }
   const pbills = Object.entries(D.bills).filter(([, b]) => isF(HTC.firmOfBill(b, D))).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
   const pba = pbills.reduce((t, [, b]) => t + n(b.amount), 0), pbq = pbills.reduce((t, [, b]) => t + n(b.qtl), 0);
   const bvq = buys.reduce((t, { x }) => t + n(x.kg) / 100, 0), bva = buys.reduce((t, { x }) => t + HTC.lineValue(x), 0);
-  const noSb = loads.filter((L) => !(L.sale_bills || []).length).length, sbills = []; for (const L of loads) for (const b of L.sale_bills || []) sbills.push({ L, b });
+  const noSb = loads.filter((L) => !(L.sale_bills || []).length && !HTC.inward(L)).length, sbills = []; for (const L of loads) for (const b of L.sale_bills || []) sbills.push({ L, b });
   const money = Object.values(D.money).filter((m) => (m.type === 'Paid' || m.type === 'Received') && !HTC.isOld(m) && isF(HTC.firmOf(m.date, m.firm))).sort((a, b) => HTC.dkey(b.date).localeCompare(HTC.dkey(a.date)));
   const paid = money.filter((m) => m.type === 'Paid'), recd = money.filter((m) => m.type === 'Received');
   const sum = (a) => a.reduce((t, m) => t + n(m.amount), 0);
@@ -108,7 +110,7 @@ function viewFirmDash() {
   const T = [
     ['trips', 'Trips', loads.length, wait ? `${wait} waiting for weight` : `${num(sk)} kg sold`],
     ['sales', 'Sales', inr(sv), `${sales.length} sale lines · ${num(sk)} kg`],
-    ['buys', 'Purchases', inr(pv), `${buys.length} purchase lines · ${num(pk)} kg`],
+    ['buys', 'Purchases', inr(pv), `${buys.length} purchase lines · ${num(pk)} kg${gv > 0.5 ? ` · ${inr(gv)} in godown` : ''}`],
     ['profit', 'Profit', inr(pf), `margin ${inr(mg)} · kirayi ${inr(kr)} · brokerage ${inr(bk)}`],
     ['pbills', 'Purchase bills', pbills.length, `${(Math.round(pbq * 100) / 100).toLocaleString('en-IN')} q · ${inr(pba)}`],
     ['need', 'Bills still to come', inr(Math.max(bva - pba, 0)), `${(Math.round(Math.max(bvq - pbq, 0) * 100) / 100).toLocaleString('en-IN')} q bought, not billed`],
@@ -145,13 +147,13 @@ function viewFirmDash() {
 }
 function tripRow(L, br) {
   const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
-  const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || 'No sale line';
+  const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || (HTC.inward(L) ? L.purchases.map((x) => x.acc).join(' + ') + ' → Godown' : 'No sale line');
   const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', '); // ATC/23DEC26/001 shows as 001 here
-  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>TRIP</small>${esc(L.no)}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
+  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>TRIP</small>${esc(L.no)}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(HTC.inward(L) ? c.pk : c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
 }
 function viewMore() {
   const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'my GST, compare ›')}${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#daysheet', '☰', 'Day sheet', 'like the daybook ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#log', '✎', 'Change log')}</div>
+  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'my GST, compare ›')}${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#daysheet', '☰', 'Day sheet', 'like the daybook ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#godown', '⌂', 'Godown', 'stock in and out ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
    <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
@@ -386,6 +388,7 @@ function lineHtml(side, x, i) {
    ${bk ? '' : `<label>Party</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
    ${bk || x.detail ? `<label>${bk ? 'Party behind the broker (blank if direct)' : 'Party behind them (optional)'}</label><input list="dets" data-f="${pre}.detail" data-br="${esc(bk)}" value="${esc(x.detail)}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : ''}
    ${side === 'sales' ? `<label>Delivered to (optional)</label><input list="tos" data-f="${pre}.to" data-br="${esc(bk)}" value="${esc(x.to)}" placeholder="where the lorry was unloaded">` : ''}
+   ${gdSeg(side === 'sales', x.gd, 'lgd', `data-side="${side}" data-i="${i}"`)}
    <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-f="${pre}.kg" value="${esc(x.kg)}" placeholder="leave blank if not known"></div>
    <div><label>Rate ₹/q</label><input inputmode="decimal" data-f="${pre}.rate" value="${esc(x.rate)}"></div>
    ${side === 'purchases' ? `<div><label>Extra ₹ (mamulu/hamali)</label><input inputmode="decimal" data-f="${pre}.extra" value="${esc(x.extra)}"></div>` : ''}</div></div>`;
@@ -408,8 +411,8 @@ function loadFormHtml() {
 function cleanLoad(L) {
   const c = JSON.parse(JSON.stringify(L));
   c.lorry = String(c.lorry || '').toUpperCase().replace(/\s+/g, '');
-  c.sales = c.sales.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: joinDet(x.detail, x.to, brokers().includes(canonAcc(x.acc))), kg: n(x.kg), rate: n(x.rate) }));
-  c.purchases = c.purchases.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: x.detail.trim(), kg: n(x.kg), rate: n(x.rate), extra: n(x.extra), date: x.date || '' }));
+  c.sales = c.sales.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: joinDet(x.detail, x.to, brokers().includes(canonAcc(x.acc))), kg: n(x.kg), rate: n(x.rate), ...(x.gd ? { gd: true } : {}) }));
+  c.purchases = c.purchases.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: x.detail.trim(), kg: n(x.kg), rate: n(x.rate), extra: n(x.extra), date: x.date || '', ...(x.gd ? { gd: true } : {}) }));
   return c;
 }
 function summaryHtml(c) {
@@ -417,9 +420,9 @@ function summaryHtml(c) {
   const known = new Set(accNames());
   const newA = [...new Set(c.sales.concat(c.purchases).map((x) => x.acc))].filter((a) => !known.has(a));
   return `<div class="doubt" style="margin-top:12px"><b>Check before saving</b><br>${esc(c.date)} · ${esc(c.lorry || 'vehicle pending')} · ${esc(c.item)}${HTC.oneFirm ? '' : ` · <b>${FNAME[HTC.firmOfLoad(c)]}</b>`}<br>
-   ${c.sales.map((x) => `Karchu: ${esc(x.acc)}${esc(saleTxt(x, ' – '))} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)} = ${inr(HTC.lineValue(x))}`).join('<br>')}<br>
-   ${c.purchases.map((x) => `Jama: ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${x.extra ? ' + ₹' + x.extra : ''} = ${inr(HTC.lineValue(x))}`).join('<br>')}<br>
-   Margin ${inr(k.margin)} · kirayi ${inr(k.kirayi)} · brokerage ${inr(k.brok)} · profit <b>${inr(k.profit)}</b>
+   ${c.sales.map((x) => `Karchu: ${esc(x.acc)}${esc(saleTxt(x, ' – '))} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)} = ${inr(HTC.lineValue(x))}${x.gd ? ' · <b>from godown</b>' : ''}`).join('<br>')}<br>
+   ${c.purchases.map((x) => `Jama: ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${x.extra ? ' + ₹' + x.extra : ''} = ${inr(HTC.lineValue(x))}${x.gd ? ' · <b>into godown</b>' : ''}`).join('<br>')}<br>
+   Margin ${inr(k.margin)} · kirayi ${inr(k.kirayi)} · brokerage ${inr(k.brok)} · profit <b>${inr(k.profit)}</b>${gdLoadHtml(c)}
    ${newA.length ? `<br><b>New account(s) will be opened:</b> ${newA.map(esc).join(', ')}` : ''}</div>
    ${(() => { const m = !c.no && sameDay(c.date, c.lorry); return m ? `<div class="doubt" style="margin-top:8px">Trip #${esc(m.no)} already has lorry ${esc(m.lorry)} on ${esc(m.date)}.</div><div class="row" style="margin-top:8px"><button class="warn" data-act="saveload" data-join="${esc(m.no)}">Add to trip #${esc(m.no)}</button><button class="ghost" data-act="saveload">Save as new trip</button></div>` : `<div class="row" style="margin-top:8px"><button class="warn" data-act="saveload">Confirm & save</button></div>`; })()}`;
 }
@@ -428,10 +431,10 @@ async function joinLines(no, sales, purchases, how) {
   L.sales = (L.sales || []).concat(sales); L.purchases = (L.purchases || []).concat(purchases);
   await ensureAccounts(sales.concat(purchases).map((x) => x.acc));
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
-  await addLog(`Load #${L.no} ${L.lorry}`.trim(), how, '–', sales.map((x) => `sold ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}`).concat(purchases.map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', '));
+  await addLog(`Load #${L.no} ${L.lorry}`.trim(), how, '–', sales.map((x) => `sold ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${x.gd ? ' from godown' : ''}`).concat(purchases.map((x) => `bought ${x.acc} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${x.extra ? '+' + x.extra : ''}${x.gd ? ' into godown' : ''}`)).join(', '));
   return L;
 }
-const loadDesc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat(L.firm ? FNAME[L.firm] : [], (L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}`)).join(', ');
+const loadDesc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat(L.firm ? FNAME[L.firm] : [], (L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.gd ? ' from godown' : ''}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${x.extra ? '+' + x.extra : ''}${x.gd ? ' into godown' : ''}`)).join(', ');
 // Delete trip: shows the trip as it is saved (not what is typed in the form) and what changes, then asks once more.
 function deleteTripHtml(L) {
   const pb = Object.values(D.bills).filter((b) => (b.links || []).some((l) => String(l.load) === String(L.no))).map((b) => b.no), sb = (L.sale_bills || []).map((b) => b.no);
@@ -596,6 +599,7 @@ function entryHtml() {
    <label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('broker', '', 'None', e.broker)}${brokers().map((bn) => pill('broker', bn, bn.replace(/ \(.*\)/, ''), e.broker)).join('')}</div>${newBrokerHtml('entry')}
    <label>${e.broker ? 'Party behind the broker (blank if direct)' : 'Party'}</label><input list="${e.broker ? 'dets' : 'accs'}" data-e="party" value="${esc(e.party)}" placeholder="${e.broker ? 'e.g. Vaibhava Lakshmi Poultry, Bayyanagudem' : 'e.g. Murali Krishna RI TLD'}">
    ${e.side === 'karchu' ? `<label>Delivered to</label><input list="tos" data-e="to" value="${esc(e.to)}" placeholder="where the lorry was unloaded">` : ''}
+   ${gdSeg(e.side === 'karchu', e.gd, 'epick', 'data-k="gd"')}
    <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-e="kg" value="${esc(e.kg)}" placeholder="blank if not known"></div>
    <div><label>Rate ₹/q</label><input inputmode="decimal" data-e="rate" value="${esc(e.rate)}"></div></div>
    <div id="ejoinbox">${joinHtml()}</div><div id="firmbox">${entryFirmHtml()}</div>
@@ -604,15 +608,16 @@ function entryHtml() {
 function entryLine() {
   const e = EN; const kg = n(String(e.kg).replace(/,/g, '')), rate = n(String(e.rate).replace(/,/g, ''));
   const acc = e.broker || canonAcc(e.party), detail = joinDet(e.broker ? e.party : '', e.side === 'karchu' ? e.to : '', !!e.broker);
-  return e.side === 'karchu' ? { acc, detail, kg, rate } : { acc, detail, kg, rate, extra: 0, date: '' };
+  return { acc, detail, kg, rate, ...(e.side === 'karchu' ? {} : { extra: 0, date: '' }), ...(e.gd ? { gd: true } : {}) };
 }
 function reviewEntry() {
   const e = EN, x = entryLine(), lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
   if (!x.acc) return toast('Choose the party');
   if (!x.rate) return toast('Enter the rate');
   const m = e.join && sameDay(e.date, lorry);
-  const isNewAcc = !accNames().includes(x.acc);
-  $('#ereview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(e.date)} · ${esc(lorry || 'vehicle pending')} · ${esc(e.item)}<br><b>${e.side === 'karchu' ? 'Karchu' : 'Jama'}:</b> ${esc(x.acc)}${e.side === 'karchu' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)} = ${inr(HTC.lineValue(x))}<br>${m ? `Will be added to <b>trip #${esc(m.no)}</b>.` : 'Will be a <b>new trip</b>.'}${HTC.oneFirm ? '' : ` Firm: <b>${FNAME[HTC.firmOfLoad(m || e)]}</b>.`}${isNewAcc ? `<br><b>New account will be opened:</b> ${esc(x.acc)}` : ''}</div>
+  const isNewAcc = !accNames().includes(x.acc), sd = e.side === 'karchu' ? 'sales' : 'purchases';
+  const after = m ? { ...m, [sd]: (m[sd] || []).concat(x) } : { date: e.date, item: e.item, [sd]: [x] };
+  $('#ereview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(e.date)} · ${esc(lorry || 'vehicle pending')} · ${esc(e.item)}<br><b>${e.side === 'karchu' ? 'Karchu' : 'Jama'}:</b> ${esc(x.acc)}${e.side === 'karchu' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)} = ${inr(HTC.lineValue(x))}<br>${m ? `Will be added to <b>trip #${esc(m.no)}</b>.` : 'Will be a <b>new trip</b>.'}${HTC.oneFirm ? '' : ` Firm: <b>${FNAME[HTC.firmOfLoad(m || e)]}</b>.`}${x.gd ? `<br><b>${e.side === 'karchu' ? 'Loaded from' : 'Unloaded into'} our godown</b>${gdLoadHtml(after)}` : ''}${isNewAcc ? `<br><b>New account will be opened:</b> ${esc(x.acc)}` : ''}</div>
    <div class="row" style="margin-top:8px"><button class="warn" data-act="saveentry">Confirm & save</button></div>`;
 }
 async function saveEntry() {
@@ -623,7 +628,7 @@ async function saveEntry() {
     const L = { no: null, date: e.date, lorry, item: e.item, note: '', kirayi_override: null, sales: e.side === 'karchu' ? [x] : [], purchases: e.side === 'jama' ? [x] : [], ...(e.firm ? { firm: e.firm } : {}) };
     await ensureAccounts([x.acc]);
     const no = L.no = await db.newTrip(L, nextNo()); D.loads[String(no)] = L;
-    await addLog(`Load #${no} ${lorry}`.trim() + ' (new)', 'Load added (entry form)', '–', `${e.side === 'karchu' ? 'sold' : 'bought'} ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}`);
+    await addLog(`Load #${no} ${lorry}`.trim() + ' (new)', 'Load added (entry form)', '–', `${e.side === 'karchu' ? 'sold' : 'bought'} ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${x.gd ? ', godown' : ''}`);
   }
   toast('Entry saved'); EN = blankEntry(EN); render();
 }
@@ -646,15 +651,15 @@ function showLoad(no) {
   const c = HTC.loadCalc(L, brokerRates());
   const kb = new Map(); for (const [bid, b] of Object.entries(D.bills)) for (const l of b.links || []) kb.set(l.load + '|' + l.acc, { ...b, _id: bid });
   const row = (l, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${l}</span><b class="n">${v}</b></div>`;
-  const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + saleDet(x).map((t, k) => t && (k ? 'Delivered to: ' : '') + esc(t)).filter(Boolean).join('<br>') + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q = <b>${inr(HTC.lineValue(x))}</b></div>`).join('') || '<p class="muted">No sale line.</p>';
+  const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + saleDet(x).map((t, k) => t && (k ? 'Delivered to: ' : '') + esc(t)).filter(Boolean).join('<br>') + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q = <b>${inr(HTC.lineValue(x))}</b>${x.gd ? '<br><b>Loaded from our godown</b>' : ''}</div>`).join('') || '<p class="muted">No sale line.</p>';
   const sbs = (L.sale_bills || []).map((b) => `<div class="line" style="border-style:solid"><span class="okc" style="font-weight:800">✓ Our bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl · ${inr(b.amount)}</span><br><span class="muted">${esc(b.party)}</span>${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<br><a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;margin-top:6px;padding:6px 12px;min-height:32px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}</div>`).join('') || '';
-  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${n(x.extra) ? ' + ₹' + num(x.extra) : ''} = <b>${inr(HTC.lineValue(x))}</b><br>${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
+  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${n(x.extra) ? ' + ₹' + num(x.extra) : ''} = <b>${inr(HTC.lineValue(x))}</b><br>${x.gd ? '<b>Unloaded into our godown</b><br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
   const el = document.createElement('div'); el.className = 'loadview'; el.dataset.no = String(no); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Trip ' + no);
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
    <div class="card"><h2>Trip #${esc(L.no)}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
    <div class="card"><h3>Sold to (karchu)</h3>${sl}${sbs ? `<h3 style="margin-top:12px">Our sale bill</h3>${sbs}` : ''}</div>
    <div class="card"><h3>Bought from (jama)</h3>${pl}</div>
-   <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${row('Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.pv))}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
+   <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${row('Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.buy))}${c.gdIn ? row('Kept in godown (not a cost of this trip)', '−' + inr(c.gdIn)) : ''}${c.gdOut ? row('Cost of godown stock sold', c.noCost ? '<span class="cr">not known: enter the purchase</span>' : inr(c.gdOut)) : ''}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
   document.body.appendChild(el); el.scrollTop = 0; el.querySelector('button').focus();
 }
 // New bill already filled from one purchase line (book values; check against the bill before saving).
@@ -969,8 +974,8 @@ function viewVehicles() {
      <div class="card"><h2>${esc(vehFmt(openVeh))}</h2><p class="muted">${Ls.length} trip${Ls.length === 1 ? '' : 's'} · ${esc(Ls[0].date)} to ${esc(Ls[Ls.length - 1].date)} · ${esc(items)}</p>
      <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div></div>
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th>Trip #</th><th>Date</th><th>Item</th><th>Sold to</th><th>Bought from</th><th class="n">Sold kg</th><th class="n">Bought kg</th><th class="n">Kg gap</th></tr></thead><tbody>
-     ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = s - p; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
-     <tr style="font-weight:800"><td></td><td></td><td></td><td></td><td></td><td>Total</td><td class="n">${num(ts)}</td><td class="n">${num(tp)}</td><td class="n">${num(ts - tp)}</td></tr>
+     ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = HTC.loadCalc(L, {}).gap; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
+     <tr style="font-weight:800"><td></td><td></td><td></td><td></td><td></td><td>Total</td><td class="n">${num(ts)}</td><td class="n">${num(tp)}</td><td class="n">${num(Ls.reduce((t, L) => t + HTC.loadCalc(L, {}).gap, 0))}</td></tr>
      </tbody></table></div>`;
   }
   const f = vfilter.toLowerCase().replace(/\s+/g, '');
@@ -989,7 +994,7 @@ const shortDate = (d) => String(d || '').slice(0, 5);
 function dashCharts(C) {
   // 1. profit per trip (oldest to newest, last N trips)
   const waitW = (L) => (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
-  const byNo = C.filter(([L]) => !waitW(L)).sort((a, b) => n(a[0].no) - n(b[0].no)), skipped = C.length - byNo.length;
+  const byNo = C.filter(([L]) => !waitW(L) && !HTC.inward(L)).sort((a, b) => n(a[0].no) - n(b[0].no)), skipped = C.filter(([L]) => waitW(L)).length; // a load only unloaded into the godown has no profit to show yet
   const last = ptrips ? byNo.slice(-ptrips) : byNo;
   const pts = last.map(([L, c]) => ({ label: '#' + L.no, v: c.profit, no: L.no,
     tip: `Trip #${L.no} · ${L.date} · ${vehFmt(L.lorry) || 'no vehicle'}\n${L.item} · ${num(c.sk)} kg sold\nProfit ${inr(c.profit)}${c.sk ? ` (${c.profit < 0 ? '−₹' : '₹'}${Math.abs(c.profit / (c.sk / 100)).toFixed(0)}/q)` : ''}` }));
@@ -1054,7 +1059,7 @@ function tripsTable() {
   return `    <div class="card"><h3>All trips</h3><p class="muted">Kg gap = sold − bought. ${(() => { const s = dashRows(C).length; return s === C.length ? C.length + ' trips' : 'Showing ' + s + ' of ' + C.length + ' trips'; })()}</p>
     <div class="grid" style="margin-bottom:8px"><div><label for="dsort">Sort by</label><select id="dsort" data-act="dsort">${DSORTS.map(([v, l]) => `<option value="${v}" ${v === dsort ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div><label for="dfilter">Filter</label><input id="dfilter" data-act="dfilter" value="${esc(dfilter)}" placeholder="Party, lorry, item or date"></div></div><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Lorry</th><th>Item</th><th>Sold to</th><th class="n">Sold kg</th><th>Bought from</th><th class="n">Bought kg</th><th class="n">Kg gap</th><th class="n">Sale ₹</th><th class="n">Purchase ₹</th><th class="n">Margin ₹</th><th class="n">Kirayi ₹</th><th class="n">Brokerage ₹</th><th class="n">Profit ₹</th><th class="n">Profit ₹/q</th></tr></thead><tbody>
-    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + (n(x.extra) ? ' + ₹' + num(x.extra) : '') + ')').join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td>${(L.sales || []).some((x) => !n(x.kg)) ? '<td class="n muted" colspan="2">weight pending</td>' : `<td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td>`}</tr>`).join('')}
+    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + (n(x.extra) ? ' + ₹' + num(x.extra) : '') + ')').join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(HTC.inward(L) ? c.buy : c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td>${(L.sales || []).some((x) => !n(x.kg)) ? '<td class="n muted" colspan="2">weight pending</td>' : `<td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td>`}</tr>`).join('')}
     </tbody></table></div></div>`;
 }
 
@@ -1146,7 +1151,7 @@ function viewLog() {
 /* ---------- backup ---------- */
 async function downloadBackup() {
   if (!downloads) return toast('Download is not available in this view');
-  const data = { app: 'Anjana Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB };
+  const data = { app: 'Anjana Lekka', made: new Date().toISOString(), date: TODAY, collections: D, salebills: SB, godown: GD || {} };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   await downloads.save({ filename: `Anjana Lekka backup ${TODAY}.json`, data: blob });
   toast('Backup saved');
@@ -1158,8 +1163,10 @@ let stFirm = ''; // each GSTIN has its own stock: '' = both together, 'A' or 'H'
 function stockRows(withWaiting) {
   const loads = D.loads, out = [];
   const hasSale = (no) => { const L = loads[String(no)]; return !!(L && (L.sale_bills || []).length); };
+  // Bought into the godown: it is our stock from the day its bill is saved, sold or not.
+  const toGodown = (no, acc) => { const L = loads[String(no)]; return !!L && (L.purchases || []).some((x) => x.gd && x.acc === acc); };
   for (const [id, b] of Object.entries(D.bills)) {
-    const links = (b.links || []).filter((l) => hasSale(l.load));
+    const links = (b.links || []).filter((l) => hasSale(l.load) || toGodown(l.load, l.acc));
     if (!links.length || !n(b.qtl)) continue;
     const L = loads[String(links[0].load)] || {};
     out.push({ id, image: b.image || '', firm: HTC.firmOfBill(b, D), date: b.date, k: HTC.dkey(b.date), side: 'P', no: b.no, party: b.supplier || links[0].acc, qtl: n(b.qtl), item: L.item || '', trips: [...new Set(links.map((l) => l.load))].join(', ') });
@@ -1168,7 +1175,7 @@ function stockRows(withWaiting) {
     if (!n(sb.qtl)) continue;
     out.push({ firm: HTC.firmOfLoad(L), date: sb.date || L.date, k: HTC.dkey(sb.date || L.date), side: 'S', no: sb.no, party: sb.party || (L.sales || []).map((x) => x.acc).join(' + '), qtl: n(sb.qtl), item: L.item, trips: String(L.no) });
   }
-  if (withWaiting) out.push(...waitingBuys().filter((w) => hasSale(w.load)));
+  if (withWaiting) out.push(...waitingBuys().filter((w) => hasSale(w.load) || toGodown(w.load, w.party)));
   return out.filter((r) => (!stItem || r.item === stItem) && (!stFirm || r.firm === stFirm)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.side === 'P' ? -1 : 1));
 }
 // Purchases of a trip whose bill has not come yet (side W). Shown in the register to attach the bill, never counted in the stock.
@@ -1207,7 +1214,7 @@ function viewStock() {
   const wait = (r) => line(esc(r.party), `${r.kg ? q2(r.kg / 100) + ' q in our books' : 'Weight pending'} · <span class="cr2">bill not attached</span>`, `<button class="sm" data-act="stbill" data-k="${esc(r.load + '|' + r.party)}">Attach bill</button>${tripBtn(r.load)}`);
   const sale = (r) => line(esc(r.party), `Bill ${esc(r.no)} · ${q2(r.qtl)} q`, trips(r.trips));
   return `<div class="row" style="margin-bottom:6px"><a class="btn ghost" href="#more" style="text-decoration:none">‹ More</a><span class="sp"></span>${downloads ? '<button class="alt" data-act="stockcsv">⬇ Download</button>' : ''}</div>
-   <h2>Stock register</h2><p class="muted" style="margin:4px 0 10px">Quantities in quintals from purchase bills and our sale bills only. A purchase counts in the stock once its bill is saved. ✓ means the bill photo is attached. Trips without our sale bill are left out. Newest first.</p>
+   <h2>Stock register</h2><p class="muted" style="margin:4px 0 10px">Quantities in quintals from purchase bills and our sale bills only. A purchase counts in the stock once its bill is saved. ✓ means the bill photo is attached. Trips without our sale bill are left out, except stock bought into the godown. Newest first.</p>
    ${HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['', 'Both firms'], ['A', 'Anjana'], ['H', 'Hanuman']].map(([k, t]) => `<button class="${stFirm === k ? 'on' : ''}" data-act="stfirm" data-v="${k}">${t}</button>`).join('')}</div>`}
    <div class="seg" style="grid-template-columns:repeat(${items.length + 1},minmax(0,1fr))"><button class="${stItem === '' ? 'on' : ''}" data-act="stitem" data-v="">All</button>${items.map((i) => `<button class="${stItem === i ? 'on' : ''}" data-act="stitem" data-v="${esc(i)}">${esc(i)}</button>`).join('')}</div>
    ${days.length ? days.map((d) => `<div class="card"><div class="row"><h3>${esc(d.date)}</h3><span class="sp"></span><span class="muted">Opening ${q2(d.open)} q</span></div>
@@ -1222,6 +1229,83 @@ async function downloadStock() {
   for (const d of stockDays()) lines.push([d.date, HTC.oneFirm ? FNAME.A : [...new Set(d.P.concat(d.S).map((r) => FNAME[r.firm]))].join(' + '), q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
   await downloads.save({ filename: `${stFirm === 'H' ? 'Hanuman' : 'Anjana'} Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
   toast('Stock register saved');
+}
+
+/* ---------- godown (More › Godown): what lies in our godown, day by day ---------- */
+// Filled by itself from trip lines marked "Godown" (`gd` on a purchase = unloaded there, on a sale = loaded from there).
+// Only opening stock and weight loss are typed here. Those are kept in one document, meta/godown, as { e: { <id>: entry } },
+// because the database rules and the nightly backup already cover `meta`.
+let GD = null, GF = null, gdItem = ''; // typed entries (null until read), the open form, the item shown
+const gNum = (v) => n(String(v ?? '').replace(/,/g, ''));
+const kgq = (kg) => q2(kg / 100) + ' q';
+const GSIDE = { in: 'Opening stock', out: 'Weight loss' };
+const gdDesc = (e) => [e.date, e.note || GSIDE[e.side], e.item, (e.side === 'in' ? '+' : '−') + num(e.kg) + ' kg'].concat(e.rate ? '@' + e.rate : []).join(', ');
+// Direct or godown, on every purchase and sale line. act/attrs say which form the tap belongs to.
+const gdSeg = (sale, on, act, attrs = '') => `<label>${sale ? 'Stock from' : 'Unloaded at'}</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${[['', sale ? 'Direct from mill' : 'Direct to buyer'], ['1', 'Our godown']].map(([v, t]) => `<button type="button" class="${!!v === !!on ? 'on' : ''}" data-act="${act}" ${attrs} data-v="${v}">${t}</button>`).join('')}</div>`;
+// For the "check before saving" boxes: the godown before and after, with a warning if the book would go below zero.
+function gdChange(loads, G, items) {
+  const kg = (S, i) => (S.find((s) => s.item === i) || { kg: 0 }).kg, was = HTC.godownStock(D.loads, GD), now = HTC.godownStock(loads, G);
+  return items.map((i) => `<br>${esc(i)} in godown: ${kgq(kg(was, i))} now, <b>${kgq(kg(now, i))}</b> after`).join('') + now.filter((s) => s.low && items.includes(s.item)).map((s) => `<br><b class="dr">${gdLow(s)} Check the weight, or an unload is not entered yet.</b>`).join('');
+}
+const gdLow = (s) => `${esc(s.item)} goes below zero on ${esc(s.low.date)} (${kgq(s.low.close)}).`;
+const hasGd = (L) => !!L && (L.sales || []).concat(L.purchases || []).some((x) => x.gd);
+function gdLoadHtml(L) { // L = the trip as it will be saved
+  const old = L.no ? D.loads[String(L.no)] : null; if (!hasGd(L) && !hasGd(old)) return '';
+  return gdChange({ ...D.loads, [L.no || 'new']: L }, GD, [...new Set([L].concat(old || []).filter(hasGd).map((x) => x.item))]);
+}
+function godownFormHtml() {
+  const inn = GF.side === 'in', edit = !!GD[GF.id];
+  return `<div class="card"><h3>${edit ? 'Edit entry' : 'Opening stock or weight loss'}</h3>
+   <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0 0">${[['in', 'Opening stock (+)'], ['out', 'Weight loss (−)']].map(([k, t]) => `<button class="${GF.side === k ? 'on' : ''}" data-act="gdside" data-v="${k}">${t}</button>`).join('')}</div>
+   <div class="grid"><div><label>Date</label><input type="date" data-g="date" value="${esc(toIso(GF.date))}"></div>
+   <div><label>Item</label><select data-g="item">${ITEMS.map((i) => `<option ${i === GF.item ? 'selected' : ''}>${esc(i)}</option>`).join('')}</select></div>
+   <div><label>Weight kg</label><input inputmode="decimal" data-g="kg" value="${esc(GF.kg)}"></div>
+   ${inn ? `<div><label>Buying rate ₹/q</label><input inputmode="decimal" data-g="rate" value="${esc(GF.rate)}" placeholder="for the profit"></div>` : ''}</div>
+   <label>Note (optional)</label><input data-g="note" value="${esc(GF.note)}">
+   <div class="row" style="margin-top:12px"><button data-act="gdcheck">Check & save</button><button class="ghost" data-act="gdcancel">Cancel</button>${edit ? '<span class="sp"></span><button class="ghost" style="color:var(--bad)" data-act="gddel">Delete</button>' : ''}</div>
+   <div id="gdreview"></div></div>`;
+}
+const cleanGodown = () => ({ side: GF.side, date: GF.date, item: GF.item, kg: gNum(GF.kg), rate: GF.side === 'in' ? gNum(GF.rate) : 0, note: String(GF.note || '').trim() });
+function godownReviewHtml(del) {
+  const old = GD[GF.id], c = del ? { ...old, removed: true } : cleanGodown();
+  return `<div class="doubt" style="margin-top:12px"><b${del ? ' style="color:var(--bad)"' : ''}>${del ? 'Delete this entry?' : 'Check before saving'}</b><br>${esc(gdDesc(c))}${gdChange(D.loads, { ...GD, [GF.id]: c }, [...new Set([c.item].concat(old ? old.item : []))])}</div>
+   <div class="row" style="margin-top:8px"><button class="warn" data-act="${del ? 'gddel2' : 'gdsave'}">${del ? 'Yes, delete' : 'Confirm & save'}</button></div>`;
+}
+async function saveGodown(del) {
+  const id = GF.id, old = GD[id];
+  if (old && old.removed) { GF = null; busy = false; render(); return toast('This entry was deleted on another phone'); }
+  const e = del ? { ...old, removed: true } : cleanGodown();
+  await db.doc('meta/godown').merge({ e: { [id]: e } }); GD = { ...GD, [id]: e };
+  await addLog('Godown', del ? 'Entry deleted' : old ? 'Entry edited' : 'Entry added', old ? gdDesc(old) : '–', del ? 'Deleted' : gdDesc(e));
+  toast(del ? 'Entry deleted' : 'Saved'); GF = null; busy = false; render(); window.scrollTo(0, 0);
+}
+const gdWho = (m) => (m.id ? m.note || GSIDE[m.side] : m.acc + (m.side === 'out' ? saleTxt(m, ' – ') : m.detail ? ' – ' + m.detail : ''));
+function viewGodown() {
+  const top = (right) => `<div class="row" style="margin-bottom:6px"><a class="btn ghost" href="#more" style="text-decoration:none">‹ More</a><span class="sp"></span>${right}</div><h2 style="margin-bottom:10px">Godown</h2>`;
+  if (!GD) return top('') + '<div class="card"><p class="muted">Opening the godown book…</p></div>';
+  if (GF) { busy = true; return top('') + godownFormHtml(); }
+  const S = HTC.godownStock(D.loads, GD); if (!S.some((s) => s.item === gdItem)) gdItem = '';
+  const days = HTC.godownDays(D.loads, GD, gdItem).reverse(), sum = (k) => S.reduce((t, s) => t + s[k], 0);
+  const line = (m) => `<button class="rowbtn" ${m.id ? `data-act="gdedit" data-id="${esc(m.id)}"` : `data-act="openload" data-no="${esc(m.load)}"`}><span class="sp"><b class="one">${esc(gdWho(m))}</b><span class="muted one">${[m.load && 'Trip #' + m.load, vehFmt(m.lorry), m.item].filter(Boolean).map(esc).join(' · ')}</span></span><span class="n">${m.kg ? `<b class="${m.side === 'in' ? 'okc' : 'dr'}">${m.side === 'in' ? '+' : '−'}${kgq(m.kg)}</b>` : '<span class="cr2">Weight<br>pending</span>'}</span></button>`;
+  return top(downloads && days.length ? '<button class="alt" data-act="gdcsv">⬇ Download</button>' : '') + `
+   <div class="card"><span class="muted">In godown now</span><div class="bigbal">${kgq(sum('kg'))}</div>
+     ${S.map((s) => `<div class="lrow"><span class="sp"><b>${esc(s.item)}</b>${s.cost && s.kg > 0 ? `<span class="muted">bought at ₹${num(s.cost * 100)}/q on average · ${inr(s.value)}</span>` : ''}</span><span class="n"><b>${kgq(s.kg)}</b></span></div>`).join('')}
+     ${S.filter((s) => s.low).map((s) => `<div class="doubt dr">${gdLow(s)} An unload is missing or a weight is wrong.</div>`).join('')}</div>
+   <div class="row" style="margin-bottom:8px"><button style="flex:1" data-act="gdadd" data-v="jama">＋ Unload a purchase</button><button style="flex:1" data-act="gdadd" data-v="karchu">− Sell from godown</button></div>
+   <div class="row" style="margin-bottom:12px"><button class="ghost" style="flex:1" data-act="gdnew">Opening stock or weight loss</button></div>
+   ${S.length > 1 ? `<div class="seg" style="grid-template-columns:repeat(${S.length + 1},minmax(0,1fr))">${[''].concat(S.map((s) => s.item)).map((i) => `<button class="${gdItem === i ? 'on' : ''}" data-act="gditem" data-v="${esc(i)}">${esc(i || 'All')}</button>`).join('')}</div>` : ''}
+   ${days.map((d) => `<div class="card list rows" style="padding-block:12px"><div class="row"><h3>${esc(d.date)}</h3><span class="sp"></span><span class="muted">Opening ${kgq(d.open)}</span></div>
+     ${d.moves.map(line).join('')}<p style="margin:8px 0 0;text-align:right"><b>Closing ${kgq(d.close)}</b></p></div>`).join('') || '<div class="card"><p class="muted" style="margin:0">Nothing in the godown book yet. Stock already lying there goes in as opening stock.</p></div>'}`;
+}
+async function downloadGodown() {
+  const c = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'; let kg = 0;
+  const lines = [['Date', 'Item', 'In (qtl)', 'Out (qtl)', 'Party or note', 'Lorry', 'Trip', 'Stock after (qtl)'].map(c).join(',')];
+  for (const d of HTC.godownDays(D.loads, GD, gdItem)) for (const m of d.moves) {
+    const inn = m.side === 'in'; kg += inn ? m.kg : -m.kg;
+    lines.push([m.date, m.item, inn ? q2(m.kg / 100) : '', inn ? '' : q2(m.kg / 100), gdWho(m), m.lorry, m.load, q2(kg / 100)].map(c).join(','));
+  }
+  await downloads.save({ filename: `Anjana Godown${gdItem ? ' ' + gdItem : ''} ${TODAY}.csv`, data: new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' }) });
+  toast('Godown list saved');
 }
 
 /* ---------- Day sheet (More › Day sheet): one day's entries laid out like a page of the paper daybook ---------- */
@@ -1274,17 +1358,18 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
   if (!db) return;
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
-  fillLists();
+  fillLists(); HTC.useGodown(D.loads, GD);
   if (FO && tab !== 'pending' && !(tab === 'parties' && openParty === FO.acc)) FO = null;
-  if (tab !== 'add' && !(tab === 'bills' && B) && !FO) busy = false;
+  if (tab !== 'godown') GF = null;
+  if (tab !== 'add' && !(tab === 'bills' && B) && !FO && !GF) busy = false;
   const back = ['bills', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
+  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'godown' ? viewGodown() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -1300,6 +1385,7 @@ document.addEventListener('input', (ev) => {
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.e && EN) EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value;
   else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; } // changed after checking: check again, so the balance shown is never old
+  else if (t.dataset.g && GF) { GF[t.dataset.g] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#gdreview'); if (rv) rv.innerHTML = ''; }
   else if (t.dataset.fo && FO) FO.val = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
   else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
@@ -1337,6 +1423,7 @@ document.addEventListener('click', async (ev) => {
   if (a === 'stitem') { stItem = b.dataset.v; render(); return; }
   if (a === 'signout') { ev.preventDefault(); await api.signOut(); return; }
   if (a === 'backup') { ev.preventDefault(); await downloadBackup(); return; }
+  if (a === 'gdcsv') { await downloadGodown(); return; }
   if (a === 'stockcsv') { ev.preventDefault(); await downloadStock(); return; }
   try {
     if (a === 'fill') await fillPending(+b.dataset.i);
@@ -1364,7 +1451,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'adfirm') { adFirm = b.dataset.v; render(); }
     else if (a === 'adparty') { backParty = b.dataset.a; ltab = 'entries'; location.hash = '#parties'; }
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
-    else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = EN.to = ''; render(); }
+    else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = EN.to = ''; if (b.dataset.k === 'side') EN.gd = ''; render(); }
     else if (a === 'nbsave') { b.disabled = true; try { await saveBroker(); } finally { b.disabled = false; } }
     else if (a === 'reventry') reviewEntry();
     else if (a === 'saveentry') { b.disabled = true; await saveEntry(); }
@@ -1398,6 +1485,16 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'fosave') await saveFolio();
     else if (a === 'back') { openParty = null; render(); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
+    else if (a === 'gdadd') { mode = 'entry'; EN = { ...blankEntry(), side: b.dataset.v, item: gdItem || 'Nukalu', gd: '1' }; location.hash = '#add'; }
+    else if (a === 'gdnew') { GF = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), side: 'in', date: TODAY, item: gdItem || 'Nukalu', kg: '', rate: '', note: '' }; render(); window.scrollTo(0, 0); }
+    else if (a === 'gdedit') { const e = GD[b.dataset.id]; if (!e) return; GF = { ...e, id: b.dataset.id, rate: e.rate || '' }; render(); window.scrollTo(0, 0); }
+    else if (a === 'gdside') { GF.side = b.dataset.v; render(); }
+    else if (a === 'gditem') { gdItem = b.dataset.v; render(); }
+    else if (a === 'gdcheck') { if (!GF.date) toast('Choose the date'); else if (!(gNum(GF.kg) > 0)) toast('Enter the weight in kg'); else $('#gdreview').innerHTML = godownReviewHtml(false); }
+    else if (a === 'gddel') { $('#gdreview').innerHTML = godownReviewHtml(true); $('#gdreview').scrollIntoView({ block: 'center' }); }
+    else if (a === 'gdsave' || a === 'gddel2') { b.disabled = true; await saveGodown(a === 'gddel2'); }
+    else if (a === 'gdcancel') { GF = null; busy = false; render(); }
+    else if (a === 'lgd') { F[b.dataset.side][+b.dataset.i].gd = !!b.dataset.v; render(); }
     else if (a === 'dsday') { dsDate = b.dataset.v; render(); }
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
@@ -1441,6 +1538,7 @@ for (const c of Object.keys(D)) {
 showUpd();
 db.doc('meta/updated').onSnapshot((s) => { if (s.exists) showUpd(s.data().at); }, () => {});
 db.doc('meta/salebills').onSnapshot((s) => { if (s.exists) { const d = s.data() || {}; SB = { waiting: Array.isArray(d.waiting) ? d.waiting : [], ignored: Array.isArray(d.ignored) ? d.ignored : [] }; } soft(); }, () => {});
+db.doc('meta/godown').onSnapshot((s) => { GD = (s.exists && s.data().e) || {}; soft(); }, (e) => { console.warn('Could not read the godown book', e); toast('Could not read the godown book: ' + (e.code || e.message)); });
 api.onStatus(() => { if (tab === 'more') render(); });
 if (gd) {
   // new sale bills from Drive: on open, every 15 minutes, and when the app comes back to the screen
