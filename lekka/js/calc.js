@@ -80,6 +80,8 @@ const HTC = (() => {
   let gdCost = new WeakMap(), gdNow = {};
   function useGodown(loads, G) { gdCost = new WeakMap(); const S = godownStock(loads, G, (x, c) => gdCost.set(x, c)); gdNow = {}; for (const s of S) gdNow[s.item] = s.cost; return S; }
   const inward = (L) => !(L.sales || []).length && (L.purchases || []).some((x) => x.gd); // only brought stock to the godown: no profit or loss yet
+  // Counted as a trip? Not when every line is our godown's (only unloaded into it or loaded out of it, Saketh 25-12). A direct sale or purchase on it makes it a trip.
+  const isTrip = (L) => { const a = (L.sales || []).concat(L.purchases || []); return !a.length || a.some((x) => !x.gd); };
   function loadCalc(L, brokerRate) {
     const sk = (L.sales || []).reduce((s, x) => s + n(x.kg), 0);
     const pk = (L.purchases || []).reduce((s, x) => s + n(x.kg), 0);
@@ -215,5 +217,5 @@ const HTC = (() => {
     const sets = [...lines.map((x) => [x]), ...[...new Set(lines.map((x) => x.acc))].map((a) => lines.filter((x) => x.acc === a)), lines];
     return bills.filter((b) => !b.ok).map((b) => sets.map((s) => billCompare([b], s, isBroker)).reduce((m, c) => (c.score < m.score || (c.score === m.score && Math.abs(c.bkg - c.kg) < Math.abs(m.bkg - m.kg)) ? c : m))).filter((c) => c.bad);
   }
-  return { sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
