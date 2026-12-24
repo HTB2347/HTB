@@ -11,6 +11,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 - **Sale bills in Drive + nightly backup:** `apps-script/Code.gs`, an Apps Script in the business Google account.
   Backups go to the Drive folder "Anjana Lekka backups" every night at 23:00 IST.
 
+**Godown:** a purchase or sale line marked "Our godown" (`gd: true`) moves the godown stock; opening stock and weight loss are in the document `meta/godown`. Profit counts godown stock only when it is sold, at its average buying rate.
+
 No ledger data is ever committed here: this repository is public.
 
 | File | What it does |

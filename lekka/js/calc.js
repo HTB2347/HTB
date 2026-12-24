@@ -16,11 +16,57 @@ const HTC = (() => {
   const firmOfBill = (b, D) => { const L = (b.links || []).map((l) => (D.loads || {})[String(l.load)]).find(Boolean); return firmOf(b.date, b.firm || (L ? firmOfLoad(L) : '')); };
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
+  // ---- Godown. A purchase line with `gd` was unloaded into the godown, a sale line with `gd` was loaded out of it.
+  // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, rate, note } }.
+  // All movements, oldest first; on one day the unloads come before the loads.
+  function godownMoves(loads, G, item) {
+    const M = [];
+    for (const L of Object.values(loads || {})) for (const [side, lines] of [['in', L.purchases], ['out', L.sales]]) for (const x of lines || []) {
+      if (x.gd) M.push({ side, date: (side === 'in' && x.date) || L.date, item: L.item, kg: n(x.kg), value: n(x.rate) ? lineValue(x) : 0, acc: x.acc, detail: x.detail || '', lorry: L.lorry || '', load: L.no, line: x });
+    }
+    for (const [id, e] of Object.entries(G || {})) if (e && !e.removed) M.push({ side: e.side, date: e.date, item: e.item, kg: n(e.kg), value: r2(n(e.kg) * n(e.rate) / 100), note: e.note || '', id });
+    return M.filter((m) => !item || m.item === item).sort((a, b) => dkey(a.date).localeCompare(dkey(b.date)) || (a.side === b.side ? n(a.load) - n(b.load) : a.side === 'in' ? -1 : 1));
+  }
+  // One row per day, oldest first, with what lay in the godown before and after.
+  function godownDays(loads, G, item) {
+    const days = []; let kg = 0;
+    for (const m of godownMoves(loads, G, item)) {
+      let d = days[days.length - 1];
+      if (!d || d.date !== m.date) { d = { date: m.date, open: kg, moves: [] }; days.push(d); }
+      d.moves.push(m); d.close = kg = r2(kg + (m.side === 'out' ? -m.kg : m.kg));
+    }
+    return days;
+  }
+  // What lies in the godown now, per item, and its average buying cost (₹ per kg, moving average over the unloads whose rate is known).
+  // low = the first day the book goes below zero (more loaded out than unloaded): an entry is missing or wrong.
+  // each(line, cost) is told the cost of every sale out of the godown, null when no buying rate is known yet.
+  function godownStock(loads, G, each = () => {}) {
+    const M = godownMoves(loads, G);
+    return [...new Set(M.map((m) => m.item))].map((item) => {
+      let ck = 0, cv = 0, cost = null; // kg and value behind the average
+      for (const m of M) {
+        if (m.item !== item) continue;
+        if (m.side === 'in') { if (m.kg && m.value) { ck += m.kg; cv += m.value; cost = cv / ck; } } else { if (m.line) each(m.line, cost); ck = Math.max(0, ck - m.kg); cv = ck * (cost || 0); }
+      }
+      const days = godownDays(loads, G, item), kg = days[days.length - 1].close;
+      return { item, kg, cost, value: Math.round(Math.max(0, kg) * (cost || 0)), low: days.find((d) => d.close < 0) || null };
+    });
+  }
+  // Works out the godown cost of every saved sale line, for loadCalc. Called whenever the books are drawn.
+  // A line not saved yet (the form) uses today's average of its item.
+  let gdCost = new WeakMap(), gdNow = {};
+  function useGodown(loads, G) { gdCost = new WeakMap(); const S = godownStock(loads, G, (x, c) => gdCost.set(x, c)); gdNow = {}; for (const s of S) gdNow[s.item] = s.cost; return S; }
+  const inward = (L) => !(L.sales || []).length && (L.purchases || []).some((x) => x.gd); // only brought stock to the godown: no profit or loss yet
   function loadCalc(L, brokerRate) {
     const sk = (L.sales || []).reduce((s, x) => s + n(x.kg), 0);
     const pk = (L.purchases || []).reduce((s, x) => s + n(x.kg), 0);
     const sv = (L.sales || []).reduce((s, x) => s + lineValue(x), 0);
-    const pv = (L.purchases || []).reduce((s, x) => s + lineValue(x), 0);
+    // Stock unloaded into the godown is not this trip's cost; stock sold from the godown costs what it was bought for.
+    // When no buying rate is known the line counts with no margin (noCost), never as pure profit.
+    const buy = (L.purchases || []).reduce((s, x) => s + lineValue(x), 0), gdIn = (L.purchases || []).reduce((s, x) => s + (x.gd ? lineValue(x) : 0), 0);
+    let gdOut = 0, noCost = false;
+    for (const x of L.sales || []) if (x.gd) { const c = gdCost.has(x) ? gdCost.get(x) : gdNow[L.item]; if (c == null) { noCost = true; gdOut += lineValue(x); } else gdOut += r2(n(x.kg) * c); }
+    const pv = buy - gdIn + gdOut, direct = (lines) => (lines || []).reduce((s, x) => s + (x.gd ? 0 : n(x.kg)), 0);
     let kirayi;
     if (NOKIRAYI.includes(L.item)) kirayi = 0;
     else if (L.kirayi_override != null && L.kirayi_override !== '') kirayi = n(L.kirayi_override);
@@ -30,7 +76,7 @@ const HTC = (() => {
     for (const x of L.purchases || []) brok += n(x.kg) / 100 * n(brokerRate[x.acc]);
     brok = Math.round(brok);
     const margin = Math.round(sv) - Math.round(pv);
-    return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), gap: sk - pk, margin, kirayi, brok, profit: margin - kirayi - brok };
+    return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), buy: Math.round(buy), gdIn: Math.round(gdIn), gdOut: Math.round(gdOut), noCost, gap: direct(L.sales) - direct(L.purchases), margin, kirayi, brok, profit: margin - kirayi - brok };
   }
   // An old balance written into the books: it moves the party's balance but no money was paid or received.
   // Chosen as the type on the Payment form, or an older entry whose note is just "Old balance".
@@ -97,5 +143,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
