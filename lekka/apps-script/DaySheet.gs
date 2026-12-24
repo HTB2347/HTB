@@ -18,6 +18,7 @@ const DS = (() => {
     return (n(v) < 0 ? '-' : '') + (head ? head + ',' : '') + a.slice(-3) + (b ? '.' + b : '');
   };
   const num = (v) => inr(Math.round(n(v)));
+  const extraTxt = (x, purchase) => (n(x.extra) ? `${x.extraFor || (purchase ? 'mamulu/hamali' : 'Extra')} ${n(x.extra) < 0 ? '−' : '+'}₹${inr(Math.abs(n(x.extra)))}` : '');
   const lineValue = (l) => r2(n(l.kg) * n(l.rate) / 100 + n(l.extra));
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
   const vehFmt = (v) => { const m = String(v || '').match(/^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{3,4})$/); return m ? m.slice(1).filter(Boolean).join(' ') : (v || ''); };
@@ -46,11 +47,11 @@ const DS = (() => {
         const acc = nm(x.acc), detail = x.detail || (RENAME[x.acc] || [])[1] || '';
         const direct = x.acc === 'Vyshnavi Traders' && detail === 'Madhucon';
         const [party, to] = direct ? ['', detail] : isBroker(acc) ? splitDet(detail) : ['', detail.trim()];
-        add(L.date, Object.assign(trip(x), { acc, party, to, side: 'Karchu' }));
+        add(L.date, Object.assign(trip(x), { acc, party, to, side: 'Karchu', extra: extraTxt(x) }));
       }
       for (const x of L.purchases || []) {
         const [party, to] = splitDet(x.detail);
-        add(x.date || L.date, Object.assign(trip(x), { acc: nm(x.acc), party, to, side: 'Jama', extra: n(x.extra) }));
+        add(x.date || L.date, Object.assign(trip(x), { acc: nm(x.acc), party, to, side: 'Jama', extra: extraTxt(x, true) }));
       }
     }
     for (const g of Object.values(D.goods)) {
@@ -80,7 +81,7 @@ const DS = (() => {
       e.to ? '→ ' + esc(e.to) : '',
       `${esc(e.what)} – <b style="color:${e.side === 'Jama' ? GREEN : RED}">${e.side}</b>`,
       calc,
-      e.extra ? `mamulu/hamali ${e.extra > 0 ? '+' : '−'}${num(Math.abs(e.extra))}` : '',
+      esc(e.extra),
       e.load ? esc(vehFmt(e.lorry)) || wait('lorry no. pending') : '',
     ].filter(Boolean).join('<br>');
     const amt = !waiting(e) && Math.round(n(e.amount)) ? num(e.amount) : '';
