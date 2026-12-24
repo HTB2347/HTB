@@ -111,7 +111,7 @@ const ST = (() => {
     const nice = party.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
     const both = new Set(rows.map((e) => e.firm)).size > 1 ? ' (both firms)' : '';
     const label = x.side === 'Dr' ? `Total balance receivable from ${nice}${both}` : x.side === 'Cr' ? `Total balance payable to ${nice}${both}` : 'Account settled – Nil balance';
-    const tr = (i, e, part, bal, tag = '') => `<tr><td class=c>${i}</td><td>${esc(e.date)}</td><td>${esc(part)}${tag}</td><td class=vc>${esc(veh(e.lorry))}</td><td class=r>${qty(e)}</td><td class=r>${rate(e)}</td><td class=r>${e.jama ? inr(e.jama) : ''}</td><td class=r>${e.karchu ? inr(e.karchu) : ''}</td><td class=r>${bs(bal)}</td></tr>`;
+    const tr = (i, e, part, bal, tag = '') => `<tr><td class=c>${i}</td><td>${esc(e.date)}</td><td>${esc(part)}${tag}${e.extraTxt ? `<br><span style="color:#777">${esc(e.extraTxt)}</span>` : ''}</td><td class=vc>${esc(veh(e.lorry))}</td><td class=r>${qty(e)}</td><td class=r>${rate(e)}</td><td class=r>${e.jama ? inr(e.jama) : ''}</td><td class=r>${e.karchu ? inr(e.karchu) : ''}</td><td class=r>${bs(bal)}</td></tr>`;
     const signed = x.karchu - x.jama;
     if (!broker) {
       // Two separate sections, one per firm, each on its own page with its OWN running balance, so the party's
@@ -221,7 +221,7 @@ const ST = (() => {
       const gq = fg.reduce((t, [, b]) => t + HTC.n(b.qtl), 0), ga = fg.reduce((t, [, b]) => t + HTC.n(b.amount), 0);
       blocks.push({ t: 'div', h: `<div class=fban><b>${secName(L, NM, twoFirms)}</b><span>${ONE ? '' : `${when} · `}bills in this name</span></div>`, newTable: true });
       blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6><b>Our purchases from you</b></td></tr>` });
-      fb.forEach((p, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(p.date)}</td><td>${esc(p.item || '')}</td><td class=vc>${esc(veh(p.lorry))}</td><td class=r>${q2(HTC.n(p.kg) / 100)}</td><td class=r>${p.rate ? rate(p) : ''}</td><td class=r>${inr(HTC.lineValue(p))}</td></tr>` }));
+      fb.forEach((p, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(p.date)}</td><td>${esc(p.item || '')}${HTC.extraTxt(p, true) ? `<br><span style="color:#777">${esc(HTC.extraTxt(p, true))}</span>` : ''}</td><td class=vc>${esc(veh(p.lorry))}</td><td class=r>${q2(HTC.n(p.kg) / 100)}</td><td class=r>${p.rate ? rate(p) : ''}</td><td class=r>${inr(HTC.lineValue(p))}</td></tr>` }));
       blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=3 class=r>Total purchases – ${nm}</td><td class=r>${q2(bq)}</td><td></td><td class=r>${inr(ba)}</td></tr>` });
       blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6><b>Bills we have from you</b></td></tr>` });
       if (!fg.length) blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6 style="color:#777">No bills received yet.</td></tr>` });

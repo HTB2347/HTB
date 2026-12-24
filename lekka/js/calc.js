@@ -19,6 +19,10 @@ const HTC = (() => {
   // Brokerage of one line, ₹ per quintal: its own `brok` when one was typed on the trip (0 counts), otherwise the broker's usual rate.
   const brokRate = (x, brokerRate) => (x.brok != null && x.brok !== '' ? n(x.brok) : n(brokerRate[x.acc]));
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
+  // The extra amount on a trip line (hamali, loading, mamulu…), on top of weight × rate: "hamali +₹500", '' when there is none.
+  // Purchase lines from before `extraFor` was asked are mamulu/hamali.
+  const extraTxt = (x, purchase) => (n(x.extra) ? `${x.extraFor || (purchase ? 'mamulu/hamali' : 'Extra')} ${n(x.extra) < 0 ? '−' : '+'}₹${Math.abs(n(x.extra)).toLocaleString('en-IN')}` : '');
+  const lineNote = (x, purchase) => [n(x.kg) ? '' : 'Weight pending', extraTxt(x, purchase)].filter(Boolean).join(' · ');
   // ---- Godown. A purchase line with `gd` was unloaded into the godown, a sale line with `gd` was loaded out of it.
   // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, bags, rate, note } }.
   // G also holds the godown's expenses: { side: 'exp', date, kind, amount, note }.
@@ -115,12 +119,12 @@ const HTC = (() => {
     for (const L of loads) {
       for (const x of L.sales || []) {
         seq++;
-        E.push({ acc: x.acc, firm: firmOfLoad(L), date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: 0, jama: 0, karchu: lineValue(x), note: n(x.kg) ? '' : 'Weight pending', load: L.no });
+        E.push({ acc: x.acc, firm: firmOfLoad(L), date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), extraTxt: extraTxt(x), jama: 0, karchu: lineValue(x), note: lineNote(x), load: L.no });
       }
       for (const x of L.purchases || []) {
         seq++;
         const d = x.date || L.date;
-        E.push({ acc: x.acc, firm: firmOfLoad(L), date: d, k: dkey(d), seq, part: `${L.item} purchased${x.detail ? ' – ' + x.detail : ''} – Jama`, lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), jama: lineValue(x), karchu: 0, note: n(x.extra) ? 'mamulu/hamali adj.' : (n(x.kg) ? '' : 'Weight pending'), load: L.no });
+        E.push({ acc: x.acc, firm: firmOfLoad(L), date: d, k: dkey(d), seq, part: `${L.item} purchased${x.detail ? ' – ' + x.detail : ''} – Jama`, lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), extraTxt: extraTxt(x, true), jama: lineValue(x), karchu: 0, note: lineNote(x, true), load: L.no });
       }
     }
     for (const g of Object.values(D.goods || {})) {
@@ -162,5 +166,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
