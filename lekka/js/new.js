@@ -92,7 +92,7 @@ window.LekkaNew = (X) => {
   }
   function millHtml(x, i) {
     const isB = X.brokers().includes(x.acc);
-    return `<div class="mill"><div class="mt"><b>${x.acc ? esc(x.acc) : 'Which mill?'}</b><button type="button" class="link bad" data-n="rmmill" data-v="${i}">Remove</button></div>
+    return `<div class="mill"><div class="mt"><b>${SL.purchases.length > 1 ? `<small>Jama ${i + 1}</small>` : ''}${x.acc ? esc(x.acc) : 'Which mill?'}</b><button type="button" class="link bad" data-n="rmmill" data-v="${i}">Remove</button></div>
      ${U.typed['purchases.' + i] && !x.acc ? `<button type="button" class="alt wide" data-n="mills" data-v="${i}">Choose the mill</button>` : ''}
      ${isB || x.detail ? `<label>Party behind them</label><input list="dets" data-f="purchases.${i}.detail" data-br="${esc(x.acc)}" value="${esc(x.detail)}">` : ''}
      ${nums('purchases', x, i)}${extras('purchases', x, i)}</div>`;
@@ -108,8 +108,8 @@ window.LekkaNew = (X) => {
      ${SL.sales.slice(1).map((x, j) => saleHtml(x, j + 1) + nums('sales', x, j + 1) + extras('sales', x, j + 1)).join('')}
      ${U.more ? `<button type="button" class="link" data-n="addsale">${SL.sales.length ? 'Add another buyer on this lorry' : 'Add a buyer'}</button>` : ''}
      <p class="lb">Vehicle</p><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
-     <p class="lb">Jama <small>bought from, tap each mill</small></p>${SL.purchases.map(millHtml).join('')}
-     <div class="chips2" style="margin-top:10px">${mills.map((m) => chip('mill', m, esc(m), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
+     <p class="lb">Jama <small>${SL.purchases.length ? `${SL.purchases.length} on this lorry` : 'bought from. One lorry can have many, tap each mill'}</small></p>${SL.purchases.map(millHtml).join('')}${SL.purchases.length ? '<p class="addj">+ Add another jama</p>' : ''}
+     <div class="chips2">${mills.map((m) => chip('mill', m, esc(m), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
     const foot = `<div id="live">${liveHtml()}</div><div id="dosave">${saveHtml()}</div>
      <button type="button" class="ghost wide" data-n="more">${U.more ? 'Hide extra, godown, firm and note' : 'Extra amount, godown, firm, note'}</button>
      ${U.more ? `<div class="morebox">${HTC.oneFirm ? '' : `<label>Firm (GST)</label><div class="chips2">${['A', 'H'].map((f) => chip('firm', f, esc(X.FNAME[f]), HTC.firmOfLoad(SL) === f)).join('')}</div>${X.gstWarn(HTC.firmOfLoad(SL), SL.date)}`}<label>Note</label><input data-f="note" value="${esc(SL.note)}"></div>` : ''}

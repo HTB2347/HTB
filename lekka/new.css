@@ -44,7 +44,8 @@ input.money{font-size:28px;font-weight:700;min-height:62px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.g2 label{margin-top:0}
 .extra .g2{margin-top:10px}.extra{margin-top:10px}
 .typed{background:var(--s2);border-radius:14px;padding:4px 14px 14px}
-.mill{border-bottom:1px solid var(--line);padding:4px 0 14px}.mt{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.mill{border-bottom:1px solid var(--line);padding:4px 0 14px}.mt b small{display:block;font-weight:400;font-size:14px;color:var(--mute)}.addj{font-weight:700;color:var(--g);margin:16px 0 8px}
+.mt{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .hint{margin:4px 0 12px}
 .warnline{color:var(--wait);background:var(--waitbg);border-radius:12px;padding:10px 14px;margin:12px 0 0;font-weight:600}
 .doubt{background:var(--s2);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:16px!important}
