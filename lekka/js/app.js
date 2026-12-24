@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-24T18:40:00Z';
+const APP_RELEASED = '2026-12-24T18:50:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -193,6 +193,19 @@ function addPickers() {
     if (isDet && !list.length) continue;
     const sel = document.createElement('select'); sel.className = 'accpick'; sel.setAttribute('aria-label', isTo ? 'Pick where it was delivered' : isDet ? 'Pick a party behind the broker' : 'Pick from all ledgers');
     sel.innerHTML = '<option value="">' + (isTo ? '▾ Pick delivered to' : isDet ? '▾ Pick party' + (br ? ' of ' + esc(br) : '') : '▾ Pick from all ledgers') + ' (' + list.length + ')</option>' + list.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    sel.style.marginTop = '4px';
+    inp.after(sel);
+  }
+  addVehPicker();
+}
+// Vehicle no. in the entry and trip forms: pick a lorry used before, or type a new one. Last 8 used come first.
+function addVehPicker() {
+  const used = [...new Set(loadsSorted().reverse().map((L) => L.lorry).filter(Boolean))]; if (!used.length) return;
+  const opts = (l) => l.map((v) => `<option value="${esc(v)}">${esc(vehFmt(v))}</option>`).join('');
+  for (const inp of document.querySelectorAll('input[data-e=lorry], input[data-f=lorry]')) {
+    if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
+    const sel = document.createElement('select'); sel.className = 'accpick'; sel.setAttribute('aria-label', 'Pick a vehicle used before');
+    sel.innerHTML = `<option value="">▾ Vehicles (${used.length})</option>` + (used.length > 8 ? `<optgroup label="Used recently">${opts(used.slice(0, 8))}</optgroup><optgroup label="All vehicles">${opts([...used].sort((a, b) => a.localeCompare(b)))}</optgroup>` : opts(used));
     sel.style.marginTop = '4px';
     inp.after(sel);
   }
