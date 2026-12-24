@@ -127,7 +127,7 @@ const HTC = (() => {
     }
     for (const m of Object.values(D.money || {})) {
       if (m.type !== 'Paid' && m.type !== 'Received') continue;
-      E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '' });
+      E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.split ? `${m.part.replace(/ \(.*\)$/, '')} (${m.mode === 'bank' ? 'bank' : 'cash'})` : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '' });
     }
     const by = {};
     for (const e of E) (by[e.acc] = by[e.acc] || []).push(e);

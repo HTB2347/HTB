@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-24T16:00:00Z';
+const APP_RELEASED = '2026-12-24T18:00:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -492,6 +492,22 @@ const oldKind = (k) => ['Old balance', 'Transfer', 'Settlement'].includes((MTYPE
 const PCAT = { pay: 'Payment', transfer: 'Transfer', settle: 'Settlement', old: 'Old balance' };
 const catOf = (m) => (HTC.isTransfer(m) ? 'transfer' : HTC.isSettlement(m) ? 'settle' : HTC.isOld(m) ? 'old' : 'pay');
 const modeSeg = (cur, act) => `<label>Bank or cash</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${Object.entries(PMODE).map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${k === 'bank' ? '🏦 ' : '💵 '}${t}</button>`).join('')}</div>`;
+// How the money went on the form: one way, or one amount split over cash, bank and transfer (Saketh 24-12).
+// Each part is saved as its own entry (bank and cash keep their mode, a transfer is the Transfer category), so every total counts it right. Parts of one payment share the same `split` id.
+const PWAY = { cash: '💵 Cash', bank: '🏦 Bank', transfer: '🔁 Transfer' };
+const wayName = (k) => PWAY[k].slice(3);
+const amtIn = (v) => n(String(v || '').replace(/,/g, ''));
+const noWay = () => M.kind === 'OD withdrawn' || oldKind(M.kind);
+const splitIn = () => Object.keys(PWAY).map((k) => [k, amtIn(M['split_' + k])]);
+function splitLeftHtml() {
+  const total = amtIn(M.amount), left = HTC.r2(total - splitIn().reduce((t, [, v]) => t + v, 0));
+  return !total ? 'Fill the full amount at the top first.' : left > 0 ? `<b class="bcr">${inr(left)} left to fill</b> of ${inr(total)}` : left < 0 ? `<b class="bcr">${inr(-left)} more than the amount</b> of ${inr(total)}` : `<b class="bdr">✓ Adds up to ${inr(total)}</b>`;
+}
+const wayHtml = () => `<label>Cash, bank or transfer</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:420px">${Object.entries({ ...PWAY, split: '➗ Split' }).map(([k, t]) => `<button type="button" class="${M.mode === k ? 'on' : ''}" data-act="mmode" data-v="${k}">${t}</button>`).join('')}</div>
+   ${M.mode === 'split' ? `<div class="grid" style="margin-top:8px">${Object.entries(PWAY).map(([k, t]) => `<div><label>${t} ₹</label><input inputmode="decimal" data-m="split_${k}" value="${esc(M['split_' + k] || '')}" placeholder="0"></div>`).join('')}</div><p id="msplit" style="margin:8px 0 0">${splitLeftHtml()}</p>` : ''}`;
+// Total and parts of a split payment that is already saved.
+const splitParts = (m) => (m.split ? Object.values(D.money).filter((x) => x.split === m.split).sort((a, b) => n(a.seq) - n(b.seq)) : []);
+const splitText = (list) => list.map((x) => `${HTC.isOld(x) ? PCAT[catOf(x)] : PMODE[modeOf(x)]} ${inr(x.amount)}`).join(' + ');
 const blankMoney = () => ({ date: TODAY, kind: 'Paid', broker: '', acc: '', party: '', amount: '', note: '', mode: 'bank' });
 // Firm of a payment on the form: as tapped, otherwise the guess. Shows what is due in each firm, so the choice is easy.
 const moneyWho = () => { const acc = M.broker || canonAcc(M.acc), section = M.broker ? String(M.party || '').trim() : ''; return { acc, section, key: section ? ST.secKey(acc, D, { section }) : '' }; };
@@ -510,7 +526,7 @@ function moneyFormHtml() {
    ${M.kind === 'OD withdrawn' ? '' : `<label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0"><button type="button" class="${!M.broker ? 'on' : ''}" data-act="mpick" data-v="">None</button>${brokers().map((bn) => `<button type="button" class="${M.broker === bn ? 'on' : ''}" data-act="mpick" data-v="${esc(bn)}">${esc(bn.replace(/ \(.*\)/, ''))}</button>`).join('')}</div>${newBrokerHtml('money')}`}
    ${M.kind === 'OD withdrawn' ? '' : M.broker ? `<label>Party behind the broker</label><input list="dets" data-m="party" value="${esc(M.party || '')}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : `<label>Party</label><input list="accs" data-m="acc" value="${esc(M.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
    <div id="firmbox">${moneyFirmHtml()}</div>
-   ${M.kind === 'OD withdrawn' || oldKind(M.kind) ? '' : modeSeg(M.mode, 'mmode')}
+   ${noWay() ? '' : wayHtml()}
    <label>Note (bank, transfer, etc.)</label><input data-m="note" value="${esc(M.note)}">
    <div class="row" style="margin-top:12px"><button data-act="savemoney">Check & save</button></div><div id="mreview"></div></div>`;
 }
@@ -529,21 +545,25 @@ function balAfterHtml(acc, section, type, amt) {
   return (section ? part(section, key) : '') + part(section ? acc + ' (whole account)' : acc, '') + firms;
 }
 async function saveMoney(confirmed) {
-  const [type, part] = MTYPES[M.kind]; const amt = n(String(M.amount).replace(/,/g, ''));
+  const [type, part] = MTYPES[M.kind]; const amt = amtIn(M.amount);
   const acc = type === 'OD withdrawn' ? 'Hanuman Traders OD a/c' : M.broker ? M.broker : canonAcc(M.acc);
   const section = type !== 'OD withdrawn' && M.broker ? String(M.party || '').trim() : '';
   if (!amt || !acc) return toast('Fill party and amount');
   if (M.broker && !section) return toast('Choose the party behind ' + M.broker);
-  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${type !== 'OD withdrawn' && !oldKind(M.kind) ? ' · ' + PMODE[M.mode] : ''}${type === 'OD withdrawn' || HTC.oneFirm ? '' : ` · <b>${PFIRM[moneyFirm()]}</b>`}${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}${type === 'OD withdrawn' ? '' : balAfterHtml(acc, section, type, amt)}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; $('#mreview').scrollIntoView({ block: 'center' }); return; }
+  const parts = noWay() ? [['', amt]] : M.mode === 'split' ? splitIn().filter(([, v]) => v) : [[M.mode, amt]];
+  if (parts.some(([, v]) => v < 0) || HTC.r2(parts.reduce((t, [, v]) => t + v, 0)) !== HTC.r2(amt)) return toast('Cash, bank and transfer must add up to ' + inr(amt));
+  const how = parts.length > 1 ? parts.map(([k, v]) => `${wayName(k)} ${inr(v)}`).join(' + ') : parts[0][0] ? wayName(parts[0][0]) : '';
+  if (!confirmed) { $('#mreview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(M.date)} · <b>${esc(M.kind)}</b> · ${esc(acc)}${section ? ' – ' + esc(section) : ''} · <b>${inr(amt)}</b>${how ? ' · ' + how : ''}${type === 'OD withdrawn' || HTC.oneFirm ? '' : ` · <b>${PFIRM[moneyFirm()]}</b>`}${M.note ? ' · ' + esc(M.note) : ''}<br>${type === 'Paid' ? 'Goes in their ledger as Karchu.' : type === 'Received' ? 'Goes in their ledger as Jama.' : 'Not in any party ledger.'}${type === 'OD withdrawn' ? '' : balAfterHtml(acc, section, type, amt)}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="savemoney2">Confirm & save</button></div>`; $('#mreview').scrollIntoView({ block: 'center' }); return; }
   if (type !== 'OD withdrawn') await ensureAccounts([acc]);
   const seq = Math.max(0, ...Object.values(D.money).map((m) => n(m.seq))) + 1;
-  const id = 'm' + String(seq).padStart(3, '0') + uid();
-  const doc = { date: M.date, type, acc, amount: amt, note: M.note.trim() || (part === 'Mamulu' || part === 'Advance' || part === 'Old balance' ? part : ''), part: part === 'Hanuman Traders OD a/c' ? acc : part, seq };
+  const doc = { date: M.date, type, acc, note: M.note.trim() || (part === 'Mamulu' || part === 'Advance' || part === 'Old balance' ? part : ''), part: part === 'Hanuman Traders OD a/c' ? acc : part };
   if (section) doc.section = section;
   if (type !== 'OD withdrawn' && !HTC.oneFirm) doc.firm = moneyFirm();
-  if (type !== 'OD withdrawn' && !oldKind(M.kind) && PMODE[M.mode]) doc.mode = M.mode;
-  await db.doc('money/' + id).set(doc); D.money[id] = doc;
-  await addLog(acc + (section ? ' – ' + section : ''), `${M.kind}${doc.firm ? ' – ' + PFIRM[doc.firm] : ''}${doc.mode ? ' – ' + PMODE[doc.mode] : ''}${doc.note && doc.note !== part ? ' – ' + doc.note : ''} (${M.date})`, '–', inr(amt));
+  if (parts.length > 1) doc.split = 's' + seq + uid();
+  const docs = parts.map(([k, v], i) => ['m' + String(seq + i).padStart(3, '0') + uid(), { ...doc, amount: v, seq: seq + i, ...(k === 'transfer' ? { part: 'Transfer' } : PMODE[k] ? { mode: k } : {}) }]);
+  for (const [id, d] of docs) D.money[id] = d;
+  await Promise.all(docs.map(([id, d]) => db.doc('money/' + id).set(d))); // all parts together, so a slow connection never leaves half a payment
+  await addLog(acc + (section ? ' – ' + section : ''), `${M.kind}${doc.firm ? ' – ' + PFIRM[doc.firm] : ''}${how ? ' – ' + how : ''}${doc.note && doc.note !== part ? ' – ' + doc.note : ''} (${M.date})`, '–', inr(amt));
   toast('Saved'); M = blankMoney(); render();
 }
 
@@ -1089,8 +1109,8 @@ function viewPayments() {
   const totRow = (label, t, cls = '') => `<div class="pyt ${cls}"><span>${label}</span><b class="dsj">${num(t.Received)}</b><b class="dsk">${num(t.Paid)}</b><b>${diff(t.Received - t.Paid)}</b></div>`;
   const modes = ['bank', 'cash'].filter((k) => paymode === 'all' || paymode === k), icon = { bank: '🏦', cash: '💵' };
   const totals = `<div class="card pytot"><div class="pyt pyth"><span>₹</span><span>Jama</span><span>Karchu</span><span>Difference</span></div>${modes.map((k) => totRow(`${icon[k]} ${PMODE[k]}`, sums(shown, k))).join('')}${modes.length > 1 ? totRow('Total', sums(shown), 'pyall') : ''}${NOCASH[paymode] ? totRow(NOCASH[paymode], sums(shown, paymode), 'pync') : ''}</div>`;
-  const entry = ([id, m]) => { const j = m.type === 'Received', note = m.note && m.note !== m.part && !(catOf(m) === 'old' && /^old balance$/i.test(m.note.trim())) ? m.note : '';
-    return `<div class="pye ${j ? 'pyj' : 'pyk'}"><div class="pyw"><b>${byParty ? esc(m.date) : esc(m.acc)}</b>${fTag(HTC.firmOf(m.date, m.firm), m.date)}${byDay || byParty ? '' : `<span class="muted">${esc(m.date)} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (not counted)' : icon[modeOf(m)] + ' ' + PMODE[modeOf(m)]}</span>`}${m.section ? `<span class="muted">${esc(m.section)}</span>` : ''}${note ? `<span class="muted">${esc(note)}</span>` : ''}</div><button class="alt" data-act="payedit" data-id="${esc(id)}">✎ Edit</button><div class="pya"><i>${j ? 'Jama' : 'Karchu'}</i><b>${inr(m.amount)}</b></div></div>`; };
+  const entry = ([id, m]) => { const sp = splitParts(m), j = m.type === 'Received', note = m.note && m.note !== m.part && !(catOf(m) === 'old' && /^old balance$/i.test(m.note.trim())) ? m.note : '';
+    return `<div class="pye ${j ? 'pyj' : 'pyk'}"><div class="pyw"><b>${byParty ? esc(m.date) : esc(m.acc)}</b>${fTag(HTC.firmOf(m.date, m.firm), m.date)}${byDay || byParty ? '' : `<span class="muted">${esc(m.date)} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (not counted)' : icon[modeOf(m)] + ' ' + PMODE[modeOf(m)]}</span>`}${m.section ? `<span class="muted">${esc(m.section)}</span>` : ''}${note ? `<span class="muted">${esc(note)}</span>` : ''}${sp.length > 1 ? `<span class="muted">➗ Part of ${inr(sp.reduce((t, x) => t + n(x.amount), 0))}: ${splitText(sp)}</span>` : ''}</div><button class="alt" data-act="payedit" data-id="${esc(id)}">✎ Edit</button><div class="pya"><i>${j ? 'Jama' : 'Karchu'}</i><b>${inr(m.amount)}</b></div></div>`; };
   const part = (title, list, t) => (list.length ? `<div class="pys"><b>${title}</b>${t ? `<span>Jama <b class="dsj">${inr(t.Received)}</b></span><span>Karchu <b class="dsk">${inr(t.Paid)}</b></span>` : '<span>not counted</span>'}</div>${list.map(entry).join('')}` : '');
   const days = new Map(); for (const e of shown) { const d = byParty ? e[1].acc : e[1].date; if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
   // One card per day (or per party when sorted by party), bank entries together and cash entries together, to tick against the passbook and the cash box.
@@ -1112,6 +1132,7 @@ function showPayEdit(id) {
   const el = document.createElement('div'); el.className = 'loadview'; el.dataset.pay = id; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Edit payment');
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button></div>
    <div class="card"><h3>Edit ${PCAT[catOf(m)].toLowerCase()}</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (' + (m.type === 'Paid' ? 'Karchu' : 'Jama') + ')' : m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
+   ${splitParts(m).length > 1 ? `<p class="muted">➗ One part of a split payment: ${splitText(splitParts(m))}. Changes here are for this part only.</p>` : ''}
    <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" value="${esc(m.amount)}"></div></div>
    <label>Category</label><div id="pe-cat" data-v="${catOf(m)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:420px">${Object.entries(PCAT).map(([k, t]) => `<button type="button" class="${catOf(m) === k ? 'on' : ''}" data-act="pecat" data-v="${k}">${t}</button>`).join('')}</div>
    <label>${HTC.isOld(m) ? 'Jama or Karchu' : 'Received or Paid'}</label><div id="pe-side" data-v="${esc(m.type)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${(HTC.isOld(m) ? [['Received', 'Jama'], ['Paid', 'Karchu']] : [['Received', 'Received (Jama)'], ['Paid', 'Paid (Karchu)']]).map(([k, t]) => `<button type="button" class="${m.type === k ? 'on' : ''}" data-act="peside" data-v="${k}">${t}</button>`).join('')}</div>
@@ -1411,7 +1432,7 @@ document.addEventListener('input', (ev) => {
   if (t.tagName === 'INPUT' && (t.dataset.e === 'lorry' || t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.e && EN) { EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value; if ($('#gdmin')) $('#gdmin').innerHTML = entryFloorHtml(); }
-  else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; } // changed after checking: check again, so the balance shown is never old
+  else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; if ($('#msplit')) $('#msplit').innerHTML = splitLeftHtml(); } // changed after checking: check again, so the balance shown is never old
   else if (t.dataset.g && GF) { GF[t.dataset.g] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#gdreview'); if (rv) rv.innerHTML = ''; }
   else if (t.dataset.fo && FO) FO.val = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
