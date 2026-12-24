@@ -16,6 +16,8 @@ const HTC = (() => {
   const firmOfBill = (b, D) => { const L = (b.links || []).map((l) => (D.loads || {})[String(l.load)]).find(Boolean); return firmOf(b.date, b.firm || (L ? firmOfLoad(L) : '')); };
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   const perTon = (kg) => (kg >= 5500 ? 800 : 500); // kirayi estimate, ₹ per tonne: lorry or small vehicle
+  // Brokerage of one line, ₹ per quintal: its own `brok` when one was typed on the trip (0 counts), otherwise the broker's usual rate.
+  const brokRate = (x, brokerRate) => (x.brok != null && x.brok !== '' ? n(x.brok) : n(brokerRate[x.acc]));
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
   // ---- Godown. A purchase line with `gd` was unloaded into the godown, a sale line with `gd` was loaded out of it.
   // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, bags, rate, note } }.
@@ -64,7 +66,7 @@ const HTC = (() => {
   function godownFloor(loads, G, item, brokerRate, kg = 0, broker = '') {
     const s = godownStock(loads, G).find((x) => x.item === item); if (!s || s.cost == null) return null;
     const I = godownMoves(loads, G).filter((m) => m.side === 'in'), mine = I.filter((m) => m.item === item), sum = (a, f) => a.reduce((t, m) => t + f(m), 0), all = sum(I, (m) => m.kg);
-    const buy = s.cost * 100 + sum(mine, (m) => m.kg * n(brokerRate[m.acc])) / (sum(mine, (m) => m.kg) || 1);
+    const buy = s.cost * 100 + sum(mine, (m) => m.kg * brokRate(m.line || m, brokerRate)) / (sum(mine, (m) => m.kg) || 1);
     const p = { buy, exp: all ? sum(godownCosts(G), (e) => n(e.amount)) / all * 100 : 0, kirayi: NOKIRAYI.includes(item) ? 0 : perTon(kg || 5500) / 10, brok: n(brokerRate[broker]) };
     for (const k in p) p[k] = Math.ceil(r2(p[k])); // whole rupees, so the parts add up to the rate shown
     return { ...p, rate: p.buy + p.exp + p.kirayi + p.brok };
@@ -89,8 +91,8 @@ const HTC = (() => {
     else if (L.kirayi_override != null && L.kirayi_override !== '') kirayi = n(L.kirayi_override);
     else kirayi = Math.round(sk / 1000 * perTon(sk));
     let brok = 0;
-    for (const x of L.sales || []) brok += n(x.kg) / 100 * n(brokerRate[x.acc]);
-    for (const x of L.purchases || []) brok += n(x.kg) / 100 * n(brokerRate[x.acc]);
+    for (const x of L.sales || []) brok += n(x.kg) / 100 * brokRate(x, brokerRate);
+    for (const x of L.purchases || []) brok += n(x.kg) / 100 * brokRate(x, brokerRate);
     brok = Math.round(brok);
     const margin = Math.round(sv) - Math.round(pv);
     return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), buy: Math.round(buy), gdIn: Math.round(gdIn), gdOut: Math.round(gdOut), noCost, gap: direct(L.sales) - direct(L.purchases), margin, kirayi, brok, profit: margin - kirayi - brok };
@@ -160,5 +162,5 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
