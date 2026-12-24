@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-24T20:00:00Z';
+const APP_RELEASED = '2026-12-24T19:41:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -167,6 +167,7 @@ function viewMore() {
 const D = { loads: {}, money: {}, goods: {}, bills: {}, log: {}, accounts: {} };
 const loaded = new Set();
 let db = api.db, tab = 'pending', busy = false, openParty = null;
+let UI = null; // the new screens (js/new.js), only on new.html; null in the current app
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
 const brokerRates = () => { const b = {}; for (const a of Object.values(D.accounts)) b[a.name] = n(a.brokerage); return b; };
 const accNames = () => Object.values(D.accounts).map((a) => a.name).sort((a, b) => a.localeCompare(b));
@@ -184,6 +185,7 @@ function detNames(broker, part = 0) { // part 0 = party behind the broker, 1 = d
   return [...d].sort((a, b) => a.localeCompare(b));
 }
 function addPickers() {
+  if (UI) return UI.pickers();
   const names = accNames();
   for (const inp of document.querySelectorAll('input[list=accs], input[list=dets], input[list=tos]')) {
     if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
@@ -742,21 +744,25 @@ function viewAdd() {
 /* ---------- Bills ---------- */
 let B = null, bfilter = '', plfilter = '', bview = 'bills', ltab = 'entries', backParty = null;
 const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">${esc(tHash(no))}</button>`;
-function showLoad(no) {
-  const L = D.loads[String(no)]; if (!L) return;
-  document.querySelector('.loadview')?.remove();
+function loadBody(L) {
   const c = HTC.loadCalc(L, brokerRates());
   const kb = new Map(); for (const [bid, b] of Object.entries(D.bills)) for (const l of b.links || []) kb.set(l.load + '|' + l.acc, { ...b, _id: bid });
   const row = (l, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${l}</span><b class="n">${v}</b></div>`;
   const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + saleDet(x).map((t, k) => t && (k ? 'Delivered to: ' : '') + esc(t)).filter(Boolean).join('<br>') + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}${x.gd ? '<br><b>Loaded from our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') : ''}</div>`).join('') || '<p class="muted">No sale line.</p>';
   const sbs = (L.sale_bills || []).map((b) => `<div class="line" style="border-style:solid"><span class="okc" style="font-weight:800">✓ Our bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl · ${inr(b.amount)}</span><br><span class="muted">${esc(b.party)}</span>${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<br><a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;margin-top:6px;padding:6px 12px;min-height:32px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}</div>`).join('') || '';
   const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
-  const el = document.createElement('div'); el.className = 'loadview'; el.dataset.no = String(no); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Trip ' + no);
-  el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
+  return `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
    <div class="card"><h2>${esc(tRef(L.no))}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
    <div class="card"><h3>Sold to (karchu)</h3>${sl}${sbs ? `<h3 style="margin-top:12px">Our sale bill</h3>${sbs}` : ''}</div>
    <div class="card"><h3>Bought from (jama)</h3>${pl}</div>
    <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${row('Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.buy))}${c.gdIn ? row('Kept in godown (not a cost of this trip)', '−' + inr(c.gdIn)) : ''}${c.gdOut ? row('Cost of godown stock sold', c.noCost ? '<span class="cr">not known: enter the purchase</span>' : inr(c.gdOut)) : ''}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
+}
+function showLoad(no) {
+  const L = D.loads[String(no)]; if (!L) return;
+  if (UI && UI.openLoad(L)) return;
+  document.querySelector('.loadview')?.remove();
+  const el = document.createElement('div'); el.className = 'loadview'; el.dataset.no = String(no); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Trip ' + no);
+  el.innerHTML = loadBody(L);
   document.body.appendChild(el); el.scrollTop = 0; el.querySelector('button').focus();
 }
 // New bill already filled from one purchase line (book values; check against the bill before saving).
@@ -1366,7 +1372,7 @@ function stockDays(withWaiting) {
 }
 const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function viewStock() {
-  const days = stockDays(true).reverse();
+  const days = stockDays(true).reverse().filter((d) => !UI || UI.inMonth(d.date));
   const items = [...new Set(Object.values(D.loads).map((L) => L.item))];
   const tripBtn = (no) => `<button class="alt sm" data-act="openload" data-no="${esc(no)}">${esc(tRef(no))}</button>`;
   const trips = (t) => String(t).split(', ').map(tripBtn).join(' ');
@@ -1544,7 +1550,7 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash'])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash']), ...(UI ? UI.tabs : [])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -1555,7 +1561,9 @@ function render() {
   if (tab !== 'godown') GF = null;
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO && !GF) busy = false;
   const back = ['bills', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  $('#view').innerHTML = back + (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'godown' ? viewGodown() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
+  const page = () => (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'godown' ? viewGodown() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
+  $('#view').innerHTML = UI ? UI.page(tab, page) : back + page();
+  if (UI) UI.after(tab);
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab;
@@ -1707,6 +1715,20 @@ addEventListener('hashchange', () => { document.querySelector('.loadview')?.remo
 // Phone view of wide tables: label each cell with its column name.
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
 
+/* ---------- the new screens ---------- */
+// new.js draws them with the books, the forms and the saving code of this file, so both versions always save the same way.
+if (window.LekkaNew) UI = window.LekkaNew({
+  api, db, D, $, esc, inr, num, toIso, fromIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
+  toast, addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tNo, tRef, tHash, tripsTxt, logNos, tripWord,
+  firmBal, balTxt, guessFirm, fTag, firmSeg, gstWarn, inMode, catOf, modeOf, splitParts, splitText, oldKind, amtIn, folioOf, q1, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
+  cleanLoad, saveLoad, deleteTrip, lineGap, brokBad, extraBad, blankLoad, blankMoney, saveMoney, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
+  oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
+  get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },
+  get mode() { return mode; }, set mode(v) { mode = v; }, get busy() { return busy; }, set busy(v) { busy = v; }, get tab() { return tab; }, get B() { return B; }, get FO() { return FO; }, get SB() { return SB; }, get GD() { return GD; },
+  get openParty() { return openParty; }, set openParty(v) { openParty = v; }, get openVeh() { return openVeh; }, set openVeh(v) { openVeh = v; }, get ltab() { return ltab; }, set ltab(v) { ltab = v; }, get psub() { return psub; }, set psub(v) { psub = v; },
+  get pside() { return pside; }, set pside(v) { pside = v; }, get pfilter() { return pfilter; }, set pfilter(v) { pfilter = v; }, get tfilter() { return tfilter; }, set tfilter(v) { tfilter = v; }, get lfilter() { return lfilter; }, get dsDate() { return dsDate; }, set dsDate(v) { dsDate = v; }, get tview() { return tview; },
+});
+
 /* ---------- start: listen to the database ---------- */
 // Old names that had the delivered-to place typed inside the party name: [party, delivered to].
 // Vyshnavi Traders sold straight to Madhucon (Saketh 22-12). Fixed while reading, so the saved books are not rewritten.
@@ -1722,7 +1744,7 @@ function tidy(c, v) {
 }
 for (const c of Object.keys(D)) {
   db.collection(c).onSnapshot((snap) => {
-    const m = {}; for (const d of snap.docs) { const v = tidy(c, d.data()); if (v.removed && (c === 'bills' || c === 'loads')) continue; m[d.id] = v; } D[c] = m; /* removed bills and trips stay in the database, hidden here */ loaded.add(c);
+    const m = {}; for (const d of snap.docs) { const v = tidy(c, d.data()); if (v.removed && (c === 'bills' || c === 'loads' || c === 'money')) continue; m[d.id] = v; } D[c] = m; /* removed bills, trips and undone payments stay in the database, hidden here */ loaded.add(c);
     if (c === 'loads') setTimeout(() => tryWaiting(), 400);
     if (!busy) render(); else soft();
   }, (e) => { console.warn('Could not read ' + c, e); loaded.add(c); render(); toast('Could not read ' + c + ': ' + (e.code || e.message)); });

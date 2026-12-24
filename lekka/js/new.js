@@ -1,0 +1,460 @@
+// Anjana Lekka – the new screens (new.html): one lorry on one page, in the order of the day book.
+// Only what is shown lives here. Balances, profit and saving are the ones in calc.js and app.js, handed over as X,
+// so the current app (index.html) and this one keep the same books in the same way.
+window.LekkaNew = (X) => {
+  const { D, $, esc, inr, num } = X, n = HTC.n;
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const wide = matchMedia('(min-width:900px)');
+  const pad = (v) => String(v).padStart(2, '0');
+  // Worked out each time, not once: the app can stay open past midnight.
+  const day = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`; };
+  const openedOn = day();
+  const nice = (d) => (d === day() ? 'Today' : d === day(1) ? 'Yesterday' : d);
+  const num0 = (v) => n(String(v ?? '').replace(/[,₹\s]/g, ''));
+  const title = (k) => k.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase());
+  const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0c00-\u0c7f]/g, '');
+  const icon = (d, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const chip = (act, v, label, on, cls = '') => `<button type="button" class="${on ? 'on' : ''} ${cls}" aria-pressed="${!!on}" data-n="${act}" data-v="${esc(v)}">${label}</button>`;
+  const split = (a, b, cls = '') => (wide.matches ? `<div class="split ${cls}"><div class="pane">${a}</div><div class="pane">${b}</div></div>` : a + b);
+  const colour = (b) => (b > 0.5 ? 'bdr' : b < -0.5 ? 'bcr' : '');
+  const owes = (b) => (b > 0.5 ? 'They owe us' : b < -0.5 ? 'We owe them' : 'Settled');
+
+  /* ---------- message with Undo ---------- */
+  let undo = null, noteT;
+  function note(text, back) {
+    undo = back || null; const e = $('#note');
+    e.innerHTML = `<span>${esc(text)}</span>${back ? '<button type="button" data-n="undo">Undo</button>' : ''}`; e.hidden = false;
+    $('#toast').style.display = 'none'; clearTimeout(noteT); noteT = setTimeout(() => { e.hidden = true; undo = null; }, back ? 12000 : 4000);
+  }
+
+  /* ---------- search sheet: every long list opens here, in place of the dropdowns ---------- */
+  let sheet = null; // { items: [{ v, t, s }], pick(v), fresh: 'word for a new name' or '' }
+  function openSheet(o) {
+    sheet = o; $('#sheet')?.remove();
+    const e = document.createElement('div'); e.id = 'sheet'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', o.title);
+    e.innerHTML = `<div class="box"><div class="shead"><b>${esc(o.title)}</b><button type="button" class="ghost" data-n="shclose">Close</button></div><input id="shq" type="search" autocomplete="off" placeholder="${esc(o.hint || 'Type a few letters')}" aria-label="${esc(o.title)}"><div id="shl"></div></div>`;
+    document.body.appendChild(e); sheetList(); $('#shq').focus();
+  }
+  function sheetList() {
+    const q = $('#shq').value.trim(), k = squash(q), hit = sheet.items.filter((i) => !k || squash(i.t + i.s).includes(k)), same = sheet.items.some((i) => squash(i.t) === k);
+    sheet.shown = hit;
+    $('#shl').innerHTML = hit.slice(0, 80).map((i, j) => `<button type="button" class="item" data-n="shpick" data-v="${j}"><span><b>${esc(i.t)}</b>${i.s ? `<small>${esc(i.s)}</small>` : ''}</span></button>`).join('')
+      + (sheet.fresh && k && !same ? `<button type="button" class="item new" data-n="shnew"><span><b>Use “${esc(q)}”</b><small>${esc(sheet.fresh)}</small></span></button>` : '')
+      + (!hit.length && !sheet.fresh ? '<p class="muted">Nothing matches that.</p>' : '');
+  }
+  const closeSheet = () => { $('#sheet')?.remove(); sheet = null; };
+
+  /* ---------- what is used most, so it can be a button ---------- */
+  const age = (i, len) => 1 / (1 + (len - 1 - i) / 12); // a lorry from last week counts more than one from last month
+  function ranked(add) { const m = new Map(), Ls = X.loadsSorted(); Ls.forEach((L, i) => add(L, (key, val) => { const e = m.get(key) || { val, s: 0 }; e.s += age(i, Ls.length); m.set(key, e); })); return [...m.values()].sort((a, b) => b.s - a.s).map((e) => e.val); }
+  const topBuyers = () => ranked((L, put) => { for (const x of L.sales || []) { const [party, to] = X.saleDet(x); put(x.acc + '|' + (x.detail || ''), { acc: x.acc, party, to, broker: X.brokers().includes(x.acc) }); } });
+  const topMills = () => ranked((L, put) => { for (const x of L.purchases || []) put(x.acc, x.acc); });
+  const topLorries = () => ranked((L, put) => { if (L.lorry) put(L.lorry, L.lorry); });
+  // The rate this buyer or mill had last time for the item. 0 when there was none.
+  function lastRate(side, test, item) { const Ls = X.loadsSorted(); for (let i = Ls.length - 1; i >= 0; i--) if (Ls[i].item === item) for (const x of Ls[i][side] || []) if (n(x.rate) && test(x)) return n(x.rate); return 0; }
+  // What this buyer took last time, so the item is right before it is tapped.
+  function lastItem(x) { const L = X.loadsSorted().reverse().find((T) => (T.sales || []).some((s) => { const [p, t] = X.saleDet(s); return s.acc === x.acc && p === (x.detail || '') && t === (x.to || ''); })); return L && L.item; }
+  const saleRate = (x, item) => lastRate('sales', (s) => { const [p, t] = X.saleDet(s); return s.acc === x.acc && (X.brokers().includes(s.acc) ? p === (x.detail || '') : true) && t === (x.to || ''); }, item);
+  const buyRate = (x, item) => lastRate('purchases', (p) => p.acc === x.acc, item);
+
+  /* ---------- New lorry ---------- */
+  let SL = null, U = null, saving = false; // SL = the lorry being written, U = how its form is opened
+  const blankSale = () => ({ acc: '', detail: '', to: '', kg: '', rate: '', extra: '', extraFor: '' });
+  const blankBuy = (acc = '') => ({ acc, detail: '', kg: '', rate: '', extra: '', extraFor: '', date: '' });
+  const freshUI = () => ({ more: false, typed: {}, date: false, auto: {}, sure: '' });
+  const newSlip = () => { SL = { ...X.blankLoad(), date: day(), sales: [blankSale()], purchases: [] }; U = freshUI(); };
+  const started = () => SL && (SL.lorry || SL.note || SL.purchases.length || SL.sales.some((x) => x.acc || x.kg || x.rate));
+  // The godown page opens this form for stock coming in or going out.
+  function fromGodown() {
+    const e = X.EN; if (!e || !e.gd) return; X.EN = null; newSlip(); SL.item = e.item; U.more = true;
+    if (e.side === 'jama') { SL.sales = []; SL.purchases = [{ ...blankBuy(), gd: true }]; U.typed['purchases.0'] = true; } else SL.sales[0].gd = true;
+  }
+  const fillRates = () => { for (const side of ['sales', 'purchases']) SL[side].forEach((x, i) => { const k = side + '.' + i, r = x.acc ? (side === 'sales' ? saleRate : buyRate)(x, SL.item) : 0; if (r && (x.rate === '' || U.auto[k] === String(x.rate))) { x.rate = String(r); U.auto[k] = String(r); } else if (!r && U.auto[k] && U.auto[k] === String(x.rate)) { x.rate = ''; delete U.auto[k]; } }); };
+  const nums = (side, x, i) => {
+    const p = `${side}.${i}`, last = x.acc ? (side === 'sales' ? saleRate : buyRate)(x, SL.item) : 0;
+    const kg = `<div><label for="${side}${i}kg">Weight, kg</label><input id="${side}${i}kg" inputmode="decimal" autocomplete="off" data-f="${p}.kg" value="${esc(x.kg)}" placeholder="Blank if not known"></div>`;
+    const rate = `<div><label for="${side}${i}rate">Rate ₹/q${last ? `, last ₹${num(last)}` : ''}</label><input id="${side}${i}rate" inputmode="decimal" autocomplete="off" data-f="${p}.rate" value="${esc(x.rate)}"></div>`;
+    return `<div class="g2">${side === 'sales' ? kg + rate : rate + kg}</div>`;
+  };
+  const extras = (side, x, i) => (!U.more ? '' : `<div class="extra"><div class="chips2">${chip('gd', `${side}.${i}`, side === 'sales' ? 'From our godown' : 'Unloaded at our godown', x.gd)}</div>
+    <div class="g2">${x.gd ? `<div><label>Bags</label><input inputmode="numeric" data-f="${side}.${i}.bags" value="${esc(x.bags || '')}"></div>` : ''}<div><label>Extra amount ₹</label><input inputmode="decimal" data-f="${side}.${i}.extra" value="${esc(x.extra || '')}" placeholder="on top of the bill"></div>
+    <div><label>Extra is for</label><input data-f="${side}.${i}.extraFor" value="${esc(x.extraFor || '')}" placeholder="hamali, mamulu…"></div>${X.brokers().includes(x.acc) ? `<div><label>Brokerage ₹/q, this trip</label><input inputmode="decimal" data-f="${side}.${i}.brok" value="${esc(x.brok ?? '')}" placeholder="usual ₹${n(X.brokerRates()[x.acc])}"></div>` : ''}</div></div>`);
+  const buyerLabel = (b) => `${b.broker ? `<small>${esc(b.acc)}</small>` : ''}${esc(b.party || (b.broker ? 'Direct' : b.acc))}${b.to ? `<small>to ${esc(b.to)}</small>` : ''}`;
+  const isBuyer = (x, b) => x.acc === b.acc && (b.broker ? (x.detail || '') === b.party : true) && (x.to || '') === b.to;
+  function saleHtml(x, i) {
+    const typed = U.typed['sales.' + i], top = topBuyers(), show = top.slice(0, wide.matches ? 7 : 5), isB = X.brokers().includes(x.acc);
+    if (x.acc && !show.some((b) => isBuyer(x, b))) show.unshift({ acc: x.acc, party: isB ? x.detail : '', to: x.to || '', broker: isB });
+    const pickers = `<div class="typed"><label>Broker</label><div class="chips2">${chip('brk', i + '|', 'None', !isB)}${X.brokers().map((b) => chip('brk', i + '|' + b, esc(b.replace(/ \(.*\)/, '')), x.acc === b)).join('')}</div>${X.newBrokerHtml('sales.' + i)}
+      <label>Billed to</label><input list="${isB ? 'dets' : 'accs'}" data-f="sales.${i}.${isB ? 'detail' : 'acc'}" data-br="${isB ? esc(x.acc) : ''}" value="${esc(isB ? x.detail : x.acc)}" placeholder="${isB ? 'Blank if the broker sold it direct' : 'Party name'}">
+      <label>Delivered to</label><input list="tos" data-f="sales.${i}.to" data-br="${isB ? esc(x.acc) : ''}" value="${esc(x.to || '')}" placeholder="Where the lorry is unloaded"></div>`;
+    return `<div class="who"><p class="lb">Karchu${SL.sales.length > 1 ? ' ' + (i + 1) : ''} <small>sold to</small></p>${typed ? pickers + `<button type="button" class="link" data-n="untype" data-v="${i}">Back to the usual buyers</button>` : `<div class="chips2 b3">${show.map((b, j) => chip('buyer', i + '|' + JSON.stringify([b.acc, b.party, b.to]), buyerLabel(b), isBuyer(x, b))).join('')}${chip('buyers', i, 'Other<small>search or new</small>', false)}</div>`}
+      ${i ? `<button type="button" class="link bad" data-n="rmsale" data-v="${i}">Remove this buyer</button>` : ''}</div>`;
+  }
+  function millHtml(x, i) {
+    const isB = X.brokers().includes(x.acc);
+    return `<div class="mill"><div class="mt"><b>${x.acc ? esc(x.acc) : 'Which mill?'}</b><button type="button" class="link bad" data-n="rmmill" data-v="${i}">Remove</button></div>
+     ${U.typed['purchases.' + i] && !x.acc ? `<button type="button" class="alt wide" data-n="mills" data-v="${i}">Choose the mill</button>` : ''}
+     ${isB || x.detail ? `<label>Party behind them</label><input list="dets" data-f="purchases.${i}.detail" data-br="${esc(x.acc)}" value="${esc(x.detail)}">` : ''}
+     ${nums('purchases', x, i)}${extras('purchases', x, i)}</div>`;
+  }
+  function slipHtml() {
+    const used = topLorries(), show = used.slice(0, 5); if (SL.lorry && !show.includes(SL.lorry)) show.unshift(SL.lorry);
+    const mills = topMills().filter((m) => !SL.purchases.some((x) => x.acc === m)).slice(0, 8), usual = [day(), day(1)].includes(SL.date);
+    const form = `<p class="muted hint">Same order as your day book. Leave a weight blank if you don’t know it yet. Home will ask for it.</p>
+     <div class="chips2">${chip('date', day(), 'Today', SL.date === day())}${chip('date', day(1), 'Yesterday', SL.date === day(1))}${chip('odate', '', usual ? 'Other date' : esc(SL.date), !usual)}</div>${U.date || !usual ? `<input type="date" data-f="date" aria-label="Date" value="${esc(X.toIso(SL.date))}" style="margin-top:8px">` : ''}
+     ${SL.sales.map(saleHtml).slice(0, 1).join('')}
+     <p class="lb">Item</p><div class="chips2">${X.ITEMS.map((t) => chip('item', t, esc(t), SL.item === t)).join('')}</div>
+     ${SL.sales.length ? `<div style="margin-top:12px">${nums('sales', SL.sales[0], 0)}</div>${extras('sales', SL.sales[0], 0)}` : ''}
+     ${SL.sales.slice(1).map((x, j) => saleHtml(x, j + 1) + nums('sales', x, j + 1) + extras('sales', x, j + 1)).join('')}
+     ${U.more ? `<button type="button" class="link" data-n="addsale">${SL.sales.length ? 'Add another buyer on this lorry' : 'Add a buyer'}</button>` : ''}
+     <p class="lb">Vehicle</p><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
+     <p class="lb">Jama <small>bought from, tap each mill</small></p>${SL.purchases.map(millHtml).join('')}
+     <div class="chips2" style="margin-top:10px">${mills.map((m) => chip('mill', m, esc(m), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
+    const foot = `<div id="live">${liveHtml()}</div><div id="dosave">${saveHtml()}</div>
+     <button type="button" class="ghost wide" data-n="more">${U.more ? 'Hide extra, godown, firm and note' : 'Extra amount, godown, firm, note'}</button>
+     ${U.more ? `<div class="morebox">${HTC.oneFirm ? '' : `<label>Firm (GST)</label><div class="chips2">${['A', 'H'].map((f) => chip('firm', f, esc(X.FNAME[f]), HTC.firmOfLoad(SL) === f)).join('')}</div>${X.gstWarn(HTC.firmOfLoad(SL), SL.date)}`}<label>Note</label><input data-f="note" value="${esc(SL.note)}"></div>` : ''}
+     ${started() ? '<button type="button" class="link bad" data-n="clear">Clear this page</button>' : ''}`;
+    return split(form, (wide.matches ? '<h3>As it goes in the day book</h3>' : '') + foot, 'slip');
+  }
+  const slipClean = () => { const c = JSON.parse(JSON.stringify(SL)); for (const x of c.sales.concat(c.purchases)) { x.kg = num0(x.kg); x.rate = num0(x.rate); } return X.cleanLoad(c); };
+  function liveHtml() {
+    const c = slipClean(), k = HTC.loadCalc(c, X.brokerRates()), known = new Set(X.accNames().map(X.accKey));
+    const fresh = [...new Set(c.sales.concat(c.purchases).map((x) => x.acc))].filter((a) => !known.has(X.accKey(a)));
+    const waitS = c.sales.some((x) => !x.kg), waitP = c.purchases.some((x) => !x.kg), direct = !c.sales.concat(c.purchases).some((x) => x.gd);
+    const small = c.sales.concat(c.purchases).find((x) => x.kg && x.kg < 200);
+    const row = (a, b, cls = '') => `<div><span>${a}</span><b class="${cls}">${b}</b></div>`;
+    const book = !wide.matches ? '' : `<div class="dspage mini">${c.sales.map((x) => { const [party, to] = X.saleDet(x); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Karchu', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('')}${c.purchases.map((x) => { const [party, to] = HTC.splitDet(x.detail); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Jama', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('') || (c.sales.length ? '' : '<div class="dse"><span class="dsm muted">Fills in as you type.</span></div>')}</div>`;
+    return `${book}<div class="sum">${row('Sale', c.sales.length ? inr(k.sv) + (waitS ? ' <small>weight to come</small>' : '') : '–')}${row('Purchase', c.purchases.length ? inr(k.pv) + (waitP ? ' <small>weight to come</small>' : '') : '–')}
+      ${direct && k.sk && k.pk && !waitS && !waitP && k.gap ? row('Weight difference', `${k.gap > 0 ? '+' : '−'}${num(Math.abs(k.gap))} kg`, Math.abs(k.gap) > 300 ? 'bcr' : '') : ''}
+      ${c.sales.length && c.purchases.length && !waitS && !waitP ? row('Profit after kirayi and brokerage', inr(k.profit), k.profit < 0 ? 'bcr' : 'bdr') : ''}
+      ${HTC.oneFirm ? '' : row('Firm', esc(X.FSHORT[HTC.firmOfLoad(c)]))}</div>
+      ${small ? `<p class="warnline">${num(small.kg)} kg looks too small. Weights are in kg, not tonnes.</p>` : ''}
+      ${fresh.length ? `<p class="warnline">New name in the books: ${fresh.map(esc).join(', ')}</p>` : ''}
+      ${c.sales.filter((x) => x.gd).map((x) => `<div class="doubt">${X.floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate)}</div>`).join('')}${X.gdLoadHtml(c)}`;
+  }
+  function saveHtml() {
+    const m = X.sameDay(SL.date, SL.lorry);
+    return m ? `<p class="warnline">${esc(X.vehFmt(m.lorry))} is already in ${esc(X.tRef(m.no, true))} on ${esc(nice(m.date)).toLowerCase()}.</p><button type="button" class="go" data-n="save" data-v="${esc(m.no)}">Add to ${esc(X.tRef(m.no, true))}</button><button type="button" class="alt wide" data-n="save" data-v="">Save as a new trip</button>` : '<button type="button" class="go" data-n="save" data-v="">Save this lorry</button>';
+  }
+  const refresh = () => { if ($('#live')) $('#live').innerHTML = liveHtml(); };
+  async function saveSlip(join) {
+    if (saving) return;
+    const c = slipClean();
+    if (SL.sales.concat(SL.purchases).some((x) => !String(x.acc).trim() && (num0(x.kg) || num0(x.rate) || num0(x.extra)))) return note(SL.sales.some((x) => !x.acc && (num0(x.kg) || num0(x.rate))) ? 'Choose who it was sold to' : 'Choose the mill');
+    if (!c.sales.length && !c.purchases.length) return note('Choose the buyer or a mill first');
+    // Half a lorry is allowed (the mills are often written later), but not by mistake.
+    const gdOnly = c.sales.concat(c.purchases).every((x) => x.gd), half = join || gdOnly || c.sales.some((x) => x.gd) ? '' : !c.sales.length ? 'No buyer chosen. Tap Save again to save only the jama.' : !c.purchases.length ? 'No mill chosen. Tap Save again to save only the karchu.' : '';
+    if (half && U.sure !== half) { U.sure = half; return note(half); }
+    const keep = JSON.stringify([SL, U]), was = join ? JSON.parse(JSON.stringify(D.loads[String(join)])) : null, had = new Set(Object.keys(D.loads));
+    for (const x of SL.sales.concat(SL.purchases)) { x.kg = num0(x.kg) || ''; x.rate = num0(x.rate) || ''; }
+    saving = true; $$('[data-n=save]').forEach((b) => { b.disabled = true; });
+    try {
+      X.F = SL; await X.saveLoad(join ? +join : null);
+      if (X.F) return; // not saved: saveLoad has said why
+      SL = null;
+      const no = join || Object.keys(D.loads).find((k) => !had.has(k));
+      note(join ? `Added to ${X.tRef(no, true)}` : `${X.tRef(no)} saved`, async () => {
+        if (was) { await X.db.doc('loads/' + no).set(was); D.loads[String(no)] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: the lines just added were taken back', '–', '–'); }
+        else { X.F = { no }; await X.deleteTrip(); }
+        [SL, U] = JSON.parse(keep); go('add'); return 'Taken back. The page is filled as before.';
+      });
+    } finally { saving = false; $$('[data-n=save]').forEach((b) => { b.disabled = false; }); }
+  }
+
+  /* ---------- Home ---------- */
+  function buyerName(L) { const x = (L.sales || [])[0]; if (!x) return HTC.inward(L) ? L.purchases.map((p) => p.acc).join(' + ') + ' → Godown' : (L.purchases || []).map((p) => p.acc).join(' + ') || 'Empty entry'; return L.sales.map((s) => X.saleDet(s)[0] || s.acc).join(' + '); }
+  function tripLine(L, br, sel) {
+    const c = HTC.loadCalc(L, br), wait = (L.sales || []).concat(L.purchases || []).some((x) => !n(x.kg)), x = (L.sales || [])[0], [party, to] = x ? X.saleDet(x) : ['', ''];
+    const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', ');
+    return `<button type="button" class="ln ${sel ? 'sel' : ''}" data-act="openload" data-no="${esc(L.no)}"><span><b>${esc(buyerName(L))}</b><small>${esc([X.tRef(L.no), nice(L.date), X.vehFmt(L.lorry) || 'no vehicle yet'].join(' · '))}</small><small>${esc([L.item, num(HTC.inward(L) ? c.pk : c.sk) + ' kg', party ? x.acc : '', to ? 'to ' + to : ''].filter(Boolean).join(' · '))}</small></span><span class="amt ${wait ? 'cr2' : c.profit < 0 ? 'bcr' : 'bdr'}">${wait ? 'Weight' : inr(c.profit)}<small>${wait ? 'to come' : 'profit'}${bills ? ' · bill ' + esc(bills) : ''}</small></span></button>`;
+  }
+  function askHtml(p, i) { // one missing weight, rate or vehicle
+    const kg = p.field.endsWith('kg'), sale = p.field.startsWith('sales'), L = D.loads[String(p.load)] || {}, x = p.field === 'lorry' ? null : (L[p.field.split('.')[0]] || [])[+p.field.split('.')[1]] || {};
+    const who = x ? (sale ? X.saleDet(x)[0] || x.acc : x.acc) : '', q = p.field === 'lorry' ? 'Which vehicle was it?' : kg ? `${who}: what was the weight?` : `${who}: what was the rate?`;
+    const other = kg && sale ? (L.purchases || []).reduce((t, y) => t + n(y.kg), 0) : 0;
+    return `<div class="ask"><b>${esc(q)}</b><small>${esc([X.tRef(p.load), nice(p.date), X.vehFmt(p.lorry), p.field === 'lorry' ? p.party : p.detail, other ? `mill weight ${num(other)} kg` : ''].filter(Boolean).join(' · '))}</small>
+      <div class="row1"><input id="pv${i}" aria-label="${esc(q)}" ${p.field === 'lorry' ? 'autocapitalize="characters" placeholder="Vehicle number"' : `inputmode="decimal" placeholder="${kg ? 'Weight in kg' : 'Rate ₹ per quintal'}"`}><button type="button" data-n="fill" data-v="${i}">Save</button></div></div>`;
+  }
+  function homeHtml() {
+    const br = X.brokerRates(), G = Object.values(HTC.ledgers(D)), sum = (s) => G.filter((x) => x.side === s).reduce((t, x) => t + x.balance, 0);
+    const F = { H: [0, 0], A: [0, 0] };
+    for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
+    const P = HTC.pending(D), extra = X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.folioPendingHtml(X.noFolio()), count = P.length + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length;
+    const gd = HTC.godownStock(D.loads, X.GD).filter((s) => s.kg);
+    const left = `<div class="two"><button type="button" data-n="side" data-v="Dr"><span>They owe us</span><b class="bdr">${inr(sum('Dr'))}</b></button><button type="button" data-n="side" data-v="Cr"><span>We owe</span><b class="bcr">${inr(sum('Cr'))}</b></button></div>
+      ${HTC.oneFirm ? '' : `<table class="firms"><tbody>${[['A', 'Anjana'], ['H', 'Hanuman (old)']].map(([f, t]) => `<tr><th scope="row">${t}</th><td>${inr(F[f][0])}</td><td>${inr(F[f][1])}</td></tr>`).join('')}</tbody></table>`}
+      ${started() ? '<button type="button" class="alt wide" data-n="go" data-v="add">Finish the lorry you were writing</button>' : ''}
+      <h3>${count ? `${count} to finish` : 'Nothing to finish'}</h3>${P.map(askHtml).join('')}${extra}${count ? '' : '<p class="muted">Every weight, rate, vehicle and bill is in.</p>'}`;
+    const right = `<h3>Latest lorries<a href="#trips">See all</a></h3><div class="lines">${X.loadsSorted().slice(wide.matches ? -8 : -4).reverse().map((L) => tripLine(L, br)).join('') || '<p class="muted">No lorries yet.</p>'}</div>
+      ${gd.length ? `<a class="gdline" href="#godown"><span>In the godown now</span><b>${gd.map((s) => esc(s.item) + ' ' + X.kgq(s.kg)).join(', ')}</b></a>` : ''}${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles()}`;
+    return split(left, right);
+  }
+  const REPORTS = [['daysheet', 'Day book page', 'tick it against your book'], ['dash', 'Profit', 'by firm, item and lorry'], ['bills', 'Bills', 'purchase bills'], ['godown', 'Godown', 'stock in and out'], ['stock', 'Stock register', 'for the accountant'], ['vehicles', 'Vehicles', 'every trip of a lorry'], ['log', 'Change log', 'what was saved, and when'], ['more', 'Settings', 'backup, sign out']];
+  const tiles = () => `<div class="tiles">${REPORTS.map(([h, t, s]) => `<a href="#${h}"><b>${t}</b><small>${s}</small></a>`).join('')}</div>`;
+
+  /* ---------- Trips ---------- */
+  let selTrip = null;
+  function tripsHtml() {
+    const br = X.brokerRates(), all = X.loadsSorted().reverse(), k = squash(X.tfilter);
+    const txt = (L) => squash([X.tRef(L.no), L.date, nice(L.date), L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).flatMap((x) => [x.acc, x.detail])].join(' '));
+    const shown = all.filter((L) => !k || txt(L).includes(k)), kg = shown.reduce((t, L) => t + HTC.loadCalc(L, br).sk, 0);
+    if (wide.matches && !D.loads[String(selTrip)]) selTrip = shown[0] && shown[0].no;
+    const L = D.loads[String(selTrip)];
+    const list = `<input type="search" data-act="tfilter" aria-label="Search trips" placeholder="Lorry, party, item, date or trip number" value="${esc(X.tfilter)}"><p class="muted hint">${k ? `${X.tripsTxt(shown)} · ${num(kg)} kg sold` : X.tripsTxt(all)}</p><div class="lines">${shown.map((T) => tripLine(T, br, wide.matches && L && T.no === L.no)).join('') || '<p class="muted">No lorry matches that.</p>'}</div>`;
+    return wide.matches ? split(list, L ? `<div class="tripv">${X.loadBody(L)}</div>` : '', 'l') : list + '<a class="link" href="#triptable">See all trips as a table</a>';
+  }
+
+  /* ---------- Money ---------- */
+  const freshMoney = (kind) => { X.M = { ...X.blankMoney(), date: day(), mode: '', kind: kind || 'Received' }; moneyMore = false; };
+  let moneyMore = false;
+  const moneyName = (m) => m.section || m.acc;
+  // Everyone a payment can be for: each party, and behind a broker each of the parties the broker sells to.
+  function payees() {
+    const out = [], B = X.brokers();
+    for (const a of X.accNames()) { if (!B.includes(a)) { out.push({ v: JSON.stringify(['', a]), t: a, s: '' }); continue; }
+      const names = X.detNames(a, 0); if (Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === a && String(x.detail || '').startsWith(' – ')))) names.push('Direct sales');
+      for (const p of names) out.push({ v: JSON.stringify([a, p]), t: p, s: 'through ' + a }); }
+    return out;
+  }
+  function recentPayees() {
+    const out = []; for (const m of Object.values(D.money).sort((a, b) => (b.type === X.M.kind) - (a.type === X.M.kind) || n(b.seq) - n(a.seq))) { if (m.type === 'OD withdrawn') continue; const isB = X.brokers().includes(m.acc), v = JSON.stringify(isB ? [m.acc, m.section || ''] : ['', m.acc]); if (isB && !m.section) continue; if (!out.some((o) => o.v === v)) out.push({ v, t: isB ? m.section : m.acc, s: isB ? m.acc : '' }); if (out.length === 6) break; }
+    return out;
+  }
+  function payLine([id, m]) {
+    const jama = m.type === 'Received', cat = X.catOf(m), sp = X.splitParts(m);
+    return `<button type="button" class="ln" data-act="payedit" data-id="${esc(id)}"><span><b>${esc(moneyName(m))}</b><small>${esc([jama ? 'Received, jama' : m.type === 'Paid' ? 'Paid, karchu' : m.type, cat === 'pay' ? (X.modeOf(m) === 'bank' ? 'Bank' : 'Cash') : m.part, nice(m.date), m.section ? m.acc : ''].filter(Boolean).join(' · '))}</small>${m.note && m.note !== m.part ? `<small>${esc(m.note)}</small>` : ''}${sp.length > 1 ? `<small>Part of ${inr(sp.reduce((t, x) => t + n(x.amount), 0))}</small>` : ''}</span><span class="amt ${jama ? 'bdr' : 'bcr'}">${jama ? '+' : '−'}${inr(m.amount)}</span></button>`;
+  }
+  function moneyLive() {
+    const M = X.M, w = X.moneyWho(), amt = X.amtIn(M.amount), type = X.MTYPES[M.kind][0];
+    if (type === 'OD withdrawn') return '';
+    if (!w.acc || !X.accNames().includes(w.acc)) return w.acc ? `<div class="doubt">New name in the books: <b>${esc(w.acc)}</b></div>` : '';
+    return `<div class="doubt">${X.balAfterHtml(w.acc, w.section, type, amt)}</div>`;
+  }
+  function moneyHtml() {
+    if (!X.M) freshMoney();
+    const M = X.M, plain = ['Received', 'Paid'].includes(M.kind), who = M.broker ? M.party : M.acc, cur = JSON.stringify(M.broker ? [M.broker, M.party] : ['', M.acc]), rec = recentPayees(), od = M.kind === 'OD withdrawn';
+    if (who && !rec.some((r) => r.v === cur)) rec.unshift({ v: cur, t: who, s: M.broker });
+    const latest = Object.entries(D.money).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)) || n(b[1].seq) - n(a[1].seq)).slice(0, 15);
+    const form = `<div class="g2 big2">${chip('kind', 'Received', 'Received<small>jama</small>', M.kind === 'Received')}${chip('kind', 'Paid', 'Paid<small>karchu</small>', M.kind === 'Paid')}</div>
+      ${moneyMore || !plain ? `<label>Kind of entry</label><select data-m="kind" aria-label="Kind of entry">${Object.keys(X.MTYPES).map((k) => `<option ${k === M.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : ''}
+      ${od ? '' : `<p class="lb">Party</p><div class="chips2">${rec.map((r) => chip('payee', r.v, `${r.s ? `<small>${esc(r.s)}</small>` : ''}${esc(r.t)}`, r.v === cur && who)).join('')}${chip('payees', '', 'Other<small>search or new</small>', false)}</div>`}
+      <p class="lb"><label for="mamt" class="inl">Amount</label></p><input id="mamt" class="money" inputmode="decimal" autocomplete="off" data-m="amount" placeholder="₹" value="${esc(M.amount)}">
+      ${X.noWay() ? '' : `<p class="lb">Bank or cash?</p><div class="chips2">${[['bank', 'Bank'], ['cash', 'Cash'], ['transfer', 'Transfer'], ['split', 'Split']].map(([k, t]) => chip('way', k, t, M.mode === k)).join('')}</div>
+       ${M.mode === 'split' ? `<div class="g2">${Object.keys(X.PWAY).map((k) => `<div><label>${k[0].toUpperCase() + k.slice(1)} ₹</label><input inputmode="decimal" data-m="split_${k}" value="${esc(M['split_' + k] || '')}" placeholder="0"></div>`).join('')}</div><p id="msplit">${X.splitLeftHtml()}</p>` : ''}`}
+      <p class="lb">Date</p><div class="chips2">${chip('mdate', day(), 'Today', M.date === day())}${chip('mdate', day(1), 'Yesterday', M.date === day(1))}<input type="date" data-m="date" aria-label="Date" value="${esc(X.toIso(M.date))}"></div>
+      <div id="mlive">${moneyLive()}</div>
+      ${moneyMore ? `${HTC.oneFirm || od ? '' : `<label>This payment is for</label><div class="chips2">${[['A', 'Anjana'], ['H', 'Old Hanuman dues']].map(([f, t]) => chip('mfirm', f, t, X.moneyFirm() === f)).join('')}</div>`}<label>Note</label><input data-m="note" value="${esc(M.note)}">` : ''}
+      <button type="button" class="go" data-n="savemoney">Save payment</button><button type="button" class="ghost wide" data-n="mmore">${moneyMore ? 'Hide firm, note and other kinds' : `For ${HTC.oneFirm ? 'other kinds, note' : (X.moneyFirm() === 'A' ? 'Anjana' : 'old Hanuman dues') + '. Change firm, note, other kinds'}`}</button><div id="mreview" hidden></div>`;
+    return split(form, `<h3>Latest payments<a href="#allpay">See all</a></h3><div class="lines">${latest.map(payLine).join('') || '<p class="muted">No payments yet.</p>'}</div>`);
+  }
+  async function savePayment() {
+    if (saving) return; const M = X.M, w = X.moneyWho();
+    if (M.kind !== 'OD withdrawn' && !w.acc) return note('Choose the party');
+    if (M.broker && !w.section) return note('Choose the party behind ' + M.broker);
+    if (!(X.amtIn(M.amount) > 0)) return note('Type the amount');
+    if (!X.noWay() && !M.mode) return note('Bank or cash?');
+    const had = new Set(Object.keys(D.money)); saving = true;
+    try {
+      await X.saveMoney(true);
+      const ids = Object.keys(D.money).filter((k) => !had.has(k)); if (!ids.length) return; // saveMoney has said why
+      const party = w.acc; freshMoney(M.kind === 'Paid' ? 'Paid' : 'Received'); X.busy = false; X.render();
+      note('Payment saved', async () => {
+        // Nothing can be deleted in the database: the entry stays there with no amount, marked removed, and is hidden from the books.
+        for (const id of ids) { const m = D.money[id]; if (!m) continue; await X.db.doc('money/' + id).set({ ...m, was: m.amount, amount: 0, removed: true, removedOn: day() }); delete D.money[id]; }
+        await X.addLog(party, 'Undo: payment taken back', inr(X.amtIn(M.amount)), 'Removed'); X.M = M; X.render(); return 'Taken back. The page is filled as before.';
+      });
+    } finally { saving = false; }
+  }
+
+  /* ---------- Parties ---------- */
+  // Parties behind the brokers, with what each one owes, so a search finds them too.
+  function behind(LG) { const out = []; for (const b of X.brokers()) { const by = new Map(); for (const e of (LG[b] || { rows: [] }).rows) { const k = ST.secKey(b, D, e); by.set(k, (by.get(k) || 0) + e.karchu - e.jama); } for (const [k, v] of by) out.push({ b, k, v }); } return out; }
+  function partiesHtml() {
+    const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
+    if (wide.matches && !LG[X.openParty]) X.openParty = Object.values(LG).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance)).map((x) => x.acc)[0] || null;
+    const open = X.openParty && LG[X.openParty];
+    if (open && !wide.matches) return partyHtml(open);
+    const { all, shown } = X.partiesShown(LG, folio), q = squash(X.pfilter), sums = (s) => all.filter((x) => x.side === s).reduce((t, x) => t + x.balance, 0);
+    const subs = q ? behind(LG).filter((s) => squash(s.k).includes(q)) : [];
+    const list = `<input type="search" data-act="pfilter" aria-label="Search parties" placeholder="Name of mill, buyer or folio" value="${esc(X.pfilter)}">
+      <div class="chips2 sides">${[['all', 'All'], ['Dr', `They owe us<small>${inr(sums('Dr'))}</small>`], ['Cr', `We owe<small>${inr(sums('Cr'))}</small>`], ['Nil', 'Settled']].map(([k, t]) => chip('side', k, t, X.pside === k)).join('')}</div>
+      <div class="lines">${subs.map((s) => `<button type="button" class="ln" data-n="sub" data-v="${esc(JSON.stringify([s.b, s.k]))}"><span><b>${esc(title(s.k))}</b><small>through ${esc(s.b)}</small></span><span class="amt ${colour(s.v)}">${Math.abs(s.v) > 0.5 ? inr(Math.abs(s.v)) : 'Nil'}<small>${owes(s.v)}</small></span></button>`).join('')}
+      ${shown.map((x) => `<button type="button" class="ln ${open && open.acc === x.acc ? 'sel' : ''}" data-act="party" data-a="${esc(x.acc)}"><span><b>${esc(x.acc)}</b><small>${esc([ST.isBroker(x.acc, D) ? `Broker, ₹${n(X.brokerRates()[x.acc])}/q` : '', folio[x.acc] ? 'Folio ' + folio[x.acc] : 'No folio'].filter(Boolean).join(' · '))}</small></span><span class="amt ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance)}<small>${x.side === 'Dr' ? 'They owe us' : x.side === 'Cr' ? 'We owe them' : 'Settled'}</small></span></button>`).join('') || (subs.length ? '' : '<p class="muted">No party matches that.</p>')}</div>
+      <button type="button" class="ghost wide" data-act="partiespdf" id="ppdfbtn">⬇ PDF</button>`;
+    return wide.matches ? split(list, open ? partyHtml(open) : '', 'l') : list;
+  }
+  let shownRows = 40;
+  function partyHtml(x) {
+    let rows = x.rows.map((e) => ({ e })), chips = '';
+    const broker = ST.isBroker(x.acc, D);
+    if (broker) {
+      rows.forEach((r) => { r.k = ST.secKey(x.acc, D, r.e); });
+      const keys = [...new Set(rows.map((r) => r.k))].sort(ST.secOrder); if (!keys.includes(X.psub)) X.psub = '';
+      if (keys.length > 1) chips = `<div class="chips2 subs">${chip('psub', '', 'All', !X.psub)}${keys.map((k) => { const b = rows.filter((r) => r.k === k).reduce((t, r) => t + r.e.karchu - r.e.jama, 0); return chip('psub', k, `${esc(title(k))}<small>${Math.abs(b) > 0.5 ? inr(Math.abs(b)) : 'Nil'}</small>`, X.psub === k); }).join('')}</div>`;
+      if (X.psub) rows = rows.filter((r) => r.k === X.psub);
+    }
+    let run = 0; for (const r of rows) { run += r.e.karchu - r.e.jama; r.bal = run; }
+    const key = broker ? X.psub : '', H = X.firmBal(x.acc, 'H', key), A = X.firmBal(x.acc, 'A', key), folio = X.folioOf(x.acc);
+    const line = ({ e, bal }) => { const lorry = !!e.load, amt = e.karchu || e.jama;
+      return `<${lorry ? `button type="button" data-act="openload" data-no="${esc(e.load)}"` : 'div'} class="ln"><span><b>${esc(e.part.replace(/ – (Karchu|Jama)$/, '').replace(' sold – ', ' sold to '))}</b><small>${esc([nice(e.date), e.qty ? `${num(e.qty)} ${e.unit === 'bags' ? 'bags' : 'kg'} × ₹${num(e.rate)}` : '', X.vehFmt(e.lorry), lorry ? X.tRef(e.load) : ''].filter(Boolean).join(' · '))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}<small>${Math.abs(bal) > 0.5 ? `Balance ${inr(Math.abs(bal))}, ${bal > 0 ? 'they owe us' : 'we owe them'}` : 'Balance nil'}</small></span><span class="amt">${amt ? inr(amt) : '–'}<small>${e.karchu ? 'Karchu' : e.jama ? 'Jama' : 'weight to come'}</small></span></${lorry ? 'button' : 'div'}>`; };
+    const bills = X.partyBills(x.acc), due = bills.buys.length || bills.bills.length;
+    const detail = X.FO ? `<div class="foedit">${X.FO.nm ? X.nameForm(x.acc) : X.FO.br ? X.brokForm(x.acc) : X.folioForm(x.acc)}</div>` : `<div class="details"><button type="button" class="ghost" data-act="foedit" data-a="${esc(x.acc)}">${folio ? 'Change folio ' + esc(folio) : 'Add folio'}</button><button type="button" class="ghost" data-act="nmedit" data-a="${esc(x.acc)}">Edit name</button></div>`;
+    return `${wide.matches ? `<h2>${esc(x.acc)}</h2>` : ''}<p class="muted" style="margin:0">${owes(run)}${X.psub && broker ? ' · ' + esc(title(X.psub)) : ''}</p><p class="bigbal ${colour(run)}">${Math.abs(run) > 0.5 ? inr(Math.abs(run)) : 'Nil'}</p>
+      ${HTC.oneFirm || (Math.abs(H) < 0.5 && Math.abs(A) < 0.5) ? '' : `<p class="muted hint">Anjana: ${X.balTxt(A)}<br>Hanuman (old): ${X.balTxt(H)}</p>`}
+      <div class="acts"><button type="button" data-n="pay" data-v="Received">Received</button><button type="button" data-n="pay" data-v="Paid">Paid</button><button type="button" class="alt" data-act="ledgerpdf" id="pdfbtn">Statement PDF</button></div>
+      ${broker && !X.FO ? `<div class="brokline"><span>Brokerage <b>₹${n(X.brokerRates()[x.acc])}</b> per quintal</span><button type="button" class="ghost" data-act="bredit" data-a="${esc(x.acc)}">Change</button></div>` : ''}${detail}
+      ${chips}${due ? `<div class="chips2 tabs2">${chip('ltab', 'entries', 'Entries', X.ltab !== 'bills')}${chip('ltab', 'bills', 'Purchase bills', X.ltab === 'bills')}</div>` : ''}
+      ${X.ltab === 'bills' && due ? X.partyBillsHtml(x.acc) : `<div class="lines">${rows.slice(-shownRows).reverse().map(line).join('') || '<p class="muted">No entries yet.</p>'}</div>${rows.length > shownRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}`}`;
+  }
+
+  /* ---------- Day book page, with ticks against the paper book ---------- */
+  let ticks = {};
+  // What was ticked is remembered with its figures: when an entry changes, its tick goes away and it has to be checked again.
+  const mark = (es) => { let h = 5381; for (const c of JSON.stringify(es.map((e) => [e.acc, e.party, e.to, e.what, e.side, Math.round(n(e.amount)), e.kg, e.rate, e.lorry, e.mode]))) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h.toString(36); };
+  function dayGroups(d) {
+    const g = new Map(); for (const e of X.dayEntries()[d] || []) { const k = e.load ? String(e.load) : 'other'; if (!g.has(k)) g.set(k, []); g.get(k).push(e); }
+    return [...g].map(([k, es]) => { const key = d.replace(/-/g, '') + '_' + k; return { key, es, pay: k === 'other', sig: mark(es), ok: ticks[key] === mark(es) }; });
+  }
+  function dayHtml() {
+    const days = Object.keys(X.dayEntries()).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b))), d = X.dsDate || (days.includes(day()) ? day() : days[days.length - 1] || day()), k = HTC.dkey(d);
+    const prev = days.filter((v) => HTC.dkey(v) < k).pop(), next = days.find((v) => HTC.dkey(v) > k), G = dayGroups(d), done = G.filter((g) => g.ok).length;
+    const total = (side) => G.flatMap((g) => g.es).reduce((t, e) => t + (e.side === side && !(e.load && !(e.kg && e.rate)) ? Math.round(n(e.amount)) : 0), 0);
+    const step = (to, t, l) => `<button type="button" class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
+    const wd = new Date(X.toIso(d) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
+    return `<div class="col"><div class="dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(X.toIso(d))}">${step(next, '›', 'Later day')}</div>
+      <p class="muted hint">${G.length ? done === G.length ? 'Everything on this day matches your book.' : `${done} of ${G.length} ticked. Tick each one when it is the same as your paper book.` : 'Nothing written on this day.'}</p>
+      <div class="dspage"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm">${esc(wd)} <b>${esc(d)}</b></span><b class="dsa dsk">Karchu</b></div>
+      ${G.map((g) => g.es.map(X.daySheetEntry).join('') + `<button type="button" class="tick ${g.ok ? 'on' : ''}" aria-pressed="${g.ok}" data-n="tick" data-v="${esc(g.key)}" data-s="${esc(g.sig)}">${g.ok ? '✓ Same as my book' : g.pay ? 'Tick the payments' : 'Tick this lorry'}</button>`).join('')}
+      <div class="dse dstot"><b class="dsa dsj">${X.dsAmt(total('Jama')) || '0'}</b><b class="dsm">Total</b><b class="dsa dsk">${X.dsAmt(total('Karchu')) || '0'}</b></div></div></div>`;
+  }
+
+  /* ---------- reports: the same pages as before, one month at a time where they are long ---------- */
+  let month = null; const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthOf = (d) => { const [, m, y] = String(d || '').split('-'); return y ? y + m : ''; };
+  const inMonth = (d) => month === null || monthOf(d) === month;
+  function months(dates) {
+    const all = [...new Set(dates.map(monthOf).filter(Boolean))].sort().reverse(); if (!all.includes(month)) month = all[0] || null;
+    return all.length < 2 ? '' : `<div class="chips2 months">${all.map((m) => chip('month', m, `${MON[+m.slice(4) - 1]} ${m.slice(0, 4)}`, m === month)).join('')}</div>`;
+  }
+  function logHtml() {
+    const all = Object.values(D.log).sort((a, b) => n(b.n) - n(a.n)), q = X.lfilter.trim().toLowerCase(), head = months(all.map((l) => l.when)), w = (s) => esc(X.tripWord(X.logNos(s)));
+    const rows = all.filter((l) => (q ? [l.when, l.where, X.logNos(l.where), l.what, l.old, l.new].join(' ').toLowerCase().includes(q) : inMonth(l.when)));
+    return `<div class="col"><p class="muted hint">What was saved, and when. It does not record taps.</p><input type="search" data-act="lfilter" aria-label="Search the change log" placeholder="Party, trip, date or what changed" value="${esc(X.lfilter)}">${q ? '' : head}
+      <div class="lines">${rows.slice(0, shownRows).map((l) => `<div class="ln"><span><b>${w(l.where)}</b><small>${w(l.what)}</small><small>${l.old && l.old !== '–' ? w(l.old) + ' → ' : ''}${w(l.new)}</small></span><span class="amt"><small>${esc(nice(l.when))}<br>${esc(l.at || '')}</small></span></div>`).join('') || '<p class="muted">Nothing matches that.</p>'}</div>${rows.length > shownRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}</div>`;
+  }
+  const settingsHtml = () => `<div class="col">${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles().replace(/<a href="#more">.*?<\/a>/, '')}<h3>Settings</h3><div class="lines">
+      <button type="button" class="ln" data-act="backup"><span><b>Download backup</b><small>All your books in one file. A copy also goes to Drive every night.</small></span></button>
+      <a class="ln" href="./index.html"><span><b>Open the old Lekka</b><small>Same books. Use either one, any time.</small></span></a>
+      <button type="button" class="ln" data-act="signout"><span><b>Sign out</b><small>${esc(X.api.email)}</small></span></button></div>
+      <p class="muted hint">${X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p></div>`;
+
+  /* ---------- pages ---------- */
+  let then = null; // runs once the next page is about to be drawn (used to open a party, trip or lorry on it)
+  const go = (h, f) => { then = f || null; if (location.hash === '#' + h) { X.render(); } else location.hash = '#' + h; };
+  const scrolls = {}; let lastKey = '';
+  const keyOf = (tab) => tab + '|' + (tab === 'parties' ? X.openParty || '' : tab === 'trips' ? selTrip || '' : '');
+  function page(tab, old) {
+    if (then) { const f = then; then = null; f(); }
+    $$('.pane').forEach((p, i) => { scrolls[i] = p.scrollTop; });
+    if (tab === 'add') {
+      if (X.mode === 'load' && X.F && X.F !== SL) { X.busy = true; return `<div class="col">${X.loadFormHtml()}</div>`; }
+      X.mode = 'entry'; fromGodown(); if (!SL) newSlip(); X.F = SL; X.busy = true; fillRates(); return slipHtml();
+    }
+    if (tab === 'payments') { X.busy = !!(X.M && (X.M.amount || X.M.acc || X.M.broker)); return moneyHtml(); }
+    if (tab === 'pending') return homeHtml();
+    if (tab === 'trips') return tripsHtml();
+    if (tab === 'parties') return partiesHtml();
+    if (tab === 'daysheet') return dayHtml();
+    if (tab === 'log') return logHtml();
+    if (tab === 'more') return settingsHtml();
+    if (tab === 'allpay') return `<div class="col">${X.viewPayments()}</div>`;
+    if (tab === 'triptable') return `<div class="wideold">${X.tripsTable()}</div>`;
+    if (tab === 'dash' || tab === 'adash') return `<div class="wideold">${HTC.oneFirm ? X.viewDashPage() : X.viewFirmDash() + '<h3>Charts, both firms</h3>' + X.viewDash()}</div>`;
+    if (tab === 'stock') { const m = months(X.loadsSorted().map((L) => L.date).concat(Object.values(D.bills).map((b) => b.date))); return `<div class="col oldh">${m}${old()}</div>`; }
+    return `<div class="${tab === 'vehicles' ? 'wideold' : 'col'}">${old()}</div>`;
+  }
+  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', dash: 'Profit', adash: 'Profit', bills: 'Bills', godown: 'Godown', stock: 'Stock register', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', triptable: 'All trips' };
+  function after(tab) {
+    const edit = tab === 'add' && X.F && X.F !== SL, inParty = tab === 'parties' && X.openParty && !wide.matches, sub = inParty || edit || X.openVeh || !['pending', 'trips', 'add', 'payments', 'parties'].includes(tab);
+    document.documentElement.classList.toggle('ui-split', !!$('.split'));
+    $('#hdt').textContent = inParty ? X.openParty : edit ? 'Edit ' + X.tRef(X.F.no, true) : wide.matches && tab === 'pending' ? 'Home' : NAMES[tab] || 'Lekka';
+    $('#hdl').hidden = tab !== 'pending' || wide.matches; $('#hdb').hidden = !(wide.matches ? edit || X.openVeh || ['allpay', 'triptable'].includes(tab) : sub);
+    $('.tabs').classList.toggle('sub', !!sub); $$('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.classList.contains('on')));
+    const key = keyOf(tab), panes = $$('.pane');
+    if (key === lastKey) panes.forEach((p, i) => { p.scrollTop = scrolls[i] || 0; }); else if (key.split('|')[0] === lastKey.split('|')[0] && panes[0]) panes[0].scrollTop = scrolls[0] || 0; // another party or trip: keep the list where it was
+    lastKey = key;
+  }
+  // Long lists: the box itself opens the search sheet.
+  function pickers() { for (const i of $$('input[list]')) { i.dataset.list = i.getAttribute('list'); i.removeAttribute('list'); i.readOnly = true; i.classList.add('pickbox'); i.dataset.n = 'pickbox'; if (!i.placeholder) i.placeholder = 'Choose'; }
+    for (const i of $$('input[data-f=lorry]')) if (!i.dataset.n && !i.closest('.split')) { i.readOnly = true; i.classList.add('pickbox'); i.dataset.n = 'pickbox'; i.dataset.list = 'lorries'; } }
+  function pickbox(inp) {
+    const l = inp.dataset.list, br = inp.dataset.br || '', isAcc = l === 'accs', set = (v) => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); if (X.tab === 'add' && X.F === SL) { U.auto = U.auto || {}; X.render(); } };
+    const names = l === 'lorries' ? topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })) : (isAcc ? X.accNames() : X.detNames(br, l === 'tos' ? 1 : 0)).map((v) => ({ v, t: v, s: '' }));
+    openSheet({ title: l === 'lorries' ? 'Vehicle' : l === 'tos' ? 'Delivered to' : isAcc ? 'Party' : 'Party behind the broker', items: (inp.value ? [{ v: '', t: 'Leave it blank', s: '' }] : []).concat(names), fresh: l === 'lorries' ? 'New vehicle' : 'New name', pick: (v) => set(l === 'lorries' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v) });
+  }
+  function searchAll() {
+    const LG = HTC.ledgers(D), bal = (b) => (Math.abs(b) > 0.5 ? `${owes(b)} ${inr(Math.abs(b))}` : 'Settled');
+    openSheet({ title: 'Search', hint: 'Party, lorry or trip number', items: [
+      ...Object.values(LG).map((x) => ({ v: ['p', x.acc], t: x.acc, s: bal(x.karchu - x.jama) })), ...behind(LG).map((s) => ({ v: ['s', s.b, s.k], t: title(s.k), s: `through ${s.b} · ${bal(s.v)}` })),
+      ...topLorries().map((v) => ({ v: ['v', v], t: X.vehFmt(v), s: X.tripsTxt(Object.values(D.loads).filter((L) => L.lorry === v)) })), ...X.loadsSorted().reverse().map((L) => ({ v: ['t', L.no], t: X.tRef(L.no), s: `${L.date} · ${buyerName(L)}` }))],
+    pick: ([k, a, b]) => (k === 'v' ? go('vehicles', () => { X.openVeh = a; }) : k === 't' ? openTrip(a) : go('parties', () => { X.openParty = a; X.psub = b || ''; X.ltab = 'entries'; })) });
+  }
+  function openTrip(no) { if (wide.matches) { X.tfilter = ''; go('trips', () => { selTrip = no; }); } else { const b = document.createElement('button'); b.dataset.act = 'openload'; b.dataset.no = no; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); } }
+  const openLoad = (L) => { if (!wide.matches || X.tab !== 'trips') return false; selTrip = L.no; X.render(); return true; };
+
+  /* ---------- taps ---------- */
+  const redraw = () => X.render();
+  const ACT = {
+    async undo() { const f = undo; if (!f) return; undo = null; $('#note').hidden = true; try { note(await f()); } catch (e) { note('Could not take it back: ' + (e.message || 'try again')); } },
+    shclose: closeSheet, shpick(v) { const s = sheet, i = s.shown[+v]; closeSheet(); s.pick(i.v); }, shnew() { const s = sheet, v = $('#shq').value.trim(); closeSheet(); s.pick(v, true); },
+    pickbox(v, b) { pickbox(b); }, search: searchAll, go: (v) => go(v),
+    hback() { if (X.tab === 'parties' && X.openParty) { X.openParty = null; redraw(); } else if (X.openVeh) { X.openVeh = null; redraw(); } else if (X.tab === 'add') { X.F = null; X.busy = false; X.mode = 'entry'; go('trips'); } else go(X.tab === 'allpay' ? 'payments' : X.tab === 'triptable' ? 'trips' : 'pending'); },
+    date(v) { SL.date = v; U.date = false; redraw(); }, odate() { U.date = true; redraw(); $('input[data-f=date]')?.focus(); },
+    buyer(v) { const at = v.indexOf('|'), i = +v.slice(0, at), [acc, party, to] = JSON.parse(v.slice(at + 1)), x = SL.sales[i]; delete x.brok; x.acc = acc; x.detail = X.brokers().includes(acc) ? party : ''; x.to = to; if (!U.item && !i) SL.item = lastItem(x) || SL.item; redraw(); if (!x.kg) $(`#sales${i}kg`)?.focus({ preventScroll: true }); },
+    buyers(i) { openSheet({ title: 'Sold to', items: [{ v: null, t: 'New buyer', s: 'type the broker, billed to and delivered to' }, ...topBuyers().map((b) => ({ v: b, t: b.party || b.acc, s: [b.broker && b.party ? b.acc : '', b.to ? 'to ' + b.to : ''].filter(Boolean).join(' · ') }))], pick: (b) => { if (b) return ACT.buyer(`${i}|${JSON.stringify([b.acc, b.party, b.to])}`); Object.assign(SL.sales[i], { acc: '', detail: '', to: '' }); U.typed['sales.' + i] = true; redraw(); } }); },
+    untype(i) { delete U.typed['sales.' + i]; redraw(); },
+    brk(v) { const [i, b] = v.split('|'), x = SL.sales[+i], had = X.brokers().includes(x.acc); delete x.brok; if (b) { if (!had) x.detail = x.acc; x.acc = b; } else if (had) { x.acc = x.detail; x.detail = ''; } redraw(); },
+    item(v) { SL.item = v; U.item = true; redraw(); }, lorry(v) { SL.lorry = SL.lorry === v ? '' : v; redraw(); },
+    lorries() { openSheet({ title: 'Vehicle', hint: 'Number, or its last four digits', items: topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })), fresh: 'New vehicle', pick: (v) => { SL.lorry = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); redraw(); } }); },
+    mill(v) { SL.purchases.push(blankBuy(v)); redraw(); $(`#purchases${SL.purchases.length - 1}kg`)?.focus({ preventScroll: true }); },
+    mills(at) { openSheet({ title: 'Bought from', items: [...new Set(topMills().concat(X.accNames()))].map((v) => ({ v, t: v, s: X.folioOf(v) ? 'Folio ' + X.folioOf(v) : '' })), fresh: 'New party', pick: (v) => { const acc = X.canonAcc(v); if (at === 'new') ACT.mill(acc); else { SL.purchases[+at].acc = acc; redraw(); } } }); },
+    rmmill(i) { SL.purchases.splice(+i, 1); U.auto = {}; redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); U.auto = {}; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
+    gd(v) { const [s, i] = v.split('.'), x = SL[s][+i]; if (x.gd) delete x.gd; else x.gd = true; redraw(); }, firm(v) { SL.firm = v; redraw(); }, more() { U.more = !U.more; redraw(); },
+    clear() { const keep = JSON.stringify([SL, U]); newSlip(); redraw(); note('Page cleared', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Filled as before.'; }); }, save: saveSlip,
+    async fill(v) {
+      const p = HTC.pending(D)[+v], no = p && String(p.load), was = no && JSON.parse(JSON.stringify(D.loads[no])); if (!p || saving) return; saving = true;
+      try { await X.fillPending(+v); } finally { saving = false; }
+      if (was && JSON.stringify(was) !== JSON.stringify(D.loads[no])) note('Saved', async () => { await X.db.doc('loads/' + no).set(was); D.loads[no] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: ' + p.kind.replace(' pending', '') + ' taken back', '–', 'Pending again'); X.render(); return 'Taken back.'; });
+    },
+    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { shownRows = 1e6; redraw(); },
+    pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
+    kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: savePayment,
+    payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
+    payees() { openSheet({ title: 'Payment for', items: payees(), fresh: 'New party', pick: (v, fresh) => ACT.payee(fresh ? JSON.stringify(['', X.canonAcc(v)]) : v) }); },
+    async tick(key, b) { const was = ticks[key], on = was === b.dataset.s; ticks[key] = on ? '' : b.dataset.s; redraw(); await X.db.doc('meta/daybook').merge({ ticks: { [key]: ticks[key] } }); },
+    month(v) { month = v; redraw(); },
+  };
+  document.addEventListener('click', async (ev) => {
+    if (ev.target.id === 'sheet') return closeSheet();
+    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n]) return;
+    try { await ACT[b.dataset.n](b.dataset.v, b); } catch (e) { note('Could not save: ' + (e.message || 'try again')); }
+  });
+  document.addEventListener('input', (ev) => {
+    const t = ev.target; if (t.id === 'shq') return sheetList();
+    if (X.F === SL && t.dataset.f) { U.sure = ''; refresh(); }
+    if (t.dataset.m && X.tab === 'payments') { X.busy = true; if ($('#mlive')) $('#mlive').innerHTML = moneyLive(); }
+  });
+  document.addEventListener('change', (ev) => { const t = ev.target; if ((t.dataset.f === 'date' && X.F === SL) || (t.dataset.m === 'date' && X.tab === 'payments')) X.render(); });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') { if (sheet) return closeSheet(); $('.loadview')?.remove(); }
+    if (ev.key === 'Enter' && ev.target.id === 'shq') { ev.preventDefault(); $('#shl .item')?.click(); } else if (ev.key === 'Enter' && /^pv\d+$/.test(ev.target.id)) ev.target.nextElementSibling.click();
+    else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !sheet) $('[data-n=save],[data-n=savemoney]')?.click();
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.n === 'pickbox') { ev.preventDefault(); pickbox(ev.target); }
+  });
+  addEventListener('hashchange', () => { closeSheet(); shownRows = 40; });
+  wide.addEventListener('change', () => X.render());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && day() !== openedOn && !started() && !X.busy) location.reload(); }); // a new day: the app's own dates are set when it opens
+  X.db.doc('meta/daybook').onSnapshot((s) => { ticks = (s.exists && s.data().ticks) || {}; if (X.tab === 'daysheet') X.render(); }, () => {});
+
+  return { tabs: ['allpay', 'triptable'], page, after, pickers, openLoad, inMonth };
+};
