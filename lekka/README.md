@@ -19,6 +19,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Party names:** the name is stored inside every trip, payment and bill. "Edit name" on the party's page changes all of them in one database transaction (`saveName` in `js/app.js`). A name that another party already has is refused, because it would join the two ledgers.
 
+**New screens (`new.html`):** the redesign, on trial at `/lekka/new.html` with the same books. `js/new.js` draws Home, New lorry, Trips, Money, Parties and the Day book page and hands everything else to `js/app.js`, which still does all the reading, balances and saving, so both addresses keep the same books. `index.html` does not load it. A payment taken back with Undo stays in the database with `removed: true` and no amount. Day book ticks are in `meta/daybook`. The font is Anek Telugu (SIL Open Font License), cut down to English and Telugu letters.
+
 No ledger data is ever committed here: this repository is public.
 
 | File | What it does |
