@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-24T18:50:00Z';
+const APP_RELEASED = '2026-12-24T19:10:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -245,7 +245,7 @@ const gd = api.drive; // reads the bill app's PDFs in the HT bills folder (throu
 let SB = { waiting: [], ignored: [] }, sbBusy = false, twBusy = false;
 const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
 const fileIdOf = (u) => (String(u || '').match(/\/file\/d\/([^/?]+)/) || [])[1] || '';
-const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length + noFolio().length + oldLots().length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
+const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length + sbDiffs().length + noFolio().length + oldLots().length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
 const soft = () => { if (!busy) render(); else setBadge(); };
 function knownSale() {
   const ids = new Set(), nos = new Map();
@@ -272,6 +272,7 @@ async function attachSale(no, b, how) {
   const rec = { no: b.no, date: b.date, qtl: b.qtl, amount: b.amount, party: b.party, url: b.url, ...(b.up ? { fid: b.fid, up: b.up } : {}) };
   const mine = (x) => String(x.no) === String(b.no) || (!!b.up && x.fid === b.fid); // a corrected Anjana bill can carry a new number
   const had = (L.sale_bills || []).find(mine);
+  if (had && had.ok && ['qtl', 'amount', 'party'].every((k) => had[k] === rec[k])) rec.ok = true; // "It's OK" holds until the bill's own figures change
   L.sale_bills = (L.sale_bills || []).filter((x) => !mine(x)).concat(rec);
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
   await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), how, had ? 'Bill ' + had.no : 'No sale bill', `Bill ${b.no} (${b.date}, ${vehFmt(b.vehicle) || 'no vehicle'})`);
@@ -356,12 +357,40 @@ function sbWaitingHtml() {
      <div class="row" style="margin-top:8px"><select id="sbsel${i}" style="flex:1;width:auto"><option value="">Choose trip…</option>${same.length ? `<optgroup label="Same vehicle">${same.map(opt).join('')}</optgroup>` : ''}<optgroup label="Other trips">${rest.map(opt).join('')}</optgroup></select><button data-act="sbattach" data-i="${i}">Attach</button><button class="ghost" data-act="sbignore" data-i="${i}">Ignore</button></div></div>`;
   }).join('');
 }
+// A bill attaches by date + vehicle, so it can sit on a trip with another buyer, weight or amount. Only Anjana trips are checked: the Hanuman books are closed.
+function sbDiffs() {
+  if (HTC.oneFirm) return [];
+  const br = new Set(brokers()), out = [];
+  for (const L of loadsSorted()) if ((L.sale_bills || []).length && HTC.firmOfLoad(L) === 'A') for (const d of HTC.billDiffs(L, (a) => br.has(a))) out.push({ L, ...d });
+  return out;
+}
+function sbDiffHtml(DF) {
+  return DF.map((d) => {
+    const nos = d.bills.map((b) => b.no), many = nos.length > 1, uniq = (a) => [...new Set(a)].map(esc).join('<br>');
+    const row = (l, t, b, bad) => `<tr><th scope="row">${l}</th><td>${bad ? `<b class="dr">${t}</b>` : t}</td><td>${bad ? `<b class="dr">${b}</b>` : b}</td></tr>`, none = '<span class="muted">not entered</span>';
+    return `<div class="card pend"><div class="row"><span class="k">Bill does not match the trip</span><span class="sp"></span><span class="muted">Trip #${esc(d.L.no)} · ${esc(d.L.date)}</span></div>
+     <div style="margin:4px 0 6px"><b>Bill${many ? 's' : ''} ${nos.map(esc).join(' + ')}</b> · ${esc(vehFmt(d.L.lorry) || 'no vehicle')}</div>
+     <table class="sbdiff"><thead><tr><th></th><th>Trip</th><th>Bill${many ? 's' : ''}</th></tr></thead><tbody>
+     ${row('Buyer', uniq(d.lines.map((x) => x.acc + saleTxt(x, ' – '))), uniq(d.bills.map((b) => b.party)) || none, d.buyer)}
+     ${row('Weight', d.noKg ? none : num(d.kg) + ' kg', d.bkg ? num(d.bkg) + ' kg' : none, d.weight)}
+     ${row('Amount', d.noKg || d.noRate ? none : inr(d.amt) + (d.extra ? `<br><span class="muted">with extra ${inr(d.extra)}</span>` : ''), d.bamt ? inr(d.bamt) : none, d.amount)}</tbody></table>
+     <div class="row" style="margin-top:10px">${d.bills.filter((b) => /^https:\/\/drive\.google\.com\//.test(b.url || '')).map((b) => `<a class="btn sbopen" href="${esc(b.url)}" target="_blank" rel="noopener">Open bill${many ? ' ' + esc(String(b.no).split('/').pop()) : ''}</a>`).join('')}<button data-act="editload" data-no="${esc(d.L.no)}">Edit trip</button><button class="ghost" data-act="sbok" data-no="${esc(d.L.no)}" data-bills="${esc(JSON.stringify(nos))}">It's OK</button></div></div>`;
+  }).join('');
+}
+// "It's OK": the bills stay attached and are not shown again, unless the bill itself is changed.
+async function sbOk(no, nos) {
+  const cur = D.loads[String(no)]; if (!cur) return;
+  const L = JSON.parse(JSON.stringify(cur));
+  L.sale_bills = (L.sale_bills || []).map((b) => (nos.includes(b.no) ? { ...b, ok: true } : b));
+  await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
+  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), 'Bill different from the trip, marked OK', '–', 'Bill ' + nos.join(', '));
+}
 
 /* ---------- Pending ---------- */
 function viewPending() {
-  const P = HTC.pending(D), NF = noFolio(), OL = oldLots();
-  if (!P.length && !SB.waiting.length && !NF.length && !OL.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate, vehicle and folio number is entered and every bill received is matched.</p></div>`;
-  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length + NF.length + OL.length}</span></div>` + oldLotsHtml(OL) + sbWaitingHtml() + P.map((p, i) => `
+  const P = HTC.pending(D), NF = noFolio(), OL = oldLots(), DF = sbDiffs();
+  if (!P.length && !SB.waiting.length && !DF.length && !NF.length && !OL.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate, vehicle and folio number is entered and every bill received is matched.</p></div>`;
+  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length + DF.length + NF.length + OL.length}</span></div>` + oldLotsHtml(OL) + sbDiffHtml(DF) + sbWaitingHtml() + P.map((p, i) => `
     <div class="card pend">
       <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? 'Trip #' + esc(p.load) + ' · ' : ''}${esc(p.date)}</span></div>
       <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
@@ -1605,6 +1634,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`]);
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, plfilter ? `Parties matching "${plfilter}"` : 'All parties'), `Purchase bills to come - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to trip #' + sel.value); render(); }
+    else if (a === 'sbok') { b.disabled = true; await sbOk(b.dataset.no, JSON.parse(b.dataset.bills)); toast('Marked OK'); render(); }
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
 });

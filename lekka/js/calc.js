@@ -166,5 +166,54 @@ const HTC = (() => {
   }
   // "Party – Delivered to" → [party, delivered to]. A plain hyphen with spaces around it counts too.
   const splitDet = (d) => { const [p, ...t] = String(d || '').split(/ [–-] /); return [p.trim(), t.join(' – ').trim()]; };
-  return { extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  // ---- Our sale bill against its trip. Bills attach by date + vehicle only, so buyer, weight and amount are compared here.
+  // Same buyer? The trip often has a short name ("Madhucon") and the bill the full one, so titles (Sri, M/s, Pvt Ltd) are left out,
+  // small spelling differences pass, and the shorter name only has to be inside the longer one.
+  const NOISE = new Set(['sri', 'sree', 'shri', 'shree', 'ms', 'm', 's', 'pvt', 'private', 'ltd', 'limited', 'llp', 'co', 'company', 'and', 'the', 'of', 'unit']);
+  const TRADE = /^(trader|trading|enterprise|industr|product|food|feed|agro|agenc|rice|mill|distiller|farm|poultr|sugar|power|bio|store)/;
+  const near = (a, b) => { // same word, one letter off allowed from 5 letters, two from 8
+    const max = Math.min(a.length, b.length), lim = max >= 8 ? 2 : max >= 5 ? 1 : 0;
+    if (a === b) return true; if (!lim || Math.abs(a.length - b.length) > lim) return false;
+    let row = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) { const nx = [i]; for (let j = 1; j <= b.length; j++) nx[j] = Math.min(nx[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = nx; }
+    return row[b.length] <= lim;
+  };
+  function sameName(a, b) {
+    const words = (t) => String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), sq = (w) => w.join('');
+    const A = words(a), B = words(b); if (!A.length || !B.length) return false; if (sq(A) === sq(B)) return true;
+    const own = (w) => w.filter((x) => !NOISE.has(x) && !TRADE.test(x)), trade = (w) => w.filter((x) => !NOISE.has(x) && TRADE.test(x)).map((x) => x.match(TRADE)[1].replace('trading', 'trader'));
+    const [p, q] = [own(A), own(B)].sort((x, y) => x.length - y.length); if (!p.length) return false;
+    const [ps, qs] = [sq(p), sq(q)].sort((x, y) => x.length - y.length);
+    if (!p.every((x) => q.some((y) => near(x, y))) && !near(ps, qs) && !(ps.length >= 4 && qs.startsWith(ps))) return false;
+    const ta = trade(A), tb = trade(B); // "Lakshmi Traders" and "Lakshmi Feeds" are two buyers
+    return !ta.length || !tb.length || ta.some((x) => tb.includes(x));
+  }
+  const KG_OK = 5, RS_OK = 10; // smaller differences are rounding
+  // Buyer named on a bill ("Buyer → Consignee") against one sale line. A broker with no party behind it does not tell the buyer: nothing to compare.
+  function buyerFits(b, x, isBroker) {
+    const [buyer, cons] = String(b.party || '').split(' → '); if (!buyer.trim()) return true;
+    const broker = isBroker(x.acc), [party, to] = broker ? splitDet(x.detail) : [x.acc, String(x.detail || '').trim()];
+    if (!party && !to) return true;
+    return [party, to, x.acc].some((t) => sameName(t, buyer)) || (!party && sameName(to, cons));
+  }
+  function billCompare(bills, lines, isBroker) {
+    const sum = (a, f) => r2(a.reduce((t, x) => t + f(x), 0)), noKg = lines.some((x) => !n(x.kg)), noRate = lines.some((x) => !n(x.rate));
+    const bkg = sum(bills, (b) => n(b.qtl) * 100), kg = sum(lines, (x) => n(x.kg)), bamt = sum(bills, (b) => n(b.amount)), extra = sum(lines, (x) => n(x.extra)), amt = sum(lines, lineValue);
+    const buyer = !bills.every((b) => lines.some((x) => buyerFits(b, x, isBroker)));
+    const weight = !noKg && bills.every((b) => n(b.qtl)) && Math.abs(bkg - kg) > KG_OK;
+    // The extra amount (hamali etc.) may or may not be on the bill. A few kg of rounding moves the amount by its own value.
+    const tol = RS_OK + (weight || noKg ? 0 : Math.abs(bkg - kg) * Math.max(...lines.map((x) => n(x.rate))) / 100);
+    const amount = !noKg && !noRate && bills.every((b) => n(b.amount)) && Math.min(Math.abs(bamt - amt), Math.abs(bamt - amt + extra)) > tol;
+    return { bills, lines, bkg, kg, bamt, amt, extra, noKg, noRate, buyer, weight, amount, bad: buyer || weight || amount, score: (buyer ? 10 : 0) + (weight ? 1 : 0) + (amount ? 1 : 0) };
+  }
+  // What does not agree on one trip, [] when all is fine. `ok` on a bill = Saketh said the difference is fine.
+  // One sale line: all its bills together must make the line. Several lines: each bill may be for one line, one party's lines or all of
+  // them, and the closest is taken; bills that together make the whole trip are fine too.
+  function billDiffs(L, isBroker = () => false) {
+    const bills = L.sale_bills || [], lines = L.sales || []; if (!bills.length || !lines.length || bills.every((b) => b.ok)) return [];
+    const whole = billCompare(bills, lines, isBroker); if (!whole.bad) return []; if (lines.length === 1) return [whole];
+    const sets = [...lines.map((x) => [x]), ...[...new Set(lines.map((x) => x.acc))].map((a) => lines.filter((x) => x.acc === a)), lines];
+    return bills.filter((b) => !b.ok).map((b) => sets.map((s) => billCompare([b], s, isBroker)).reduce((m, c) => (c.score < m.score || (c.score === m.score && Math.abs(c.bkg - c.kg) < Math.abs(m.bkg - m.kg)) ? c : m))).filter((c) => c.bad);
+  }
+  return { sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();

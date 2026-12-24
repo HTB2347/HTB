@@ -13,6 +13,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Godown:** a purchase or sale line marked "Our godown" (`gd: true`) moves the godown stock; opening stock and weight loss are in the document `meta/godown`. Profit counts godown stock only when it is sold, at its average buying rate.
 
+**Bill check:** a sale bill attaches to a trip by date, vehicle and firm. On Anjana trips its buyer, weight and amount are then compared (`billDiffs` in `js/calc.js`), and a difference shows on Home. "It's OK" is saved as `ok` on the trip's `sale_bills` entry.
+
 **Split payments:** one amount paid part cash, part bank, part transfer is saved as one `money` entry per part, with the same `split` id. Bank and cash parts count in the totals; the transfer part only moves the party's balance.
 
 No ledger data is ever committed here: this repository is public.
