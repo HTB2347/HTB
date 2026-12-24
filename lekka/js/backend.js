@@ -63,6 +63,19 @@ const db = {
   collection(name) {
     return { onSnapshot: (ok, bad) => onSnapshot(collection(fs, name), ok, bad) };
   },
+  // Change many documents together: all of them or none. fn(path, data) gives the new data, or null to leave that one.
+  // Works on the server's latest copy, so an entry just changed on another phone is not overwritten. Needs internet.
+  async rewrite(paths, fn) {
+    if (!navigator.onLine) throw new Error('this change needs internet');
+    const refs = paths.map((p) => doc(fs, p));
+    // An entry still waiting on this phone would be sent later with its old text.
+    if ((await Promise.all(refs.map((r) => getDoc(r)))).some((s) => s.metadata.hasPendingWrites)) throw new Error('earlier entries are still going to the server. Try again in a minute');
+    await runTransaction(fs, async (tx) => {
+      const S = await Promise.all(refs.map((r) => tx.get(r)));
+      S.forEach((s, i) => { const v = s.exists() && fn(paths[i], s.data()); if (v) tx.set(refs[i], v); });
+    });
+    await touch();
+  },
   // A deleted trip can give its number to a new one. The deleted trip is first copied to loads/<no>-deleted-<time>, so nothing is lost.
   // (A trip marked renumberedTo is only the empty place of a trip that now has another number: no copy needed.)
   // New trip: the database picks the number, so two phones saving at once never get the same trip #.

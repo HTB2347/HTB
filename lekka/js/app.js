@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-24T19:40:00Z';
+const APP_RELEASED = '2026-12-24T20:00:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -984,7 +984,7 @@ function viewParties() {
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
     const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
-    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries${ST.isBroker(x.acc, D) ? ` · Brokerage ₹${n(brokerRates()[x.acc])}/q` : ''}</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${FO.br ? brokForm(x.acc) : folioForm(x.acc)}</div>` : ST.isBroker(x.acc, D) ? `<button class="ghost sm" style="margin-top:8px" data-act="bredit" data-a="${esc(x.acc)}">Change brokerage</button>` : ''}
+    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries${ST.isBroker(x.acc, D) ? ` · Brokerage ₹${n(brokerRates()[x.acc])}/q` : ''}</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${FO.nm ? nameForm(x.acc) : FO.br ? brokForm(x.acc) : folioForm(x.acc)}</div>` : `<div class="row" style="margin-top:8px"><button class="ghost sm" data-act="nmedit" data-a="${esc(x.acc)}">Edit name</button>${ST.isBroker(x.acc, D) ? `<button class="ghost sm" data-act="bredit" data-a="${esc(x.acc)}">Change brokerage</button>` : ''}</div>`}
      <div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
      <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${new Set(x.rows.map((e) => e.firm)).size > 1 ? `<div class="muted" style="margin-top:6px">Hanuman: ${balTxt(firmBal(x.acc, 'H'))}<br>Anjana: ${balTxt(firmBal(x.acc, 'A'))}</div>` : ''}${sb}
      ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>`;
@@ -1010,7 +1010,7 @@ function viewParties() {
 
 /* ---------- Folio numbers: the page of each party in the paper ledger book ---------- */
 // A party with entries but no folio is a pending task on Home. A saved folio is changed on the party's own page.
-let FO = null; // the party being edited: { acc, val }, with br: true when it is the broker's brokerage and not the folio
+let FO = null; // the party being edited: { acc, val }, with br: true when it is the broker's brokerage, nm: true when it is the party's name, and not the folio
 const folioDocs = (acc) => Object.entries(D.accounts).filter(([, a]) => a.name === acc);
 const folioOf = (acc) => folioDocs(acc).map(([, a]) => String(a.folio ?? '').trim()).find(Boolean) || '';
 const noFolio = () => Object.keys(HTC.ledgers(D)).filter((acc) => acc && !folioOf(acc)).sort((a, b) => a.localeCompare(b));
@@ -1034,6 +1034,47 @@ async function saveBrokerage() {
     if (FO && FO.acc === acc) FO = null;
     render(); toast(`Brokerage ₹${val}/q saved for ${acc}`);
     await addLog(acc, 'Brokerage', `₹${old}/q`, `₹${val}/q`);
+  } finally { if (FO) FO.saving = false; }
+}
+// Edit name: the name is written inside every trip, payment and bill of the party, so all of them change together, or none.
+// One entry with the new name, or null when the old name is not in it.
+function renamed(c, v, was, name) {
+  const has = (x) => x.acc === was, to = (x) => (has(x) ? { ...x, acc: name } : x);
+  if (c === 'accounts') return v.name === was ? { ...v, name, ...(ST.fixedAddr(was) && !v.address ? { address: ST.fixedAddr(was) } : {}) } : null;
+  if (c === 'loads') return (v.sales || []).concat(v.purchases || []).some(has) ? { ...v, sales: (v.sales || []).map(to), purchases: (v.purchases || []).map(to) } : null;
+  if (c === 'bills') return has(v) || v.supplier === was || (v.links || []).some(has) ? { ...to(v), ...(v.supplier === was ? { supplier: name } : {}), links: (v.links || []).map(to) } : null;
+  if (c === 'money') return has(v) && v.type !== 'OD withdrawn' ? to(v) : null;
+  return c === 'goods' && has(v) ? to(v) : null;
+}
+const holding = (c, acc) => Object.entries(D[c]).filter(([, v]) => renamed(c, v, acc, acc)).map(([id]) => id);
+function nameForm(acc) {
+  const k = (c) => holding(c, acc).length, list = [[k('loads'), 'trip', 'trips'], [k('money') + k('goods'), 'payment or goods entry', 'payments and goods entries'], [k('bills'), 'purchase bill', 'purchase bills']].filter(([c]) => c).map((a) => plural(...a));
+  return `<label for="nminp">Party name</label><input id="nminp" data-fo="1" value="${esc(FO.val)}" autocomplete="off" enterkeyhint="done">
+   <div class="row"><button data-act="nmsave">Save name</button><button class="ghost" data-act="focancel">Cancel</button></div>
+   <p class="muted" style="margin:8px 0 0">Also changes the name in ${list.join(', ') || 'the party list'}. Amounts and balance stay the same.</p>`;
+}
+async function saveName() {
+  if (!FO || !FO.nm || FO.saving) return;
+  const { acc } = FO, name = FO.val.trim().replace(/\s+/g, ' ');
+  if (!name) return toast('Enter the party name');
+  if (name === acc) { FO = null; render(); return; }
+  if (!accKey(name)) return toast('Type the name in English letters'); // names are compared by their English letters and numbers
+  // A name another party already has would join the two ledgers, and they could not be separated again.
+  const other = [...new Set(accNames().concat(Object.keys(HTC.ledgers(D))))].find((x) => x !== acc && accKey(x) === accKey(name));
+  if (other || RENAME[name]) return toast(`${other || name} is already another party. Use a different name.`);
+  FO.saving = true;
+  try {
+    if (!folioDocs(acc).length) await ensureAccounts([acc]);
+    const cols = ['accounts', 'loads', 'money', 'goods', 'bills'];
+    await db.rewrite(cols.flatMap((c) => holding(c, acc).map((id) => c + '/' + id)), (path, v) => { const c = path.split('/')[0]; return renamed(c, tidy(c, v), acc, name); });
+    for (const c of cols) for (const id of holding(c, acc)) D[c][id] = renamed(c, D[c][id], acc, name);
+    // Forms left half filled must not bring the old name back.
+    for (const f of [EN, M]) if (f) for (const k of ['broker', 'acc']) if (f[k] === acc) f[k] = name;
+    if (F) for (const x of F.sales.concat(F.purchases)) for (const k of ['acc', 'was']) if (x[k] === acc) x[k] = name;
+    if (B) { B = renamed('bills', B, acc, name) || B; if (B.back === acc) B.back = name; }
+    if (openParty === acc) openParty = name;
+    FO = null; render(); toast('Name changed to ' + name);
+    await addLog(name, 'Party name', acc, name);
   } finally { if (FO) FO.saving = false; }
 }
 function folioPendingHtml(list) {
@@ -1510,7 +1551,7 @@ function render() {
   if (!db) return;
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists(); HTC.useGodown(D.loads, GD);
-  if (FO && (FO.br || tab !== 'pending') && !(tab === 'parties' && openParty === FO.acc)) FO = null;
+  if (FO && (FO.br || FO.nm || tab !== 'pending') && !(tab === 'parties' && openParty === FO.acc)) FO = null;
   if (tab !== 'godown') GF = null;
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO && !GF) busy = false;
   const back = ['bills', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
@@ -1628,6 +1669,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'foedit') { FO = { acc: b.dataset.a, val: folioOf(b.dataset.a) }; busy = true; render(); const i = $('#foinp'); i.focus(); i.select(); }
     else if (a === 'bredit') { FO = { acc: b.dataset.a, val: String(n(brokerRates()[b.dataset.a])), br: true }; busy = true; render(); const i = $('#brinp'); i.focus(); i.select(); }
     else if (a === 'brsave') await saveBrokerage();
+    else if (a === 'nmedit') { FO = { acc: b.dataset.a, val: b.dataset.a, nm: true }; busy = true; render(); $('#nminp').focus(); }
+    else if (a === 'nmsave') { b.disabled = true; try { await saveName(); } finally { b.disabled = false; } }
     else if (a === 'focancel') { FO = null; render(); }
     else if (a === 'fosave') await saveFolio();
     else if (a === 'back') { openParty = null; render(); }
@@ -1654,7 +1697,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp', 'brinp'].includes(ev.target.id)) { ev.preventDefault(); $(ev.target.id === 'brinp' ? '[data-act=brsave]' : '[data-act=fosave]').click(); } });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp', 'brinp', 'nminp'].includes(ev.target.id)) { ev.preventDefault(); $({ brinp: '[data-act=brsave]', nminp: '[data-act=nmsave]' }[ev.target.id] || '[data-act=fosave]').click(); } });
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });

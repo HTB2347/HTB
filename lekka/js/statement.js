@@ -98,6 +98,7 @@ const ST = (() => {
     const line = ls.find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || ls.find((l) => l.acc === acc) || {};
     return secOf(line.detail);
   }
+  const fixedAddr = (acc) => ADDR[acc] || '';
   const isBroker = (acc, D) => { const A = Object.values(D.accounts).find((a) => a.name === acc) || {}; return A.broker === true || HTC.n(A.brokerage) > 0; };
   const secOrder = (a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); };
   function build(acc, D, esc, today) {
@@ -276,5 +277,5 @@ const ST = (() => {
     return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from our books.' };
   }
   const billsDuePdf = (rows, esc, today, view) => make(billsDue(rows, esc, today, view));
-  return { pdf, build, summaryPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder };
+  return { pdf, build, summaryPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
 })();
