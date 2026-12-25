@@ -283,7 +283,7 @@ window.LekkaNew = (X) => {
       <button type="button" class="ghost wide" data-act="partiespdf" id="ppdfbtn">⬇ PDF</button>`;
     return wide.matches ? split(list, open ? partyHtml(open) : '', 'l') : list;
   }
-  let shownRows = 40;
+  let shownRows = 40, logRows = 40; // logRows is kept until Home, so Back from a party finds the same place in the Change log
   function partyHtml(x) {
     let rows = x.rows.map((e) => ({ e })), chips = '';
     const broker = ST.isBroker(x.acc, D);
@@ -338,10 +338,10 @@ window.LekkaNew = (X) => {
     return all.length < 2 ? '' : `<div class="chips2 months">${all.map((m) => chip('month', m, `${MON[+m.slice(4) - 1]} ${m.slice(0, 4)}`, m === month)).join('')}</div>`;
   }
   function logHtml() {
-    const all = Object.values(D.log).sort((a, b) => n(b.n) - n(a.n)), q = X.lfilter.trim().toLowerCase(), head = months(all.map((l) => l.when)), w = (s) => esc(X.tripWord(X.logNos(s)));
+    const all = Object.entries(D.log).map(([id, l]) => ({ ...l, id })).sort((a, b) => n(b.n) - n(a.n)), find = X.logFinder(), q = X.lfilter.trim().toLowerCase(), head = months(all.map((l) => l.when)), w = (s) => esc(X.tripWord(X.logNos(s)));
     const rows = all.filter((l) => (q ? [l.when, l.where, X.logNos(l.where), l.what, l.old, l.new].join(' ').toLowerCase().includes(q) : inMonth(l.when)));
-    return `<div class="col"><p class="muted hint">What was saved, and when. It does not record taps.</p><input type="search" data-act="lfilter" aria-label="Search the change log" placeholder="Party, trip, date or what changed" value="${esc(X.lfilter)}">${q ? '' : head}
-      <div class="lines">${rows.slice(0, shownRows).map((l) => `<div class="ln"><span><b>${w(l.where)}</b><small>${w(l.what)}</small><small>${l.old && l.old !== '–' ? w(l.old) + ' → ' : ''}${w(l.new)}</small></span><span class="amt"><small>${esc(nice(l.when))}<br>${esc(l.at || '')}</small></span></div>`).join('') || '<p class="muted">Nothing matches that.</p>'}</div>${rows.length > shownRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}</div>`;
+    return `<div class="col"><p class="muted hint">What was saved, and when. Tap a line to open it.</p><input type="search" data-act="lfilter" aria-label="Search the change log" placeholder="Party, trip, date or what changed" value="${esc(X.lfilter)}">${q ? '' : head}
+      <div class="lines">${rows.slice(0, logRows).map((l) => { const go = find(l), tag = go ? 'button' : 'div'; return `<${tag} class="ln"${go ? ` type="button" data-act="logopen" data-id="${esc(l.id)}"` : ''}><span><b>${w(l.where)}${go ? ' ›' : ''}</b><small>${w(l.what)}</small><small>${l.old && l.old !== '–' ? w(l.old) + ' → ' : ''}${w(l.new)}</small></span><span class="amt"><small>${esc(nice(l.when))}<br>${esc(l.at || '')}</small></span></${tag}>`; }).join('') || '<p class="muted">Nothing matches that.</p>'}</div>${rows.length > logRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}</div>`;
   }
   const settingsHtml = () => `<div class="col">${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles().replace(/<a href="#more">.*?<\/a>/, '')}<h3>Settings</h3><div class="lines">
       <button type="button" class="ln" data-act="backup"><span><b>Download backup</b><small>All your books in one file. A copy also goes to Drive every night.</small></span></button>
@@ -443,7 +443,7 @@ window.LekkaNew = (X) => {
       try { await X.fillPending(+v); } finally { saving = false; }
       if (was && JSON.stringify(was) !== JSON.stringify(D.loads[no])) note('Saved', async () => { await X.db.doc('loads/' + no).set(was); D.loads[no] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: ' + p.kind.replace(' pending', '') + ' taken back', '–', 'Pending again'); X.render(); return 'Taken back.'; });
     },
-    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { shownRows = 1e6; redraw(); },
+    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { if (X.tab === 'log') logRows = 1e6; else shownRows = 1e6; redraw(); },
     pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.pfirm) X.M.firm = X.pfirm; if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
     kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: savePayment,
     payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
@@ -468,7 +468,7 @@ window.LekkaNew = (X) => {
     else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !sheet) $('[data-n=save],[data-n=savemoney]')?.click();
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.n === 'pickbox') { ev.preventDefault(); pickbox(ev.target); }
   });
-  addEventListener('hashchange', () => { closeSheet(); shownRows = 40; });
+  addEventListener('hashchange', () => { closeSheet(); if (X.tab === 'pending') logRows = 40; shownRows = 40; });
   wide.addEventListener('change', () => X.render());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && day() !== openedOn && !started() && !X.busy) location.reload(); }); // a new day: the app's own dates are set when it opens
   X.db.doc('meta/daybook').onSnapshot((s) => { ticks = (s.exists && s.data().ticks) || {}; if (X.tab === 'daysheet') X.render(); }, () => {});

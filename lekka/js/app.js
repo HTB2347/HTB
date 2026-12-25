@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-25T18:30:00Z';
+const APP_RELEASED = '2026-12-25T18:23:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -255,10 +255,11 @@ function fillLists() {
   $('#dets').innerHTML = opts(detNames('')); $('#tos').innerHTML = opts(detNames('', 1));
 }
 
-async function addLog(where, what, oldv, newv) {
+// ref: the payment or bill the line is about ('money/m001', 'bills/b001'), so a tap in the Change log opens exactly that one.
+async function addLog(where, what, oldv, newv, ref) {
   const max = Math.max(0, ...Object.values(D.log).map((l) => n(l.n)));
   const id = 'l' + String(max + 1).padStart(4, '0') + uid(); // unique even if two phones save at once
-  const _d = new Date(); const doc = { n: max + 1, when: TODAY, at: String(_d.getHours()).padStart(2, '0') + ':' + String(_d.getMinutes()).padStart(2, '0'), where, what, old: oldv || '–', new: newv || '–' };
+  const _d = new Date(); const doc = { n: max + 1, when: TODAY, at: String(_d.getHours()).padStart(2, '0') + ':' + String(_d.getMinutes()).padStart(2, '0'), where, what, old: oldv || '–', new: newv || '–', ...(ref ? { ref } : {}) };
   D.log[id] = doc;
   await db.doc('log/' + id).set(doc);
 }
@@ -670,7 +671,7 @@ async function saveMoney(confirmed) {
   const docs = parts.map(([k, v], i) => ['m' + String(seq + i).padStart(3, '0') + uid(), { ...doc, amount: v, seq: seq + i, ...(k === 'transfer' ? { part: 'Transfer' } : PMODE[k] ? { mode: k } : {}) }]);
   for (const [id, d] of docs) D.money[id] = d;
   await Promise.all(docs.map(([id, d]) => db.doc('money/' + id).set(d))); // all parts together, so a slow connection never leaves half a payment
-  await addLog(acc + (section ? ' – ' + section : ''), `${M.kind}${doc.firm ? ' – ' + PFIRM[doc.firm] : ''}${how ? ' – ' + how : ''}${doc.note && doc.note !== part ? ' – ' + doc.note : ''} (${M.date})`, '–', inr(amt));
+  await addLog(acc + (section ? ' – ' + section : ''), `${M.kind}${doc.firm ? ' – ' + PFIRM[doc.firm] : ''}${how ? ' – ' + how : ''}${doc.note && doc.note !== part ? ' – ' + doc.note : ''} (${M.date})`, '–', inr(amt), 'money/' + docs[0][0]);
   toast('Saved'); M = blankMoney(); render();
 }
 
@@ -919,7 +920,7 @@ async function saveBill() {
   if (B.firm) doc.firm = B.firm;
   if (image) doc.image = image;
   await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
-  await addLog(doc.acc ? doc.acc : doc.links.length ? 'Loads ' + doc.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(doc.links.map((l) => l.acc))].join(', ') : doc.supplier, isNew ? 'Purchase bill added' : 'Purchase bill updated', isNew ? 'No bill' : '–', `${doc.no} (${doc.qtl} Qtl, ${inr(doc.amount)})`);
+  await addLog(doc.acc ? doc.acc : doc.links.length ? 'Loads ' + doc.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(doc.links.map((l) => l.acc))].join(', ') : doc.supplier, isNew ? 'Purchase bill added' : 'Purchase bill updated', isNew ? 'No bill' : '–', `${doc.no} (${doc.qtl} Qtl, ${inr(doc.amount)})`, 'bills/' + id);
   const back = B.back, toStock = B.toStock; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved');
   if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render();
 }
@@ -933,7 +934,7 @@ async function uploadBillPhoto(id, f) {
     const a = await assets.upload(f);
     const doc = { ...D.bills[id], image: a.id };
     await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
-    await addLog('Bill ' + doc.no + ' (' + doc.supplier + ')', 'Bill photo uploaded', 'No photo', 'Photo saved');
+    await addLog('Bill ' + doc.no + ' (' + doc.supplier + ')', 'Bill photo uploaded', 'No photo', 'Photo saved', 'bills/' + id);
     toast('Bill photo saved'); render(); const lv = document.querySelector('.loadview'); if (lv && lv.dataset.no) showLoad(lv.dataset.no);
   } catch (e) { toast('Could not upload the photo: ' + (e.message || 'try again')); }
 }
@@ -1346,17 +1347,87 @@ async function savePay(id) {
   if (cat !== 'pay') doc.part = PCAT[cat]; // set every time, so it stays one when its description changes
   else { if (was !== 'pay') { doc.part = MTYPES[type][1]; if (/^old balance$/i.test(doc.note)) doc.note = ''; } if (mode) doc.mode = mode; }
   await db.doc('money/' + id).set(doc); D.money[id] = doc;
-  await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} edited (${ch.map((c) => c[0]).join(', ')})`, ch.map((c) => c[1]).join(' · '), ch.map((c) => c[2]).join(' · '));
+  await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} edited (${ch.map((c) => c[0]).join(', ')})`, ch.map((c) => c[1]).join(' · '), ch.map((c) => c[2]).join(' · '), 'money/' + id);
   document.querySelector('.loadview')?.remove(); toast('Payment updated'); render();
+}
+// What a Change log line is about, so a tap can open it: a trip, a payment, a purchase bill, a party or the godown.
+// Newer lines name the payment or bill (ref). Older ones are matched by party, date and amount: the payment or bill opens
+// only when exactly one fits, otherwise the party's page does. Null when it is gone (a deleted trip): nothing to open.
+function logFinder() {
+  const names = new Map([...accNames(), ...Object.keys(HTC.ledgers(D))].map((a) => [accKey(a), a])), renamedTo = {};
+  for (const l of Object.values(D.log)) if (l.what === 'Party name') renamedTo[accKey(l.old)] = l.new;
+  const named = (s) => { for (let k = accKey(s), i = 0; k && i < 9; i++) { if (names.has(k)) return names.get(k); k = accKey(renamedTo[k]); } return ''; };
+  const party = (s) => { const p = String(s || '').split(' – '); for (let i = p.length; i; i--) { const acc = named(p.slice(0, i).join(' – ')); if (acc) return { acc, section: p.slice(i).join(' – ') }; }
+    const k = accKey(s), near = k.length > 7 ? [...names].filter(([x]) => x.startsWith(k)) : []; return near.length === 1 ? { acc: near[0][1], section: '' } : null; }; // a name that only got its town added later
+  const billAccs = (b) => [b.acc, b.supplier, ...(b.links || []).map((x) => x.acc)].filter(Boolean).map((a) => named(a) || a);
+  const only = (list) => (list.length === 1 ? list[0] : null);
+  function payment(l, who) {
+    const mine = Object.entries(D.money).filter(([, m]) => m.acc === who.acc && accKey(m.section) === accKey(who.section));
+    const ed = /^(Payment|Receipt) edited \((.*)\)$/.exec(l.what);
+    if (ed) {
+      const f = ed[2].split(', '), v = String(l.new).split(' · '); if (f.length !== v.length) return null;
+      const is = { date: (m, x) => m.date === x, amount: (m, x) => inr(m.amount) === x, note: (m, x) => (m.note || '–') === x, 'bank/cash': (m, x) => PMODE[modeOf(m)] === x, category: (m, x) => PCAT[catOf(m)] === x };
+      return only(mine.filter(([, m]) => (f.includes('jama/karchu') || m.type === (ed[1] === 'Payment' ? 'Paid' : 'Received')) && f.every((k, i) => !is[k] || is[k](m, v[i]))));
+    }
+    if (!/^₹/.test(l.new)) return null;
+    const d = /\((\d\d-\d\d-\d{4})[,)]/.exec(l.what);
+    return only(mine.filter(([, m]) => { const sp = splitParts(m); return (!d || m.date === d[1]) && (sp.length > 1 ? sp[0] === m && inr(sp.reduce((t, x) => t + n(x.amount), 0)) === l.new : inr(m.amount) === l.new); }));
+  }
+  return (l) => {
+    const [col, id] = String(l.ref || '').split('/'), where = String(l.where || ''), bill = /bill/i.test(l.what);
+    if (col === 'money' && D.money[id]) return { k: 'pay', id };
+    if (col === 'bills' && D.bills[id]) return { k: 'bill', id };
+    const trip = /^Load #(\d+)/.exec(where); if (trip) return D.loads[trip[1]] ? { k: 'trip', id: trip[1] } : null;
+    if (where === 'Godown') return { k: 'godown' };
+    const photo = /^Bill (.+?) \((.*)\)$/.exec(where), many = /^Loads ((?:#\d+(?:, )?)+) ?(.*)$/.exec(where), who = party(photo ? photo[2] : many ? many[2] : where);
+    if (bill && (who || photo || !many)) {
+      const by = who ? who.acc : photo ? photo[2] : where;
+      const no = photo ? photo[1] : (/^(.+?) \(/.exec(l.what === 'Purchase bill removed' ? '' : l.new) || [])[1];
+      const b = no && only(Object.entries(D.bills).filter(([, x]) => String(x.no) === no && billAccs(x).includes(by)));
+      return b ? { k: 'bill', id: b[0] } : who ? { k: 'party', id: who.acc, bills: true } : null;
+    }
+    if (!who) { const m = payment(l, { acc: where, section: '' }); if (m) return { k: 'pay', id: m[0] }; } // the bank OD account is in no ledger
+    if (who) { const m = payment(l, who); return m ? { k: 'pay', id: m[0] } : { k: 'party', id: who.acc }; }
+    const left = many && (many[1].match(/\d+/g) || []).filter((no) => D.loads[no]); return left && left.length ? { k: 'trip', id: left[0] } : null;
+  };
+}
+let logY = 0, logLeft = false; // Back from a party to the Change log returns to the same line
+function openLog(id) {
+  const t = D.log[id] && logFinder()(D.log[id]); if (!t) return toast('That entry is no longer in the books');
+  if (t.k === 'trip') { showLoad(t.id); api.usage.count('trip'); } else if (t.k === 'pay') showPay(t.id); else if (t.k === 'bill') showBillCard(t.id);
+  else if (t.k === 'godown') { logY = scrollY; logLeft = true; location.hash = '#godown'; } else logParty(t.id, t.bills);
+}
+function logParty(acc, bills) { logY = scrollY; logLeft = true; backParty = acc; pfirm = ''; psub = ''; ltab = bills ? 'bills' : 'entries'; location.hash = '#parties'; }
+function showCard(label, title, sub, rows, extra, buttons) {
+  document.querySelector('.loadview')?.remove();
+  const el = document.createElement('div'); el.className = 'loadview'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', label);
+  el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span>${buttons[0]}</div>
+   <div class="card"><h2>${esc(title)}</h2><p class="muted" style="margin:2px 0 8px">${esc(sub)}</p>${rows.filter(([, v]) => v).map(([k, v]) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span class="muted">${k}</span><b style="overflow-wrap:anywhere;text-align:right">${esc(v)}</b></div>`).join('')}${extra}
+   ${buttons[1] ? `<button class="ghost wide" style="margin-top:12px" ${buttons[1]}</button>` : ''}</div></div>`;
+  document.body.appendChild(el); el.scrollTop = 0; el.querySelector('button').focus();
+}
+function showPay(id) {
+  const m = D.money[id]; if (!m) return; const sp = splitParts(m), cat = catOf(m);
+  showCard('Payment', inr(sp.length > 1 ? sp.reduce((t, x) => t + n(x.amount), 0) : m.amount), m.acc + (m.section ? ' – ' + m.section : ''), [
+    ['Date', m.date], ['Type', m.type === 'Paid' ? 'Paid (Karchu)' : m.type === 'Received' ? 'Received (Jama)' : m.type], sp.length > 1 ? ['Split', splitText(sp)] : [cat === 'pay' ? 'Bank or cash' : 'Category', cat === 'pay' ? PMODE[modeOf(m)] : PCAT[cat]],
+    ['Firm', HTC.oneFirm || m.type === 'OD withdrawn' ? '' : FNAME[HTC.firmOf(m.date, m.firm)]], ['Note', m.note && m.note !== m.part ? m.note : '']], sp.length > 1 ? sp.map((x) => { const k = Object.keys(D.money).find((y) => D.money[y] === x); return `<button class="ghost wide" style="margin-top:8px" data-act="payedit" data-id="${esc(k)}">✎ Edit the ${inr(x.amount)} part</button>`; }).join('') : '',
+  [sp.length > 1 || m.type === 'OD withdrawn' ? '' : `<button data-act="payedit" data-id="${esc(id)}">✎ Edit payment</button>`, m.type === 'OD withdrawn' ? '' : `data-act="logparty" data-a="${esc(m.acc)}">Open ledger ›`]);
+}
+function showBillCard(id) {
+  const b = D.bills[id]; if (!b) return; const accs = [...new Set((b.links || []).map((x) => x.acc))], acc = b.acc || accs[0] || canonAcc(b.supplier), nos = [...new Set((b.links || []).map((x) => x.load))].filter((no) => D.loads[String(no)]);
+  const known = accNames().includes(acc) || !!HTC.ledgers(D)[acc];
+  showCard('Purchase bill', 'Purchase bill ' + b.no, b.supplier || acc, [['Date', b.date], ['Weight', n(b.qtl) ? b.qtl + ' Qtl' : ''], ['Rate', n(b.rate) ? `₹${num(b.rate)}/q` : ''], ['Amount', n(b.amount) ? inr(b.amount) : ''], ['Vehicle', vehFmt(b.vehicle)], ['Firm', HTC.oneFirm ? '' : FNAME[HTC.firmOfBill(b, D)]]],
+    `${nos.length ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="muted">${nos.length > 1 ? 'Trips' : 'Trip'}</span>${nos.map(loadBtn).join('')}</div>` : ''}${b.image ? `<button class="alt wide" style="margin-top:12px" data-act="viewbill" data-img="${esc(b.image)}">View bill photo</button>` : '<p class="muted" style="margin-top:10px">No photo</p>'}`,
+    [`<button data-act="editbill" data-id="${esc(id)}">✎ Edit bill</button>`, known ? `data-act="logparty" data-v="bills" data-a="${esc(acc)}">Party bills ›` : '']);
 }
 function viewLog() {
   const q = lfilter.trim().toLowerCase();
-  const all = Object.values(D.log).sort((a, b) => n(b.n) - n(a.n));
+  const all = Object.entries(D.log).map(([id, l]) => ({ ...l, id })).sort((a, b) => n(b.n) - n(a.n)), find = logFinder();
   const rows = q ? all.filter((l) => [l.n, l.when, tripWord(logNos(l.where)), l.what, l.old, l.new].join(' ').toLowerCase().includes(q)) : all;
-  return `<div class="row" style="margin-bottom:6px"><h2>Change log</h2></div><p class="muted" style="margin:0 0 10px">Every change made in the books, newest first. ${rows.length === all.length ? all.length + ' changes' : 'Showing ' + rows.length + ' of ' + all.length}.</p>
+  return `<div class="row" style="margin-bottom:6px"><h2>Change log</h2></div><p class="muted" style="margin:0 0 10px">Every change made in the books, newest first. Tap one to open it. ${rows.length === all.length ? all.length + ' changes' : 'Showing ' + rows.length + ' of ' + all.length}.</p>
     <input placeholder="Search party, trip #, date or what changed" data-act="lfilter" value="${esc(lfilter)}" style="margin-bottom:8px">
     <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Trip / party</th><th>What changed</th><th>Old</th><th>New</th></tr></thead><tbody>
-    ${rows.map((l) => `<tr><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${esc(tripWord(logNos(l.where)))}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ${rows.map((l) => { const go = find(l), w = esc(tripWord(logNos(l.where))); return `<tr${go ? ` class="logrow" data-act="logopen" data-id="${esc(l.id)}"` : ''}><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${go ? `<button type="button" class="loglink">${w} ›</button>` : w}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------- backup ---------- */
@@ -1687,6 +1758,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'peside') { const w = $('#pe-side'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'pemode') { const w = $('#pe-mode'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'paysave') await savePay(b.dataset.id);
+    else if (a === 'logopen') openLog(b.dataset.id);
+    else if (a === 'logparty') logParty(b.dataset.a, b.dataset.v === 'bills');
     else if (a === 'openload') { showLoad(b.dataset.no); api.usage.count('trip'); }
     else if (a === 'adsec') { adSec = b.dataset.v; render(); }
     else if (a === 'adfirm') { adFirm = b.dataset.v; render(); }
@@ -1756,7 +1829,7 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });
-addEventListener('hashchange', () => { document.querySelector('.loadview')?.remove(); openParty = backParty; backParty = null; openVeh = null; render(); window.scrollTo(0, 0); });
+addEventListener('hashchange', () => { document.querySelector('.loadview')?.remove(); openParty = backParty; backParty = null; openVeh = null; render(); window.scrollTo(0, location.hash === '#log' ? logY : 0); if (logLeft) logLeft = false; else logY = 0; });
 
 
 // Phone view of wide tables: label each cell with its column name.
@@ -1766,7 +1839,7 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 // new.js draws them with the books, the forms and the saving code of this file, so both versions always save the same way.
 if (window.LekkaNew) UI = window.LekkaNew({
   api, db, VIEW, opensHtml, D, $, esc, inr, num, toIso, fromIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
-  toast, addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tNo, tRef, tHash, tripsTxt, logNos, tripWord,
+  toast, addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tNo, tRef, tHash, tripsTxt, logNos, tripWord, logFinder,
   firmBal, balTxt, guessFirm, fTag, firmSeg, gstWarn, inMode, catOf, modeOf, splitParts, splitText, oldKind, amtIn, folioOf, q1, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
   cleanLoad, saveLoad, deleteTrip, lineGap, brokBad, extraBad, blankLoad, blankMoney, saveMoney, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
