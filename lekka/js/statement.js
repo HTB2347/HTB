@@ -84,15 +84,16 @@ const ST = (() => {
     if (!fits()) { e.remove(); small.remove(); newPage(false); box.appendChild(e); page.appendChild(small); }
     return pages;
   }
-  async function render(pages) {
-    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  const newPdf = () => new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  async function addPages(pdf, pages, first, quality) {
     for (let i = 0; i < pages.length; i++) {
       const c = await window.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', logging: false });
-      if (i) pdf.addPage();
-      pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 10, 11, 190, 190 * c.height / c.width);
+      if (i || !first) pdf.addPage();
+      pdf.addImage(c.toDataURL('image/jpeg', quality), 'JPEG', 10, 11, 190, 190 * c.height / c.width);
+      c.width = c.height = 0; // a phone runs out of memory if every page's picture is kept
     }
-    return pdf.output('blob');
   }
+  async function render(pages) { const pdf = newPdf(); await addPages(pdf, pages, true, 0.92); return pdf.output('blob'); }
   // Sub-party (section) of one ledger row of a broker account, same as in the party-wise statement.
   function secKey(acc, D, e) {
     if (!e.load) return secOf(e.section);
@@ -167,17 +168,41 @@ const ST = (() => {
     if (fsum.length > 1) blocks.push({ t: 'div', h: sumTable('COMBINED SUMMARY – BOTH FIRMS', fsum, `${esc(party)} – TOTAL, BOTH FIRMS`, G) });
     return { title: 'STATEMENT OF ACCOUNT – PARTY-WISE', head: header(esc, today, 'STATEMENT OF ACCOUNT – PARTY-WISE', party, addr, folio, period, bs(G)), blocks, end: ending(esc, label, Math.abs(G), only), broker: true };
   }
-  async function make(s) {
+  // Runs work(host) with a hidden sheet of A4 width on the page, the logo loaded.
+  async function onSheet(foot, work) {
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:718px;z-index:-1';
-    const st = document.createElement('style'); st.textContent = CSS.replace('${FOOT}', s.broker ? '74' : '100'); host.appendChild(st); document.body.appendChild(host);
+    const st = document.createElement('style'); st.textContent = CSS.replace('${FOOT}', foot); host.appendChild(st); document.body.appendChild(host);
     try {
       host.insertAdjacentHTML('beforeend', `<div class=stp style="height:auto"><img src="${LOGO}"></div>`);
       await Promise.all([...host.querySelectorAll('img')].map((im) => im.complete || new Promise((r) => { im.onload = im.onerror = r; }))); host.lastElementChild.remove();
-      const pages = paginate(host, s.head, s.blocks, s.end, s.th, s.note);
-      return await render(pages);
+      return await work(host);
     } finally { host.remove(); }
   }
+  const make = (s) => onSheet(s.broker ? '74' : '100', (host) => render(paginate(host, s.head, s.blocks, s.end, s.th, s.note)));
   const pdf = (acc, D, esc, today, firm) => make(build(acc, D, esc, today, firm));
+  // Every party's statement in one file, in the order of list (folio), with an index of folios and page numbers in front.
+  // Parties are drawn one at a time and taken away again, so the phone holds one party's pages, not all of them.
+  const allPdf = (list, folio, D, esc, today, firm, step) => onSheet('74', async (host) => {
+    const pdf = newPdf(), at = []; let pages = 0;
+    const clear = () => { for (const p of host.querySelectorAll('.stp')) p.remove(); };
+    const index = () => {
+      const th = '<thead><tr><th style="width:10%" class=c>Folio</th><th>Party</th><th style="width:22%" class=r>Balance (₹)</th><th style="width:11%" class=c>Page</th></tr></thead>';
+      const sum = (s) => list.filter((x) => x.side === s).reduce((t, x) => t + x.balance, 0);
+      const head = `<style>.stp td{padding:3.5px 3px}</style>${LH()}<div class=title>ALL LEDGERS – IN FOLIO ORDER</div><div class=info><div><span class=lbl>As on</span>: <b>${esc(today)}</b><br><span class=lbl>Parties</span>: <b>${list.length}</b></div><div><span class=lbl>Entries of</span>: <b>${firm ? FIRMS.find(([k]) => k === firm)[2] : ONE ? 'Anjana Trading Company' : 'Hanuman Traders and Anjana'}</b><br><span class=lbl>Parties owe us</span>: <b>₹ ${inr(sum('Dr'))} Dr</b><br><span class=lbl>We owe parties</span>: <b>₹ ${inr(sum('Cr'))} Cr</b></div></div>`;
+      const blocks = list.map((x, i) => ({ t: 'row', h: `<tr><td class=c>${esc(folio[x.acc] || '–')}</td><td>${esc(x.acc)}</td><td class=r>${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</td><td class=c>${at[i] || ''}</td></tr>` }));
+      return paginate(host, head, blocks, '', th, 'Prepared from our books. Computer generated.');
+    };
+    const front = index().length; clear(); // how many pages the index takes, so the page numbers in it are right
+    for (let i = 0; i < list.length; i++) {
+      step(i + 1); await new Promise((r) => setTimeout(r)); // lets the screen show the progress
+      const s = build(list[i].acc, D, esc, today, firm), P = paginate(host, s.head, s.blocks, s.end);
+      at[i] = front + pages + 1; P.forEach((p, k) => { p.querySelector('.small')?.remove(); p.insertAdjacentHTML('beforeend', `<div class=small style="position:absolute;bottom:0;left:0;right:0">Folio ${esc(folio[list[i].acc] || '–')} · ${esc(list[i].acc)} · page ${at[i] + k}</div>`); p.style.position = 'relative'; });
+      await addPages(pdf, P, !pages, 0.85); pages += P.length; clear();
+    }
+    const I = index(); await addPages(pdf, I, false, 0.85);
+    for (let i = 0; i < I.length; i++) pdf.movePage(pages + 1 + i, 1 + i);
+    return pdf.output('blob');
+  });
   // All-parties balance summary. list = ledgers shown on the Parties tab ({acc, jama, karchu, balance, side}).
   function summary(list, folio, esc, today, view, firm = '') {
     const one = ONE || !!firm; // one balance column
@@ -281,5 +306,5 @@ const ST = (() => {
     return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from our books.' };
   }
   const billsDuePdf = (rows, esc, today, view, firm) => make(billsDue(rows, esc, today, view, firm));
-  return { pdf, build, summaryPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
+  return { pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
 })();

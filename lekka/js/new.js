@@ -161,6 +161,48 @@ window.LekkaNew = (X) => {
     } finally { saving = false; $$('[data-n=save]').forEach((b) => { b.disabled = false; }); }
   }
 
+  /* ---------- Whom to call: who owes us, how much and since when ---------- */
+  const daysOf = (d) => Math.round((new Date(X.toIso(day()) + 'T00:00') - new Date(X.toIso(d) + 'T00:00')) / 864e5);
+  // What was received clears the oldest sales first; the date of the oldest entry still not cleared.
+  function oldest(rows) { let left = rows.reduce((t, e) => t + e.karchu - e.jama, 0), d = ''; for (let i = rows.length - 1; i >= 0 && left > 0.5; i--) if (rows[i].karchu) { d = rows[i].date; left -= rows[i].karchu; } return d; }
+  // Buyers who owe us, longest waiting first. A mill that has our money in advance is kept apart: it sends rice, not money.
+  // A broker's parties are worked out one by one, because each payment is written under the party it was for.
+  function calls() {
+    const got = {}; for (const m of Object.values(D.money)) if (m.type === 'Received' && !HTC.isOld(m) && (!got[m.acc] || HTC.dkey(m.date) >= HTC.dkey(got[m.acc].date))) got[m.acc] = m;
+    const out = [];
+    for (const x of Object.values(HTC.ledgers(D))) {
+      if (x.side !== 'Dr') continue;
+      const c = { acc: x.acc, amt: x.balance, buyer: x.rows.some((e) => e.load && e.karchu), last: got[x.acc], firm: { H: 0, A: 0 }, subs: [] };
+      for (const e of x.rows) c.firm[e.firm] += e.karchu - e.jama;
+      if (ST.isBroker(x.acc, D)) {
+        const S = new Map(); for (const e of x.rows) { const k = ST.secKey(x.acc, D, e); if (!S.has(k)) S.set(k, []); S.get(k).push(e); }
+        for (const [k, rows] of S) { const amt = rows.reduce((t, e) => t + e.karchu - e.jama, 0); if (Math.abs(amt) > 0.5) c.subs.push({ k, amt, since: oldest(rows) }); }
+        c.subs.sort((a, b) => b.amt - a.amt);
+      }
+      const since = c.subs.filter((s) => s.amt > 0.5).map((s) => s.since).concat(c.subs.length ? [] : oldest(x.rows)).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b)))[0];
+      out.push({ ...c, since, days: daysOf(since) });
+    }
+    return out.sort((a, b) => b.buyer - a.buyer || b.days - a.days || b.amt - a.amt);
+  }
+  const subName = (k) => (k === 'OTHER ENTRIES' ? 'Not written under any party' : title(k));
+  // The WhatsApp message, in Telugu (Saketh chose the words, 26 Dec 2026): thanks for the last payment, what is pending, one question.
+  function callText(c) {
+    const L = ['నమస్తే అండి,', 'అంజన ట్రేడింగ్ కంపెనీ నుండి.', ''], old = !HTC.oneFirm && c.firm.H > 0.5 && c.firm.A <= 0.5 ? ' (హనుమాన్ ట్రేడర్స్ బిల్లులు)' : '', bye = ['', 'ధన్యవాదాలు 🙏'];
+    if (!c.buyer) return L.concat(`మీ దగ్గర మా అడ్వాన్స్ *${inr(c.amt)}* ఉంది.`, '', 'సరుకు ఎప్పుడు పంపగలరో దయచేసి చెప్పండి.', bye).join('\n');
+    if (c.last) L.push(`${c.last.date} న పంపిన ${inr(c.last.amount)} కు ధన్యవాదాలు.`);
+    L.push(`మీ పెండింగ్ బ్యాలెన్స్ *${inr(c.amt)}*${old}.`);
+    if (c.subs.length > 1) L.push('', ...c.subs.map((s) => `${s.k === 'OTHER ENTRIES' ? 'ఇతర చెల్లింపులు' : title(s.k)}: ${s.amt < 0 ? '−' : ''}${inr(Math.abs(s.amt))}`), '');
+    L.push(`అన్నిటికన్నా పాత బిల్లు ${c.since} తేదీది.`, '', 'పేమెంట్ ఎప్పుడు పంపగలరో దయచేసి చెప్పండి.', bye);
+    return L.flat().join('\n');
+  }
+  const callHtml = (c, full) => `<div class="call"><button type="button" class="bname" data-n="ledger" data-v="${esc(c.acc)}"><b>${esc(c.acc)} ›</b><span class="due"><b class="${c.buyer ? 'bdr' : ''}">${inr(c.amt)}</b> · ${c.days > 0 ? X.plural(c.days, 'day', 'days') : 'today'}</span><span class="muted">${c.buyer ? (c.last ? `Last paid ${inr(c.last.amount)} on ${c.last.date}` : 'No payment entered yet') : 'Our advance with them'}</span></button>${wide.matches ? '' : `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(callText(c))}" aria-label="WhatsApp message for ${esc(c.acc)}">WhatsApp</a>`}${full && c.subs.length > 1 ? `<div class="csubs">${c.subs.map((s) => `<div><span>${esc(subName(s.k))}</span><span>${s.amt < 0 ? 'extra paid ' : ''}${inr(Math.abs(s.amt))}${s.amt > 0 ? ` · ${X.plural(daysOf(s.since), 'day', 'days')}` : ''}</span></div>`).join('')}</div>` : ''}</div>`;
+  function callsPage() {
+    const all = calls(), buy = all.filter((c) => c.buyer), adv = all.filter((c) => !c.buyer), sum = (l) => inr(l.reduce((t, c) => t + c.amt, 0));
+    return `<div class="col"><p class="muted hint">Longest waiting first. The days are counted from the oldest bill that is not paid yet.${wide.matches ? '' : ' WhatsApp opens with the message written; choose the person and send.'}</p>
+      <h3>Buyers who owe us<span>${sum(buy)}</span></h3><div class="calls">${buy.map((c) => callHtml(c, true)).join('') || '<p class="muted">No buyer owes us anything.</p>'}</div>
+      ${adv.length ? `<h3>Our advance with mills<span>${sum(adv)}</span></h3><p class="muted hint">We paid them more than the rice they sent.</p><div class="calls">${adv.map((c) => callHtml(c, true)).join('')}</div>` : ''}</div>`;
+  }
+
   /* ---------- Home ---------- */
   function buyerName(L) { const x = (L.sales || [])[0]; if (!x) return HTC.inward(L) ? L.purchases.map((p) => p.acc).join(' + ') + ' → Godown' : (L.purchases || []).map((p) => p.acc).join(' + ') || 'Empty entry'; return L.sales.map((s) => X.saleDet(s)[0] || s.acc).join(' + '); }
   function tripLine(L, br, sel) {
@@ -181,14 +223,16 @@ window.LekkaNew = (X) => {
     for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
     const P = HTC.pending(D), extra = X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.folioPendingHtml(X.noFolio()), count = P.length + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length;
     const gd = HTC.godownStock(D.loads, X.GD).filter((s) => s.kg);
-    let profit = -X.gdSpent(), done = 0, wait = 0;
-    for (const L of Object.values(D.loads)) { const t = HTC.isTrip(L); if (X.waitW(L)) { if (t) wait++; continue; } profit += HTC.loadCalc(L, br).profit; if (t) done++; }
+    const C = calls().filter((c) => c.buyer);
+    let profit = -X.gdSpent(), done = 0, wait = 0; const pf = { H: -X.gdSpent((f) => f === 'H'), A: -X.gdSpent((f) => f === 'A') };
+    for (const L of Object.values(D.loads)) { const t = HTC.isTrip(L); if (X.waitW(L)) { if (t) wait++; continue; } const p = HTC.loadCalc(L, br).profit; profit += p; pf[HTC.firmOfLoad(L)] += p; if (t) done++; }
     const left = `<div class="two"><button type="button" data-n="side" data-v="Dr"><span>They owe us</span><b class="bdr">${inr(sum('Dr'))}</b></button><button type="button" data-n="side" data-v="Cr"><span>We owe</span><b class="bcr">${inr(sum('Cr'))}</b></button></div>
       ${HTC.oneFirm ? '' : `<table class="firms"><tbody>${[['A', 'Anjana'], ['H', 'Hanuman (old)']].map(([f, t]) => `<tr><th scope="row">${t}</th><td>${inr(F[f][0])}</td><td>${inr(F[f][1])}</td></tr>`).join('')}</tbody></table>`}
       ${started() ? '<button type="button" class="alt wide" data-n="go" data-v="add">Finish the lorry you were writing</button>' : ''}
+      ${C.length ? `<h3>Whom to call<a href="#calls">See all</a></h3><div class="calls">${C.slice(0, 3).map((c) => callHtml(c)).join('')}</div>` : ''}
       <h3>${count ? `${count} to finish` : 'Nothing to finish'}</h3>${P.map(askHtml).join('')}${extra}${count ? '' : '<p class="muted">Every weight, rate, vehicle and bill is in.</p>'}`;
     const right = `<h3>Latest lorries<a href="#trips">See all</a></h3><div class="lines">${X.loadsSorted().slice(wide.matches ? -8 : -4).reverse().map((L) => tripLine(L, br)).join('') || '<p class="muted">No lorries yet.</p>'}</div>
-      <a class="gdline" href="#dash"><span>Profit so far<small>${X.plural(done, 'trip', 'trips')}${wait ? `, ${wait} more waiting for weight` : ''}</small></span><b class="${profit < 0 ? 'bcr' : 'bdr'}">${inr(profit)}</b></a>
+      <a class="gdline" href="#dash"><span>Profit so far<small>${X.plural(done, 'trip', 'trips')}${wait ? `, ${wait} more waiting for weight` : ''}${HTC.oneFirm ? '' : `<br>Anjana ${inr(pf.A)} · old Hanuman ${inr(pf.H)}`}</small></span><b class="${profit < 0 ? 'bcr' : 'bdr'}">${inr(profit)}</b></a>
       ${gd.length ? `<a class="gdline" href="#godown"><span>In the godown now</span><b>${gd.map((s) => esc(s.item) + ' ' + X.kgq(s.kg)).join(', ')}</b></a>` : ''}${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles()}`;
     return split(left, right + `<p class="muted hint">Business started ${X.STARTED}</p>`);
   }
@@ -284,7 +328,7 @@ window.LekkaNew = (X) => {
       ${X.pfirmSeg()}<div class="chips2 sides">${[['all', 'All'], ['Dr', `They owe us<small>${inr(sums('Dr'))}</small>`], ['Cr', `We owe<small>${inr(sums('Cr'))}</small>`], ['Nil', 'Settled']].map(([k, t]) => chip('side', k, t, X.pside === k)).join('')}</div>
       <div class="lines">${subs.map((s) => `<button type="button" class="ln" data-n="sub" data-v="${esc(JSON.stringify([s.b, s.k]))}"><span><b>${esc(title(s.k))}</b><small>through ${esc(s.b)}</small></span><span class="amt ${colour(s.v)}">${Math.abs(s.v) > 0.5 ? inr(Math.abs(s.v)) : 'Nil'}<small>${owes(s.v)}</small></span></button>`).join('')}
       ${shown.map((x) => `<button type="button" class="ln ${open && open.acc === x.acc ? 'sel' : ''}" data-act="party" data-a="${esc(x.acc)}"><span><b>${esc(x.acc)}</b><small>${esc([ST.isBroker(x.acc, D) ? `Broker, ₹${n(X.brokerRates()[x.acc])}/q` : '', folio[x.acc] ? 'Folio ' + folio[x.acc] : 'No folio'].filter(Boolean).join(' · '))}</small></span><span class="amt ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance)}<small>${x.side === 'Dr' ? 'They owe us' : x.side === 'Cr' ? 'We owe them' : 'Settled'}</small></span></button>`).join('') || (subs.length ? '' : '<p class="muted">No party matches that.</p>')}</div>
-      <button type="button" class="ghost wide" data-act="partiespdf" id="ppdfbtn">⬇ PDF</button>`;
+      <div class="pacts" style="margin-top:12px"><button type="button" class="alt" data-act="partiespdf" id="ppdfbtn">⬇ Balances PDF</button><button type="button" class="alt" data-act="allpdf">⬇ All ledgers PDF</button></div>`;
     return wide.matches ? split(list, open ? partyHtml(open) : '', 'l') : list;
   }
   let shownRows = 40, logRows = 40; // "Show all" lasts until another page opens; Back brings it again (see follow)
@@ -348,6 +392,7 @@ window.LekkaNew = (X) => {
       <div class="lines">${rows.slice(0, logRows).map((l) => { const go = find(l), tag = go ? 'button' : 'div'; return `<${tag} class="ln"${go ? ` type="button" data-act="logopen" data-id="${esc(l.id)}"` : ''}><span><b>${w(l.where)}${go ? ' ›' : ''}</b><small>${w(l.what)}</small><small>${l.old && l.old !== '–' ? w(l.old) + ' → ' : ''}${w(l.new)}</small></span><span class="amt"><small>${esc(nice(l.when))}<br>${esc(l.at || '')}</small></span></${tag}>`; }).join('') || '<p class="muted">Nothing matches that.</p>'}</div>${rows.length > logRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}</div>`;
   }
   const settingsHtml = () => `<div class="col">${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles().replace(/<a href="#more">.*?<\/a>/, '')}<h3>Settings</h3><div class="lines">
+      <button type="button" class="ln" data-act="allpdf" data-v="all"><span><b>All ledgers PDF</b><small>Every party in folio order, with an index in front. Good to print at month end.</small></span></button>
       <button type="button" class="ln" data-act="backup"><span><b>Download backup</b><small>All your books in one file. A copy also goes to Drive every night.</small></span></button>
       <button type="button" class="ln" data-act="signout"><span><b>Sign out</b><small>${esc(X.api.email)}</small></span></button></div>
       <p class="muted hint">${X.VIEW ? 'View only. You can see and download everything.' : X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p><p class="muted hint">Lekka counts which pages each account opens, so the most used ones can be made easier.</p></div>`;
@@ -389,12 +434,13 @@ window.LekkaNew = (X) => {
     if (tab === 'daysheet') return dayHtml();
     if (tab === 'log') return logHtml();
     if (tab === 'more') return settingsHtml();
+    if (tab === 'calls') return callsPage();
     if (tab === 'allpay') return `<div class="col">${X.viewPayments()}</div>`;
     if (tab === 'triptable') return `<div class="wideold">${X.tripsTable()}</div>`;
-    if (tab === 'dash' || tab === 'adash') return `<div class="wideold">${HTC.oneFirm ? X.viewDashPage() : X.viewFirmDash() + '<h3>Charts, both firms</h3>' + X.viewDash()}</div>`;
+    if (tab === 'dash' || tab === 'adash') return `<div class="wideold">${HTC.oneFirm ? X.viewDashPage() : X.viewFirmDash() + X.viewDash()}</div>`;
     return `<div class="${tab === 'vehicles' ? 'wideold' : 'col'}">${old()}</div>`;
   }
-  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', dash: 'Profit', adash: 'Profit', bills: 'Purchase bills', godown: 'Godown', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', triptable: 'All trips' };
+  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', dash: 'Profit', adash: 'Profit', bills: 'Purchase bills', godown: 'Godown', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', calls: 'Whom to call', triptable: 'All trips' };
   function after(tab) {
     const edit = tab === 'add' && X.F && X.F !== SL, inParty = tab === 'parties' && X.openParty && !wide.matches, sub = inParty || edit || X.openVeh || !['pending', 'trips', 'add', 'payments', 'parties'].includes(tab);
     document.documentElement.classList.toggle('ui-split', !!$('.split'));
@@ -429,7 +475,7 @@ window.LekkaNew = (X) => {
   const ACT = {
     async undo() { const f = undo; if (!f) return; undo = null; $('#note').hidden = true; try { note(await f()); } catch (e) { note('Could not take it back: ' + (e.message || 'try again')); } },
     shclose: closeSheet, shpick(v) { const s = sheet, i = s.shown[+v]; closeSheet(); s.pick(i.v); }, shnew() { const s = sheet, v = $('#shq').value.trim(); closeSheet(); s.pick(v, true); },
-    pickbox(v, b) { pickbox(b); }, search: searchAll, go: (v) => go(v),
+    pickbox(v, b) { pickbox(b); }, search: searchAll, ledger(v) { go('parties', () => { X.pfirm = ''; X.openParty = v; X.psub = ''; X.ltab = 'entries'; }); }, go: (v) => go(v),
     hback() {
       if (X.tab === 'bills' && X.B) return $('#view [data-act=cancelbill]').click();
       if (X.tab === 'godown' && X.GF) return $('#view [data-act=gdcancel]').click();
@@ -485,5 +531,5 @@ window.LekkaNew = (X) => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && day() !== openedOn && !started() && !X.busy) location.reload(); }); // a new day: the app's own dates are set when it opens
   X.db.doc('meta/daybook').onSnapshot((s) => { ticks = (s.exists && s.data().ticks) || {}; if (X.tab === 'daysheet') X.render(); }, () => {});
 
-  return { tabs: ['allpay', 'triptable'], page, after, pickers, openLoad, inMonth, back: () => ACT.hback() };
+  return { tabs: ['allpay', 'triptable', 'calls'], page, after, pickers, openLoad, inMonth, back: () => ACT.hback() };
 };
