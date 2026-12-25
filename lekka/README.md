@@ -13,7 +13,7 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Godown:** a purchase or sale line marked "Our godown" (`gd: true`) moves the godown stock; opening stock and weight loss are in the document `meta/godown`. Profit counts godown stock only when it is sold, at its average buying rate. An entry with only godown lines is not counted as a trip (`isTrip`). The screens number trips 1, 2, 3… without gaps and godown entries G1, G2… (`tNo`); `no` in the database never changes.
 
-**Bill check:** a sale bill attaches to a trip by date, vehicle and firm. On Anjana trips its buyer, weight and amount are then compared (`billDiffs` in `js/calc.js`), and a difference shows on Home. "It's OK" is saved as `ok` on the trip's `sale_bills` entry. If a bill's date or vehicle is corrected in the bill app, it moves to the one trip that now matches (`movedTrip`), unless it was attached by hand.
+**Bill check:** a sale bill attaches to a trip by date, vehicle and firm. On Anjana trips its buyer, weight and amount are then compared (`billDiffs` in `js/calc.js`), and a difference shows on Home. "It's OK" is saved as `ok` on the trip's `sale_bills` entry. If a bill's date or vehicle is corrected in the bill app, it comes off its trip and waits on Home (`holdSale`) until he picks the trip.
 
 **Split payments:** one amount paid part cash, part bank, part transfer is saved as one `money` entry per part, with the same `split` id. Bank and cash parts count in the totals; the transfer part only moves the party's balance.
 

@@ -285,7 +285,7 @@ const matchTrips = (b) => loadsSorted().filter((L) => L.date === b.date && L.lor
 async function attachSale(no, b, how) {
   const cur = D.loads[String(no)]; if (!cur) return;
   const L = JSON.parse(JSON.stringify(cur));
-  const rec = { no: b.no, date: b.date, qtl: b.qtl, amount: b.amount, party: b.party, url: b.url, ...(b.up ? { fid: b.fid, up: b.up } : {}) };
+  const rec = { no: b.no, date: b.date, qtl: b.qtl, amount: b.amount, party: b.party, url: b.url, ...(b.up ? { fid: b.fid, up: b.up, vehicle: b.vehicle } : {}) };
   const mine = (x) => String(x.no) === String(b.no) || (!!b.up && x.fid === b.fid); // a corrected Anjana bill can carry a new number
   const had = (L.sale_bills || []).find(mine);
   if (had && had.ok && ['qtl', 'amount', 'party'].every((k) => had[k] === rec[k])) rec.ok = true; // "It's OK" holds until the bill's own figures change
@@ -293,22 +293,21 @@ async function attachSale(no, b, how) {
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
   await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), how, had ? 'Bill ' + had.no : 'No sale bill', `Bill ${b.no} (${b.date}, ${vehFmt(b.vehicle) || 'no vehicle'})`);
 }
-// A bill whose date or vehicle was corrected in the bill app belongs to another trip: the one trip that now matches, if there is exactly one.
-// A bill he attached by hand stays on the trip he chose.
-function movedTrip(on, b) {
-  if (on.date === b.date && on.lorry === b.vehicle) return null;
-  const serial = '/' + String(b.no).split('/').pop() + ' ('; // the date inside the bill number changes with the correction, the last part does not
-  if (Object.values(D.log).some((l) => l.what === 'Sale bill attached by hand' && String(l.where).startsWith(`Load #${on.no} `) && String(l.new).includes(serial))) return null;
-  const m = matchTrips(b);
-  return m.length === 1 ? m[0] : null;
+// A bill whose date or vehicle no longer fits its trip goes back to Home, where he picks the trip himself (his choice, 25 Dec 2026).
+// One he attached by hand to a trip that differs stays there until its own date or vehicle is corrected again.
+function offTrip(on, had, b) {
+  if (on.date === b.date && on.lorry === b.vehicle) return false;
+  if (had.date !== b.date || (had.vehicle != null && had.vehicle !== b.vehicle)) return true;
+  const serial = '/' + String(b.no).split('/').pop() + ' ('; // the date inside the bill number changes with a correction, the last part does not
+  return !Object.values(D.log).some((l) => l.what === 'Sale bill attached by hand' && String(l.where).startsWith(`Load #${on.no} `) && String(l.new).includes(serial));
 }
-// Taken off the old trip first: if the second save fails, the next check finds the bill on no trip and attaches it as new.
-async function moveSale(on, to, b) {
-  const L = JSON.parse(JSON.stringify(on)), had = L.sale_bills.find((x) => x.fid === b.fid);
+// hold: never attached automatically. Saved on Home first, so a failed second save is simply done again on the next check.
+async function holdSale(on, had, b) {
+  SB.waiting = SB.waiting.filter((x) => x.fid !== b.fid).concat({ ...b, hold: true }); await saveSB();
+  const L = JSON.parse(JSON.stringify(on));
   L.sale_bills = L.sale_bills.filter((x) => x.fid !== b.fid);
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
-  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), 'Sale bill moved to the trip that matches its corrected date and vehicle', 'Bill ' + had.no, `On load #${to.no}`);
-  await attachSale(to.no, b, 'Sale bill moved here after its date or vehicle was corrected');
+  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), 'Sale bill taken off: its date or vehicle no longer matches this trip', 'Bill ' + had.no, `Bill ${b.no} (${b.date}, ${vehFmt(b.vehicle) || 'no vehicle'}) waiting on Home`);
 }
 async function saveSB() { await db.doc('meta/salebills').set({ waiting: SB.waiting, ignored: SB.ignored || [] }); }
 async function tryWaiting() {
@@ -316,7 +315,7 @@ async function tryWaiting() {
   twBusy = true;
   try {
     const left = []; let n = 0;
-    for (const b of SB.waiting) { const m = matchTrips(b); if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); n++; } else left.push(b); }
+    for (const b of SB.waiting) { const m = b.hold ? [] : matchTrips(b); if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); n++; } else left.push(b); }
     if (n) { SB.waiting = left; await saveSB(); toast(n + ' sale bill' + (n > 1 ? 's' : '') + ' attached to the new trip'); }
   } catch (e) { /* tried again on the next change */ }
   twBusy = false;
@@ -332,19 +331,18 @@ function anjanaBill(r) {
     party: buyer + (cons && cons !== buyer ? ' → ' + cons : ''), url: url.split('?')[0] };
 }
 async function syncAnjanaBills() {
-  let added = 0, waiting = 0, moved = 0, changed = false;
+  let added = 0, waiting = 0, held = 0, changed = false;
   try {
     for (const b of (await api.anjanaBills()).map(anjanaBill).filter(Boolean).reverse()) { // oldest first
       if ((SB.ignored || []).includes(b.fid)) continue;
       const on = loadsSorted().find((L) => (L.sale_bills || []).some((x) => x.fid === b.fid)), had = on && on.sale_bills.find((x) => x.fid === b.fid);
-      const to = on && movedTrip(on, b);
-      if (to) { await moveSale(on, to, b); moved++; continue; }
+      if (on && offTrip(on, had, b)) { await holdSale(on, had, b); held++; continue; }
       if (on) { if (had.up !== b.up) await attachSale(on.no, b, 'Sale bill updated from the bill app'); continue; }
-      const m = matchTrips(b), w = SB.waiting.find((x) => x.fid === b.fid);
+      const w = SB.waiting.find((x) => x.fid === b.fid), m = w && w.hold ? [] : matchTrips(b);
       if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); added++; if (w) { SB.waiting = SB.waiting.filter((x) => x !== w); changed = true; } }
-      else if (!w || w.up !== b.up) { SB.waiting = SB.waiting.filter((x) => x !== w).concat(b); changed = true; if (!w) waiting++; }
+      else if (!w || w.up !== b.up) { SB.waiting = SB.waiting.filter((x) => x !== w).concat(w && w.hold ? { ...b, hold: true } : b); changed = true; if (!w) waiting++; }
     }
-    if (added || waiting || moved) toast([moved ? `${moved} corrected bill${moved > 1 ? 's' : ''} moved to the matching trip` : '', added ? `${added} Anjana sale bill${added > 1 ? 's' : ''} attached` : '', waiting ? `${waiting} waiting for a matching trip (see Home)` : ''].filter(Boolean).join('. '));
+    if (added || waiting || held) toast([held ? `${held} corrected bill${held > 1 ? 's' : ''} on Home, choose the trip` : '', added ? `${added} Anjana sale bill${added > 1 ? 's' : ''} attached` : '', waiting ? `${waiting} waiting for a matching trip (see Home)` : ''].filter(Boolean).join('. '));
   } catch (e) { console.warn('Anjana bills check failed', e); }
   if (changed) await saveSB().catch(() => {});
 }
@@ -387,7 +385,7 @@ function sbWaitingHtml() {
     const opt = (L) => `<option value="${esc(L.no)}">${esc(tHash(L.no))} · ${esc(L.date)} · ${esc(L.lorry || 'no vehicle')} · ${esc((L.sales || []).map((x) => x.detail || x.acc).join(' + '))}${b.firm && HTC.firmOfLoad(L) !== b.firm ? ' · ' + FNAME[HTC.firmOfLoad(L)] : ''}</option>`;
     return `<div class="card pend"><div class="row"><span class="k">Sale bill not matched</span><span class="sp"></span><span class="muted">${esc(b.date)}</span></div>
      <div style="margin:4px 0 2px"><b>Bill ${esc(b.no)}</b> ${b.firm ? fTag(b.firm, b.date) : ''} · ${esc(vehFmt(b.vehicle) || 'no vehicle')}</div><div class="muted">${esc(b.party)}${b.qtl ? ' · ' + esc(b.qtl) + ' Qtl · ' + inr(b.amount) : ''}</div>
-     <div class="muted" style="margin-top:4px">No ${b.firm ? FSHORT[b.firm] + ' ' : ''}trip has the same date and vehicle yet. It attaches by itself when you enter that trip, or pick the trip here.</div>
+     <div class="muted" style="margin-top:4px">${b.hold ? 'This bill was corrected and no longer matches the trip it was on. Choose the right trip here.' : `No ${b.firm ? FSHORT[b.firm] + ' ' : ''}trip has the same date and vehicle yet. It attaches by itself when you enter that trip, or pick the trip here.`}</div>
      ${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;margin-top:6px;padding:6px 12px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}
      <div class="row" style="margin-top:8px"><select id="sbsel${i}" style="flex:1;width:auto"><option value="">Choose trip…</option>${same.length ? `<optgroup label="Same vehicle">${same.map(opt).join('')}</optgroup>` : ''}<optgroup label="Other trips">${rest.map(opt).join('')}</optgroup></select><button data-act="sbattach" data-i="${i}">Attach</button><button class="ghost" data-act="sbignore" data-i="${i}">Ignore</button></div></div>`;
   }).join('');
