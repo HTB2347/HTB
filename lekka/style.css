@@ -80,9 +80,6 @@ html.locked nav.tabs,html.locked #refreshbtn{display:none}
 .loadview::before{content:"";position:absolute;top:9px;left:50%;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:var(--line)}
 @keyframes nlup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 .toast{border-radius:999px;bottom:150px}
-.morelist a{display:flex;align-items:center;gap:12px;padding:15px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600}
-.morelist a span{margin-left:auto;color:var(--mute);font-weight:400;font-size:14px}
-.morelist a:last-child{border-bottom:0}
 .gate{max-width:420px;margin:12vh auto;text-align:center}
 .gate h1{font-size:28px;margin-bottom:6px}
 .gate button{margin-top:18px;width:100%}
@@ -90,8 +87,6 @@ html.locked nav.tabs,html.locked #refreshbtn{display:none}
 :root{--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05)}
 .c1{--c:var(--c1)}
 .c2{--c:var(--c2)}
-.c3{--c:var(--c3)}
-.c4{--c:var(--c4)}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:12px;margin:12px 0}
 .charts .card{margin:0}
 .charts h3{margin-bottom:2px}
@@ -143,9 +138,6 @@ html.locked nav.tabs,html.locked #refreshbtn{display:none}
 .sumrow b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sumrow .muted{font-size:13px}
 @media(max-width:700px){.sumrow{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}.sumrow>div{border-left:0;padding:0 10px}.sumrow>div:last-child{grid-column:1/-1}}
-.homecols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;align-items:start}
-.homecols>div>.card:last-child{margin-bottom:0}
-.homecols .card{margin-top:0}
 .colh{display:flex;align-items:center;gap:8px;margin:2px 0 10px}
 .pill{background:var(--bad);color:#fff;font-size:12px;border-radius:10px;padding:1px 8px}
 .tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--s2);min-width:72px;text-align:center}
@@ -172,9 +164,6 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .seg button{background:transparent;color:var(--mute);min-height:36px;padding:7px 10px;border-radius:8px}
 .seg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 1px var(--line)}
 .seg.mini{width:160px}
-.utabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin:0 0 12px;overflow-x:auto}
-.utabs button{background:transparent;color:var(--mute);border-radius:0;padding:8px 0;min-height:40px;font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
-.utabs button.on{color:var(--g);border-bottom-color:var(--g)}
 /* header */
 .top{gap:10px;padding:10px max(4vw,16px)}
 .top .logo{width:34px;height:34px;border-radius:9px;flex:none}
@@ -199,25 +188,17 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .tabs a.addtab.on span{background:var(--ink)}
 /* home */
 .eyebrow{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
-.nethead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px}
 .started{font-size:12px;color:var(--mute);white-space:nowrap}
 .started b{font-weight:600;color:var(--ink)}
-.net2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
-.net2 a{display:flex;flex-direction:column;text-decoration:none;color:inherit;min-width:0}
-.net2 a+a{border-left:1px solid var(--line);padding-left:12px}
-.net2 .l,.l{font-size:13px;color:var(--mute)}
-.net2 .v{font-size:22px;font-weight:700;letter-spacing:-.3px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.netp{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);text-decoration:none;color:var(--ink)}
-.netp b{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.l{font-size:13px;color:var(--mute)}
 .colh{margin:18px 4px 8px}
 .colh .more{font-size:14px;font-weight:600;color:var(--g);text-decoration:none}
-.homecols>div>.colh:first-child{margin-top:4px}
 .pill{background:var(--s2);color:var(--mute);font-weight:600}
 .pend{border-left:1px solid var(--line);position:relative;padding-left:28px}
 .pend::before{content:"";position:absolute;left:12px;top:21px;width:8px;height:8px;border-radius:4px;background:#b45309}
 .pend .k{font-weight:700}
 /* rows (trips, parties, ledger) */
-.list.rows,.list.lphone{padding:0 14px}
+.list.rows{padding:0 14px}
 .list.rows button.rowbtn{padding:11px 0;gap:12px;align-items:center;border-bottom:1px solid var(--line2);min-height:58px}
 .list.rows button.rowbtn:last-child{border-bottom:0}
 .rowbtn .sp{display:flex;flex-direction:column;min-width:0}
@@ -228,18 +209,8 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .tno{width:42px;height:42px;border-radius:10px;background:var(--s2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none;line-height:1.1;font-variant-numeric:tabular-nums}
 .tno small{font-size:9px;color:var(--mute);font-weight:600;letter-spacing:.4px}
 .cr2{font-size:12px;font-weight:600;color:#b45309;text-align:right;line-height:1.25}
-.av{width:36px;height:36px;border-radius:18px;background:var(--g2);color:var(--g);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
-.tint2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
-.tint{border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;min-width:0}
-.tint.g{background:light-dark(#f0fdf4,#15261c)}
-.tint.r{background:light-dark(#fef3f2,#2c1816)}
-.tint b{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.lhead h2{font-size:18px}
 .bigbal{font-size:28px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
 .bigbal small{font-size:14px;font-weight:600}
-.jk{display:flex;gap:20px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
-.jk b{color:var(--ink);font-variant-numeric:tabular-nums}
-.lcap{display:flex;justify-content:space-between;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;padding:10px 0 6px;border-bottom:1px solid var(--line2)}
 .lrow{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid var(--line2)}
 .lrow:last-child{border-bottom:0}
 .lrow .sp{display:flex;flex-direction:column;min-width:0}
@@ -248,11 +219,7 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .lrow .lt button{min-height:26px!important;padding:2px 8px!important;font-size:12px}
 .lrow .muted{font-size:12px}
 .lrow .n{display:flex;flex-direction:column;align-items:flex-end;font-size:14px}
-
 .sumrow{border-radius:14px}
-.morelist a{font-weight:500}
-.homecols>div>.net{margin-bottom:0}
-@media(min-width:900px){.homecols>div:last-child>.colh:first-child{margin-top:4px}}
 .chips{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .chips button{white-space:nowrap;flex:none}
 @media(min-width:700px){button.wide{width:auto;min-width:240px}.chips{flex-wrap:wrap!important}}
@@ -268,8 +235,6 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .b3.okrow{color:var(--ok)}
 .lphone2{padding:0 14px}
 .lrow .row .sm{min-height:30px!important;padding:4px 10px!important;font-size:12px}
-
-
 /* firm dashboard tiles */
 .fdgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}
 .fdt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:84px;line-height:1.25}
@@ -325,19 +290,14 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .pyw .ftag{align-self:flex-start;margin:2px 0}
 .fcmp td,.fcmp th{padding:8px 4px}
 .fcmp .fcs td{font-weight:700;color:var(--g);padding-top:14px}
-
 /* bill against its trip (Home) */
 .sbdiff{table-layout:fixed}
 .sbdiff th:first-child{width:4.6em}
 .sbdiff td{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .btn.sbopen{display:inline-flex;align-items:center;text-decoration:none;color:var(--g);background:var(--g2)}
-
 /* View-only account (js/app.js, VIEW): nothing that enters or changes an entry. Rows stay readable, they only stop opening the form. */
-.viewonly .addtab,.viewonly :is([data-act=fill],[data-act=editload],[data-act=newbill],[data-act=editbill],[data-act=lumpbill],[data-act=stbill],[data-act=foedit],[data-act=nmedit],[data-act=bredit],[data-act=payedit],[data-act=gdadd],[data-act=gdnew],[data-act=gdedit],[data-act=sbattach],[data-act=sbignore],[data-act=sbok]):not(.rowbtn,.ln),.viewonly :is([data-n=pay],[data-n=fill],[data-n=tick]:not(.on),input[id^=pv],select[id^=sbsel]){display:none!important}
+.viewonly .addtab,.viewonly :is([data-act=fill],[data-act=editload],[data-act=newbill],[data-act=editbill],[data-act=lumpbill],[data-act=tripbill],[data-act=foedit],[data-act=nmedit],[data-act=bredit],[data-act=payedit],[data-act=gdadd],[data-act=gdnew],[data-act=gdedit],[data-act=sbattach],[data-act=sbignore],[data-act=sbok]):not(.rowbtn,.ln),.viewonly :is([data-n=pay],[data-n=fill],[data-n=tick]:not(.on),input[id^=pv],select[id^=sbsel]){display:none!important}
 .viewonly :is(.rowbtn,.ln):is([data-act=editbill],[data-act=payedit],[data-act=gdedit],[data-act=foedit]),.viewonly [data-n=tick]{pointer-events:none}
 .viewonly .rowbtn[data-act=foedit] .sm{display:none}
 .viewonly label:has(>.billup){display:none!important}
 .viewonly .tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-/* Change log: a line opens the trip, payment, bill or party it is about */
-.logrow{cursor:pointer}.logrow:active{background:var(--s2)}
-.loglink{background:none;border:0;padding:0;min-height:0;color:inherit;font:inherit;font-weight:700;text-align:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}

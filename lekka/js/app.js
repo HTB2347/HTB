@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-25T18:23:00Z';
+const APP_RELEASED = '2026-12-25T18:40:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -25,30 +25,17 @@ const waitW = (L) => (L.sales || []).some((x) => !n(x.kg));
 // "12 trips · 3 godown entries": stock moved in or out of our godown is listed with the trips but not counted as one.
 const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 const tripsTxt = (Ls) => { const t = Ls.filter(HTC.isTrip).length, g = Ls.length - t; return [t || !g ? plural(t, 'trip', 'trips') : '', g ? plural(g, 'godown entry', 'godown entries') : ''].filter(Boolean).join(' · '); };
-function homeTop() {
-  const br = brokerRates(); let profit = 0, done = 0, wait = 0;
-  for (const L of Object.values(D.loads)) { if (waitW(L)) { if (HTC.isTrip(L)) wait++; continue; } profit += HTC.loadCalc(L, br).profit; if (HTC.isTrip(L)) done++; }
-  profit -= gdSpent();
-  const G = Object.values(HTC.ledgers(D)); const DR = G.filter((x) => x.side === 'Dr'), CR = G.filter((x) => x.side === 'Cr');
-  const dr = DR.reduce((s, x) => s + x.balance, 0), cr = CR.reduce((s, x) => s + x.balance, 0);
-  // Same totals split by firm. Hidden when there is only one firm (HTC.oneFirm).
-  const F = { H: [0, 0], A: [0, 0] };
-  for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
-  const split = HTC.oneFirm ? '' : `<div class="muted" style="padding:6px 2px 0;font-size:13px">Hanuman Traders (old books): owe us ${inr(F.H[0])} · we owe ${inr(F.H[1])}<br>Anjana Trading Company (from ${HTC.ANJANA_FROM}): owe us ${inr(F.A[0])} · we owe ${inr(F.A[1])}</div>`;
-  const gdNow = HTC.godownStock(D.loads, GD).filter((s) => s.kg);
-  const net = `<div class="card net"><div class="nethead"><span class="eyebrow">Net position</span><span class="started">Business started <b>${STARTED}</b></span></div>
-    <div class="net2"><a href="#parties" data-act="gopside" data-v="Dr"><span class="l">Parties owe us</span><span class="v bdr">${inr(dr)}</span><span class="l">${DR.length} parties · Karchu</span></a>
-    <a href="#parties" data-act="gopside" data-v="Cr"><span class="l">We owe parties</span><span class="v bcr">${inr(cr)}</span><span class="l">${CR.length} parties · Jama</span></a></div>${split}
-    ${gdNow.length ? `<a class="netp" href="#godown"><span class="muted">In godown now<br><span class="sm">${gdNow.map((s) => esc(s.item) + ' ' + kgq(s.kg)).join(' · ')}</span></span><b>${kgq(gdNow.reduce((t, s) => t + s.kg, 0))}</b></a>` : ''}<a class="netp" href="#dash"><span class="muted">Profit so far · ${plural(done, 'trip', 'trips')}${wait ? '<br><span class="sm">' + wait + ' more waiting for weight</span>' : ''}</span><b class="${profit < 0 ? 'dr' : ''}">${inr(profit)}</b></a>${HTC.oneFirm ? '' : '<a class="netp" href="#adash"><span class="muted">Anjana dashboard<br><span class="sm">my GST: trips, bills, payments</span></span><b>›</b></a>'}</div>`;
-  const recent = loadsSorted().slice(-3).reverse();
-  const rec = `<div class="colh"><h3>Recent trips</h3><span class="sp"></span><a class="more" href="#trips">See all</a></div><div class="card list rows">${recent.map((L) => tripRow(L, br)).join('') || '<p class="muted">No trips yet.</p>'}</div>`;
-  return { net, rec };
+function tripRow(L, br) {
+  const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
+  const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || (HTC.inward(L) ? L.purchases.map((x) => x.acc).join(' + ') + ' → Godown' : 'No sale line');
+  const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', '); // ATC/23DEC26/001 shows as 001 here
+  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>${HTC.isTrip(L) ? 'TRIP' : 'GDN'}</small>${esc(tNo(L.no))}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(HTC.inward(L) ? c.pk : c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
 }
 function viewDashPage() {
   const br = brokerRates(); let sv = 0, pv = 0, m = 0, k = 0, b = 0;
   for (const L of Object.values(D.loads)) { if (waitW(L)) continue; const c = HTC.loadCalc(L, br); sv += c.sv; pv += c.buy; m += c.margin; k += c.kirayi; b += c.brok; }
   const gv = HTC.godownStock(D.loads, GD).reduce((t, s) => t + s.value, 0);
-  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Dashboard</h2>
+  return `<h2 style="margin-bottom:10px">Dashboard</h2>
     <div class="card sumrow">${[['Sales', inr(sv), ''], ['Purchases', inr(pv), ''], ...(gv ? [['Lying in godown', inr(gv), '']] : []), ['Gross margin', inr(m), m < 0 ? 'dr' : 'okc'], ['Kirayi', inr(k), ''], ['Brokerage', inr(b), ''], ...(gdSpent() ? [['Godown expenses', inr(gdSpent()), '']] : [])].map(([l, v, cls]) => `<div><span class="muted">${l}</span><b class="${cls}">${v}</b></div>`).join('')}</div>` + viewDash();
 }
 /* ---------- Two firms: Hanuman Traders (old books) and Anjana Trading Company (Saketh's own GSTIN) ---------- */
@@ -145,24 +132,11 @@ function viewFirmDash() {
     const un = unsureMoney(); if (un.length) check = `<div class="card list rows"><p class="cr2" style="padding:8px 8px 0;margin:0;text-align:left"><b>Check ${un.length} payment${un.length === 1 ? '' : 's'}</b></p><p class="muted" style="padding:0 8px;margin:2px 0 4px">Counted under Anjana by date. If it was for an old Hanuman due, tap it and choose Hanuman.</p>${un.map(([id, m]) => r(m.acc, `${m.date} · ${m.type === 'Paid' ? 'Karchu' : 'Jama'}${m.note ? ' · ' + m.note : ''}`, inr(n(m.amount)), `data-act="payedit" data-id="${esc(id)}"`)).join('')}</div>`; }
   const name = { A: 'Anjana Trading Company', H: 'Hanuman Traders', all: 'Both firms' }[adFirm];
   const seg = HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px;max-width:520px">${[['A', 'Anjana'], ['H', 'Hanuman'], ['all', 'Both'], ['cmp', 'Compare']].map(([k, t]) => `<button class="${adFirm === k ? 'on' : ''}" data-act="adfirm" data-v="${k}">${t}</button>`).join('')}</div>`;
-  const top = (t, sub) => `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:4px">${t}</h2><p class="muted" style="margin:0 0 10px">${sub}</p>${seg}`;
+  const top = (t, sub) => `<h2 style="margin-bottom:4px">${t}</h2><p class="muted" style="margin:0 0 10px">${sub}</p>${seg}`;
   if (adFirm === 'cmp') return top('Compare', 'My GST against the old books') + compareHtml(br);
   const lbl = (T.find((t) => t[0] === adSec) || [])[1] || '';
   return top(name + ' dashboard', `${HTC.oneFirm || adFirm === 'all' ? 'All entries' : adFirm === 'A' ? `GSTIN ${HTC.ANJANA_GSTIN} · from ${HTC.ANJANA_FROM}` : 'Old books'} · tap a box to see its list`) + `${check}${tiles}
     <div class="colh"><h3>${esc(lbl)}</h3></div><div class="card list rows">${list || none}</div>`;
-}
-function tripRow(L, br) {
-  const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
-  const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || (HTC.inward(L) ? L.purchases.map((x) => x.acc).join(' + ') + ' → Godown' : 'No sale line');
-  const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', '); // ATC/23DEC26/001 shows as 001 here
-  return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>${HTC.isTrip(L) ? 'TRIP' : 'GDN'}</small>${esc(tNo(L.no))}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${num(HTC.inward(L) ? c.pk : c.sk)} kg</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n"><b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
-}
-function viewMore() {
-  const row = (h, icon, t, sub) => `<a href="${h}"><b style="width:22px;text-align:center;color:var(--mute)">${icon}</b>${t}<span>${sub || '›'}</span></a>`;
-  return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'my GST, compare ›')}${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#daysheet', '☰', 'Day sheet', 'like the daybook ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#godown', '⌂', 'Godown', 'stock in and out ›')}${row('#log', '✎', 'Change log')}</div>
-   <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
-   <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
-   <p class="muted" style="text-align:center">${VIEW ? 'View only · you can see and download everything' : api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>${opensHtml()}`;
 }
 const D = { loads: {}, money: {}, goods: {}, bills: {}, log: {}, accounts: {} };
 const loaded = new Set();
@@ -170,7 +144,7 @@ let db = api.db, tab = 'pending', busy = false, openParty = null;
 // View only: for an account the database lets read but not write (see backend.js). It sees, searches and downloads everything.
 // The buttons that enter or change something are hidden in style.css (html.viewonly) and stopped here; the database refuses the save too.
 const VIEW = !!api.viewOnly;
-const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'stbill', 'foedit', 'nmedit', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok']);
+const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok']);
 if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.hash) history.replaceState(history.state, '', '#parties'); } // opens on the ledgers
 // Page opens: counted for every account, shown in More / Settings to those who can edit.
 const PAGES = { pending: 'Home', parties: 'Parties', party: "One party's ledger", trips: 'Trips', triptable: 'All trips table', trip: 'One trip', vehicles: 'Vehicles', vehicle: 'One vehicle', payments: 'Payments', allpay: 'Payments', daysheet: 'Day sheet', bills: 'Purchase bills', stock: 'Stock register', godown: 'Godown', dash: 'Dashboard', adash: 'Dashboard', log: 'Change log', more: 'More / Settings' };
@@ -185,7 +159,7 @@ function opensHtml() {
   const cards = VIEW ? '' : Object.entries(by).sort((a, b) => b[1].all - a[1].all).map(([who, A]) => `<div class="card"><h3 style="overflow-wrap:anywhere">${esc(who)}</h3><p class="muted" style="margin:2px 0 6px">${plural(A.all, 'page', 'pages')} opened since ${esc(A.from.split('-').reverse().join('-'))}, most used first</p>${Object.entries(A.p).sort((a, b) => b[1] - a[1]).map(([t, v]) => `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(t)}</span><b>${num(v)}</b></div>`).join('')}</div>`).join('');
   return `${cards ? '<h3 style="margin:16px 0 8px">Pages opened, by account</h3>' + cards : ''}<p class="muted" style="text-align:center">Lekka counts which pages each account opens, so the most used ones can be made easier.</p>`;
 }
-let UI = null; // the new screens (js/new.js), only on new.html; null in the current app
+let UI = null; // the screens (js/new.js)
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
 const brokerRates = () => { const b = {}; for (const a of Object.values(D.accounts)) b[a.name] = n(a.brokerage); return b; };
 const accNames = () => Object.values(D.accounts).map((a) => a.name).sort((a, b) => a.localeCompare(b));
@@ -202,37 +176,7 @@ function detNames(broker, part = 0) { // part 0 = party behind the broker, 1 = d
   for (const L of Object.values(D.loads)) for (const x of (L.sales || []).concat(L.purchases || [])) if (x.detail && (!broker || x.acc === broker)) { const v = ((L.sales || []).includes(x) ? saleDet(x) : splitDet(x.detail))[part]; if (v) d.add(v); }
   return [...d].sort((a, b) => a.localeCompare(b));
 }
-function addPickers() {
-  if (UI) return UI.pickers();
-  const names = accNames();
-  for (const inp of document.querySelectorAll('input[list=accs], input[list=dets], input[list=tos]')) {
-    if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
-    const isTo = inp.getAttribute('list') === 'tos', isDet = isTo || inp.getAttribute('list') === 'dets';
-    let br = ''; if (isDet && (inp.dataset.e === 'party' || inp.dataset.e === 'to')) { try { br = (EN && EN.broker) || ''; } catch (e) { br = ''; } } else if (isDet && inp.dataset.m === 'party') { try { br = (M && M.broker) || ''; } catch (e) { br = ''; } }
-    if (isDet && inp.dataset.br) br = inp.dataset.br;
-    const list = isDet ? detNames(br, isTo ? 1 : 0) : names;
-    // Payment for lorries the broker sold straight to a place: goes to the "Direct sales" part of the statement.
-    if (br && inp.dataset.m === 'party' && Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === br && String(x.detail || '').startsWith(' – ')))) list.push('Direct sales');
-    if (isDet && !list.length) continue;
-    const sel = document.createElement('select'); sel.className = 'accpick'; sel.setAttribute('aria-label', isTo ? 'Pick where it was delivered' : isDet ? 'Pick a party behind the broker' : 'Pick from all ledgers');
-    sel.innerHTML = '<option value="">' + (isTo ? '▾ Pick delivered to' : isDet ? '▾ Pick party' + (br ? ' of ' + esc(br) : '') : '▾ Pick from all ledgers') + ' (' + list.length + ')</option>' + list.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
-    sel.style.marginTop = '4px';
-    inp.after(sel);
-  }
-  addVehPicker();
-}
 // Vehicle no. in the entry and trip forms: pick a lorry used before, or type a new one. Last 8 used come first.
-function addVehPicker() {
-  const used = [...new Set(loadsSorted().reverse().map((L) => L.lorry).filter(Boolean))]; if (!used.length) return;
-  const opts = (l) => l.map((v) => `<option value="${esc(v)}">${esc(vehFmt(v))}</option>`).join('');
-  for (const inp of document.querySelectorAll('input[data-e=lorry], input[data-f=lorry]')) {
-    if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('accpick')) continue;
-    const sel = document.createElement('select'); sel.className = 'accpick'; sel.setAttribute('aria-label', 'Pick a vehicle used before');
-    sel.innerHTML = `<option value="">▾ Vehicles (${used.length})</option>` + (used.length > 8 ? `<optgroup label="Used recently">${opts(used.slice(0, 8))}</optgroup><optgroup label="All vehicles">${opts([...used].sort((a, b) => a.localeCompare(b)))}</optgroup>` : opts(used));
-    sel.style.marginTop = '4px';
-    inp.after(sel);
-  }
-}
 // Next number after the last trip. A deleted last trip frees its number (Saketh 23-12); newTrip keeps a copy of the deleted one.
 const nextNo = () => Math.max(0, ...Object.values(D.loads).map((l) => n(l.no))) + 1;
 const uid = () => '-' + Math.random().toString(36).slice(2, 6);
@@ -439,18 +383,6 @@ async function sbOk(no, nos) {
 }
 
 /* ---------- Pending ---------- */
-function viewPending() {
-  const P = HTC.pending(D), NF = noFolio(), OL = oldLots(), DF = sbDiffs();
-  if (!P.length && !SB.waiting.length && !DF.length && !NF.length && !OL.length) return `<div class="colh"><h3>Needs attention</h3></div><div class="card"><h3>Nothing pending</h3><p class="muted" style="margin:4px 0 0">Every weight, rate, vehicle and folio number is entered and every bill received is matched.</p></div>`;
-  return `<div class="colh"><h3>Needs attention</h3><span class="pill">${P.length + SB.waiting.length + DF.length + NF.length + OL.length}</span></div>` + oldLotsHtml(OL) + sbDiffHtml(DF) + sbWaitingHtml() + P.map((p, i) => `
-    <div class="card pend">
-      <div class="row"><span class="k">${esc(p.kind)}</span><span class="sp"></span><span class="muted">${p.load ? esc(tRef(p.load)) + ' · ' : ''}${esc(p.date)}</span></div>
-      <div style="margin:4px 0 2px"><b>${esc(p.party)}</b></div>
-      <div class="muted">${esc(p.lorry || '')}${p.lorry ? ' · ' : ''}${esc(p.detail)}</div>
-      ${`<div class="row" style="margin-top:8px"><input id="pv${i}" ${p.field === 'lorry' ? 'placeholder="Vehicle no., e.g. TG04T5434"' : 'inputmode="decimal" placeholder="' + (p.field.endsWith('kg') ? 'Weight in kg' : 'Rate ₹ per quintal') + '"'} style="flex:1;width:auto">
-           <button data-act="fill" data-i="${i}">Save</button></div>`}
-    </div>`).join('') + folioPendingHtml(NF);
-}
 async function fillPending(i) {
   const p = HTC.pending(D)[i]; const el = $('#pv' + i); if (!p || !el) return;
   let v = el.value.trim(); if (!v) return toast('Type the value first');
@@ -611,8 +543,6 @@ function splitLeftHtml() {
   const total = amtIn(M.amount), left = HTC.r2(total - splitIn().reduce((t, [, v]) => t + v, 0));
   return !total ? 'Fill the full amount at the top first.' : left > 0 ? `<b class="bcr">${inr(left)} left to fill</b> of ${inr(total)}` : left < 0 ? `<b class="bcr">${inr(-left)} more than the amount</b> of ${inr(total)}` : `<b class="bdr">✓ Adds up to ${inr(total)}</b>`;
 }
-const wayHtml = () => `<label>Cash, bank or transfer</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:420px">${Object.entries({ ...PWAY, split: '➗ Split' }).map(([k, t]) => `<button type="button" class="${M.mode === k ? 'on' : ''}" data-act="mmode" data-v="${k}">${t}</button>`).join('')}</div>
-   ${M.mode === 'split' ? `<div class="grid" style="margin-top:8px">${Object.entries(PWAY).map(([k, t]) => `<div><label>${t} ₹</label><input inputmode="decimal" data-m="split_${k}" value="${esc(M['split_' + k] || '')}" placeholder="0"></div>`).join('')}</div><p id="msplit" style="margin:8px 0 0">${splitLeftHtml()}</p>` : ''}`;
 // Total and parts of a split payment that is already saved.
 const splitParts = (m) => (m.split ? Object.values(D.money).filter((x) => x.split === m.split).sort((a, b) => n(a.seq) - n(b.seq)) : []);
 const splitText = (list) => list.map((x) => `${HTC.isOld(x) ? PCAT[catOf(x)] : PMODE[modeOf(x)]} ${inr(x.amount)}`).join(' + ');
@@ -621,23 +551,6 @@ const blankMoney = () => ({ date: TODAY, kind: 'Paid', broker: '', acc: '', part
 const moneyWho = () => { const acc = M.broker || canonAcc(M.acc), section = M.broker ? String(M.party || '').trim() : ''; return { acc, section, key: section ? ST.secKey(acc, D, { section }) : '' }; };
 const moneyFirm = () => { const w = moneyWho(); return M.firm || guessFirm(M.date, (MTYPES[M.kind] || [])[0], w.acc, w.key); };
 const PFIRM = { A: 'Anjana', H: 'Old Hanuman dues' };
-function moneyFirmHtml() {
-  if (HTC.oneFirm || M.kind === 'OD withdrawn') return '';
-  const w = moneyWho(), f = moneyFirm(), known = D.accounts && accNames().includes(w.acc) && !(M.broker && !w.section);
-  return `<label>This payment is for</label>${firmSeg(f, 'mfirm', PFIRM)}${known ? `<p class="muted" style="margin:6px 0 0">Balance now: Hanuman ${balTxt(firmBal(w.acc, 'H', w.key))} · Anjana ${balTxt(firmBal(w.acc, 'A', w.key))}</p>` : ''}`;
-}
-function moneyFormHtml() {
-  return `<div class="card"><h3>Payment / receipt</h3>
-   <div class="grid"><div><label>Date</label><input type="date" data-m="date" value="${esc(toIso(M.date))}"></div>
-   <div><label>Type</label><select data-m="kind">${Object.keys(MTYPES).map((k) => `<option ${k === M.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
-   <div><label>Amount ₹</label><input inputmode="decimal" data-m="amount" value="${esc(M.amount)}"></div></div>
-   ${M.kind === 'OD withdrawn' ? '' : `<label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0"><button type="button" class="${!M.broker ? 'on' : ''}" data-act="mpick" data-v="">None</button>${brokers().map((bn) => `<button type="button" class="${M.broker === bn ? 'on' : ''}" data-act="mpick" data-v="${esc(bn)}">${esc(bn.replace(/ \(.*\)/, ''))}</button>`).join('')}</div>${newBrokerHtml('money')}`}
-   ${M.kind === 'OD withdrawn' ? '' : M.broker ? `<label>Party behind the broker</label><input list="dets" data-m="party" value="${esc(M.party || '')}" placeholder="e.g. Vaibhava Lakshmi Poultry, Bayyanagudem">` : `<label>Party</label><input list="accs" data-m="acc" value="${esc(M.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
-   <div id="firmbox">${moneyFirmHtml()}</div>
-   ${noWay() ? '' : wayHtml()}
-   <label>Note (bank, transfer, etc.)</label><input data-m="note" value="${esc(M.note)}">
-   <div class="row" style="margin-top:12px"><button data-act="savemoney">Check & save</button></div><div id="mreview"></div></div>`;
-}
 // Check & save: the party's balance now and after this payment, by the same ledger rules as the Parties page.
 // A payment through a broker shows the party behind the broker, then the broker's whole account.
 function balAfterHtml(acc, section, type, amt) {
@@ -676,7 +589,7 @@ async function saveMoney(confirmed) {
 }
 
 /* ---------- Add: one book entry (like one block in the day book) ---------- */
-let EN = null;
+let EN = null; // set by the Godown page: opens New lorry for stock coming in or going out
 const brokers = () => Object.values(D.accounts).filter((a) => a.broker === true || n(a.brokerage) > 0).map((a) => a.name).sort();
 // "Add new broker" under the broker buttons (Book entry and Payment). Only ever adds an account; never changes one.
 let NB = null; // the open form: { on: 'entry' | 'money' | trip line such as 'sales.0', name, rate }
@@ -689,12 +602,12 @@ function newBrokerHtml(on) {
 }
 async function saveBroker() {
   const f = NB; if (!f || f.saving) return;
-  const form = f.on === 'money' ? M : f.on === 'entry' ? EN : null, [side, li] = f.on.split('.'), line = form ? null : F && F[side] && F[side][+li];
+  const form = f.on === 'money' ? M : null, [side, li] = f.on.split('.'), line = form ? null : F && F[side] && F[side][+li];
   if (!form && !line) return;
   const name = f.name.trim().replace(/\s+/g, ' '), rt = f.rate.trim().replace(/,/g, ''), rate = rt ? Number(rt) : 0;
   if (!name) return toast('Enter the broker name');
   if (!Number.isFinite(rate) || rate < 0) return toast('Brokerage must be a number');
-  const pick = (nm) => { if (line) setLineBroker(side, line, nm); else { form.broker = nm; form.party = ''; if (form === EN) form.to = ''; } if (NB === f) NB = null; if (tab === 'add') render(); };
+  const pick = (nm) => { if (line) setLineBroker(side, line, nm); else { form.broker = nm; form.party = ''; } if (NB === f) NB = null; if (tab === 'add') render(); };
   const have = Object.values(D.accounts).find((x) => x.name === name || (accKey(name) && accKey(x.name) === accKey(name)));
   if (have) {
     if (!brokers().includes(have.name)) return toast(have.name + ' is already a party in the books. Use a different name for the broker.');
@@ -709,76 +622,12 @@ async function saveBroker() {
     await addLog(name, 'Broker added', '–', rate ? `brokerage ₹${rate}/q` : 'no brokerage');
   } finally { f.saving = false; }
 }
-const blankEntry = (keep) => ({ date: keep ? keep.date : TODAY, side: keep ? keep.side : 'karchu', item: keep ? keep.item : 'Nukalu', broker: '', party: '', to: '', kg: '', rate: '', extra: '', extraFor: '', lorry: keep ? keep.lorry : '', join: true });
-const pill = (key, val, label, cur) => `<button class="${cur === val ? 'on' : ''}" data-act="epick" data-k="${key}" data-v="${esc(val)}" type="button">${esc(label)}</button>`;
-function joinHtml() {
-  const m = sameDay(EN.date, String(EN.lorry || '').toUpperCase().replace(/\s+/g, ''));
-  return m ? `<label class="row" style="color:var(--ink);margin:10px 0 0"><input type="checkbox" data-act="ejoin" ${EN.join ? 'checked' : ''} style="width:22px;min-height:22px"> Add to ${esc(tRef(m.no, true))} (same vehicle, same day)</label>` : '';
-}
-// A new trip gets its own firm; an entry added to a trip already there takes that trip's firm.
-function entryFirmHtml() {
-  const m = EN.join && sameDay(EN.date, EN.lorry); if (HTC.oneFirm) return '';
-  return m ? `<p class="muted" style="margin:8px 0 0">Firm: <b>${FNAME[HTC.firmOfLoad(m)]}</b>, same as ${esc(tRef(m.no, true))}</p>` : `<label>Firm (GST)</label>${firmSeg(HTC.firmOfLoad(EN), 'efirm')}${gstWarn(HTC.firmOfLoad(EN), EN.date)}`;
-}
-function entryHtml() {
-  const e = EN;
-  return `<div class="card"><h3>Book entry</h3><p class="muted">Fill one entry the way it is written in the day book. Blank weight goes to Pending.</p>
-   <div class="grid"><div><label>Date</label><input type="date" data-e="date" value="${esc(toIso(e.date))}"></div>
-   <div><label>Vehicle no.</label><input autocapitalize="characters" data-e="lorry" value="${esc(e.lorry)}" placeholder="e.g. TG04T5434"></div></div>
-   <label>Karchu / Jama</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('side', 'karchu', 'Karchu (sold to)', e.side)}${pill('side', 'jama', 'Jama (bought from)', e.side)}</div>
-   <label>Item</label><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0">${ITEMS.map((t) => pill('item', t, t, e.item)).join('')}</div>
-   <label>Broker (if any)</label><div class="seg brk" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${pill('broker', '', 'None', e.broker)}${brokers().map((bn) => pill('broker', bn, bn.replace(/ \(.*\)/, ''), e.broker)).join('')}</div>${newBrokerHtml('entry')}
-   <label>${e.broker ? 'Party behind the broker (blank if direct)' : 'Party'}</label><input list="${e.broker ? 'dets' : 'accs'}" data-e="party" value="${esc(e.party)}" placeholder="${e.broker ? 'e.g. Vaibhava Lakshmi Poultry, Bayyanagudem' : 'e.g. Murali Krishna RI TLD'}">
-   ${e.side === 'karchu' ? `<label>Delivered to</label><input list="tos" data-e="to" value="${esc(e.to)}" placeholder="where the lorry was unloaded">` : ''}
-   ${gdSeg(e.side === 'karchu', e.gd, 'epick', 'data-k="gd"')}${e.gd ? `<label>Bags</label><input inputmode="numeric" data-e="bags" value="${esc(e.bags || '')}" placeholder="number of bags">` : ''}
-   <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-e="kg" value="${esc(e.kg)}" placeholder="blank if not known"></div>
-   <div><label>Rate ₹/q</label><input inputmode="decimal" data-e="rate" value="${esc(e.rate)}"></div>
-   <div><label>Extra amount ₹ (optional)</label><input inputmode="decimal" data-e="extra" value="${esc(e.extra)}" placeholder="on top of weight × rate"></div>
-   <div><label>Extra is for</label><input data-e="extraFor" value="${esc(e.extraFor)}" placeholder="e.g. hamali, loading"></div></div><div id="gdmin">${entryFloorHtml()}</div>
-   <div id="ejoinbox">${joinHtml()}</div><div id="firmbox">${entryFirmHtml()}</div>
-   <div class="row" style="margin-top:12px"><button data-act="reventry">Check & save</button></div><div id="ereview"></div></div>`;
-}
-function entryLine() {
-  const e = EN; const kg = n(String(e.kg).replace(/,/g, '')), rate = n(String(e.rate).replace(/,/g, ''));
-  const acc = e.broker || canonAcc(e.party), detail = joinDet(e.broker ? e.party : '', e.side === 'karchu' ? e.to : '', !!e.broker);
-  return { acc, detail, kg, rate, ...(e.side === 'karchu' ? {} : { extra: 0, date: '' }), ...(extraIn(e.extra) ? { extra: extraIn(e.extra), extraFor: String(e.extraFor || '').trim() || 'Extra' } : {}), ...(e.gd ? { gd: true, bags: gNum(e.bags) } : {}) };
-}
-function reviewEntry() {
-  const e = EN, x = entryLine(), lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
-  if (!x.acc) return toast('Choose the party');
-  if (!x.rate) return toast('Enter the rate');
-  if (extraBad([e])) return toast(extraBad([e]));
-  const m = e.join && sameDay(e.date, lorry);
-  const isNewAcc = !accNames().includes(x.acc), sd = e.side === 'karchu' ? 'sales' : 'purchases';
-  const after = m ? { ...m, [sd]: (m[sd] || []).concat(x) } : { date: e.date, item: e.item, [sd]: [x] };
-  $('#ereview').innerHTML = `<div class="doubt" style="margin-top:10px">${esc(e.date)} · ${esc(lorry || 'vehicle pending')} · ${esc(e.item)}<br><b>${e.side === 'karchu' ? 'Karchu' : 'Jama'}:</b> ${esc(x.acc)}${e.side === 'karchu' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${esc(extraAdd(x, e.side === 'jama'))} = ${inr(HTC.lineValue(x))}<br>${m ? `Will be added to <b>${esc(tRef(m.no, true))}</b>.` : (x.gd ? 'Will be a <b>godown entry</b>, not counted as a trip.' : 'Will be a <b>new trip</b>.')}${HTC.oneFirm ? '' : ` Firm: <b>${FNAME[HTC.firmOfLoad(m || e)]}</b>.`}${x.gd ? `<br><b>${e.side === 'karchu' ? 'Loaded from' : 'Unloaded into'} our godown</b>${x.bags ? ' · ' + num(x.bags) + ' bags' : ''}${e.side === 'karchu' ? floorHtml(e.item, x.kg, e.broker, x.rate) : ''}${gdLoadHtml(after)}` : ''}${isNewAcc ? `<br><b>New account will be opened:</b> ${esc(x.acc)}` : ''}</div>
-   <div class="row" style="margin-top:8px"><button class="warn" data-act="saveentry">Confirm & save</button></div>`;
-}
-async function saveEntry() {
-  if (extraBad([EN])) return toast(extraBad([EN])), render();
-  const e = EN, x = entryLine(), lorry = String(e.lorry || '').toUpperCase().replace(/\s+/g, '');
-  const m = e.join && sameDay(e.date, lorry);
-  if (m) await joinLines(m.no, e.side === 'karchu' ? [x] : [], e.side === 'jama' ? [x] : [], 'Entry added to existing load (same vehicle, same day)');
-  else {
-    const L = { no: null, date: e.date, lorry, item: e.item, note: '', kirayi_override: null, sales: e.side === 'karchu' ? [x] : [], purchases: e.side === 'jama' ? [x] : [], ...(e.firm ? { firm: e.firm } : {}) };
-    await ensureAccounts([x.acc]);
-    const no = L.no = await db.newTrip(L, nextNo()); D.loads[String(no)] = L;
-    await addLog(`Load #${no} ${lorry}`.trim() + ' (new)', 'Load added (entry form)', '–', `${e.side === 'karchu' ? 'sold' : 'bought'} ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${extraAdd(x, e.side === 'jama')}${x.gd ? ', godown' : ''}`);
-  }
-  toast('Entry saved'); EN = blankEntry(EN); render();
-}
-function viewAdd() {
-  busy = true;
-  if (mode === 'load' && !F) F = blankLoad();
-  if (mode === 'money' && !M) M = blankMoney();
-  if (mode === 'entry' && !EN) EN = blankEntry();
-  const tabs = [['entry', 'Book entry'], ['money', 'Payment']];
-  const seg = `<div class="seg">${tabs.map(([k, t]) => `<button class="${mode === k ? 'on' : ''}" data-act="mode" data-m="${k}">${t}</button>`).join('')}</div>`;
-  return seg.replace('class="seg"', 'class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"') + (mode === 'entry' ? entryHtml() : mode === 'load' ? loadFormHtml() : moneyFormHtml());
-}
 
 /* ---------- Bills ---------- */
-let B = null, bfilter = '', plfilter = '', bfirmf = '' /* Bills page: '' both firms, 'A' or 'H' only */, bview = 'bills', ltab = 'entries', backParty = null;
+// After a bill opened from a trip is saved, removed or cancelled: back to that trip.
+let backTrip = null;
+function toTrip(no) { backTrip = no; location.hash = '#trips'; }
+let B = null, bfilter = '', plfilter = '', ltab = 'entries', backParty = null;
 const loadBtn = (no) => `<button class="alt" style="padding:6px 10px;min-height:32px" data-act="openload" data-no="${esc(no)}">${esc(tHash(no))}</button>`;
 function loadBody(L) {
   const c = HTC.loadCalc(L, brokerRates());
@@ -786,7 +635,7 @@ function loadBody(L) {
   const row = (l, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${l}</span><b class="n">${v}</b></div>`;
   const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + saleDet(x).map((t, k) => t && (k ? 'Delivered to: ' : '') + esc(t)).filter(Boolean).join('<br>') + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}${x.gd ? '<br><b>Loaded from our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') : ''}</div>`).join('') || '<p class="muted">No sale line.</p>';
   const sbs = (L.sale_bills || []).map((b) => `<div class="line" style="border-style:solid"><span class="okc" style="font-weight:800">✓ Our bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl · ${inr(b.amount)}</span><br><span class="muted">${esc(b.party)}</span>${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<br><a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;margin-top:6px;padding:6px 12px;min-height:32px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}</div>`).join('') || '';
-  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets && !VIEW ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
+  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets && !VIEW ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : partyBills(x.acc).ok ? '' : `<button class="alt" style="margin-top:6px;padding:6px 12px;min-height:36px" data-act="tripbill" data-k="${esc(L.no + '|' + x.acc)}">Attach purchase bill</button>`}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
   return `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
    <div class="card"><h2>${esc(tRef(L.no))}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
    <div class="card"><h3>Sold to (karchu)</h3>${sl}${sbs ? `<h3 style="margin-top:12px">Our sale bill</h3>${sbs}` : ''}</div>
@@ -795,7 +644,7 @@ function loadBody(L) {
 }
 function showLoad(no) {
   const L = D.loads[String(no)]; if (!L) return;
-  if (UI && UI.openLoad(L)) return;
+  if (UI.openLoad(L)) return;
   document.querySelector('.loadview')?.remove();
   const el = document.createElement('div'); el.className = 'loadview'; el.dataset.no = String(no); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Trip ' + no);
   el.innerHTML = loadBody(L);
@@ -839,13 +688,14 @@ function purchaseLines() {
 }
 function billedSet(exceptId) { const s = new Set(); for (const [id, b] of Object.entries(D.bills)) if (id !== exceptId) for (const l of b.links || []) s.add(l.load + '|' + l.acc); return s; }
 // Parties on the Bills tab (follows its filter and the firm chosen there), most bill amount to come first.
-const firmBills = () => Object.entries(D.bills).filter(([, b]) => !bfirmf || HTC.firmOfBill(b, D) === bfirmf);
-const firmLines = () => purchaseLines().filter((p) => !bfirmf || p.firm === bfirmf);
+// The Bills page is Anjana's only. A Hanuman (old) bill is on its party's page and its trip.
+const firmBills = () => Object.entries(D.bills).filter(([, b]) => HTC.firmOfBill(b, D) === 'A');
+const firmLines = () => purchaseLines().filter((p) => p.firm === 'A');
 function billRows() {
   const groups = new Map(); for (const [id, b] of firmBills()) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
   for (const g of groups.values()) g.sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
   const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
-  return [...new Set(firmLines().map((p) => p.acc).concat([...groups.keys()]))].map((a) => ({ a, P: partyBills(a, bfirmf), g: groups.get(a) || [] }))
+  return [...new Set(firmLines().map((p) => p.acc).concat([...groups.keys()]))].map((a) => ({ a, P: partyBills(a, 'A'), g: groups.get(a) || [] }))
     .filter((r) => !f3 || (r.a + r.g.map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3))
     .sort((x, y) => (y.P.ok ? -1e15 : y.P.da) - (x.P.ok ? -1e15 : x.P.da) || x.a.localeCompare(y.a));
 }
@@ -855,8 +705,8 @@ function viewBills() {
     busy = true;
     const done = billedSet(B.id), sel = new Set(B.links.map((l) => l.load + '|' + l.acc));
     const f = bfilter.toLowerCase();
-    const lines = purchaseLines().filter((p) => sel.has(p.load + '|' + p.acc) || (!done.has(p.load + '|' + p.acc) && (!f || (p.acc + ' ' + p.lorry + ' ' + p.date).toLowerCase().includes(f)))).sort((a, b) => sel.has(b.load + '|' + b.acc) - sel.has(a.load + '|' + a.acc));
-    return `<div class="card"><h3>${B.id ? 'Bill ' + esc(B.no) : B.lump ? 'New bill (lump sum)' : 'New purchase bill'}</h3>${B.lump ? `<p style="margin:4px 0 0">Party: <b>${esc(B.acc)}</b></p><p class="muted">Enter the bill's total qty and total amount. No rate or trip needed. Bill weights never go into the ledgers.</p>` : '<p class="muted">For the stock register only. Bill weights never go into the ledgers.</p>'}
+    const lines = purchaseLines().filter((p) => sel.has(p.load + '|' + p.acc) || (p.firm === 'A' && !done.has(p.load + '|' + p.acc) && (!f || (p.acc + ' ' + p.lorry + ' ' + p.date).toLowerCase().includes(f)))).sort((a, b) => sel.has(b.load + '|' + b.acc) - sel.has(a.load + '|' + a.acc));
+    return `<div class="card"><h3>${B.id ? 'Bill ' + esc(B.no) : B.lump ? 'New bill (lump sum)' : 'New purchase bill'}</h3>${B.lump ? `<p style="margin:4px 0 0">Party: <b>${esc(B.acc)}</b></p><p class="muted">Enter the bill's total qty and total amount. No rate or trip needed. Bill weights never go into the ledgers.</p>` : '<p class="muted">Bill weights never go into the ledgers.</p>'}
      ${B.fromBooks ? '<div class="doubt">Date, qty, rate and amount are filled from our books. Change them to what the bill says.</div>' : ''}
      ${B.image ? `<div class="row" style="margin:6px 0"><button class="alt" data-act="viewbill" data-img="${esc(B.image)}">🧾 View bill</button><span class="muted">Choose a new photo below only to replace it.</span></div>` : ''}
      ${assets ? `<label>Bill photo (needed)</label><div class="row" style="gap:8px"><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">📷 Take photo<input type="file" accept="image/*" capture="environment" class="billfile" hidden></label><label class="btn alt" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">🖼 Upload photo<input type="file" accept="image/*" class="billfile" hidden></label></div><div class="row" style="margin:8px 0"><span class="muted" id="billst">${billFile ? 'Photo chosen: ' + esc(billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''}</span></div>` : ''}
@@ -872,27 +722,16 @@ function viewBills() {
      <div class="row" style="margin-top:12px"><button class="warn" data-act="savebill">Save bill</button><button class="ghost" data-act="cancelbill">Cancel</button>${B.id ? `<span class="sp"></span>${B.askRemove ? `<span style="font-weight:700;color:var(--bad)">Remove bill ${esc(B.no)}?</span><button class="warn" style="background:var(--bad);color:#fff" data-act="rmbill2">Yes, remove</button>` : '<button class="ghost" style="color:var(--bad)" data-act="rmbill">Remove bill</button>'}` : ''}</div>
      ${B.askRemove ? '<p class="muted">The bill goes off the books. Ledgers and amounts do not change. It stays in the backup.</p>' : ''}</div>`;
   }
-  const bills = firmBills();
   {
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
-    const bsw = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['bills', 'Bills (' + bills.length + ')'], ['lines', 'Purchases']].map(([k, t]) => `<button class="${bview === k ? 'on' : ''}" data-act="bview" data-v="${k}">${t}</button>`).join('')}</div>`;
-    const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>${HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px;max-width:420px">${[['', 'Both firms'], ['A', 'Anjana'], ['H', 'Hanuman']].map(([k, t]) => `<button class="${bfirmf === k ? 'on' : ''}" data-act="billfirm" data-v="${k}">${t}</button>`).join('')}</div>`}${bsw}`;
-    if (bview === 'lines') {
-      const PL = firmLines().sort((a, b) => n(b.load) - n(a.load)).filter((p) => !f3 || (tHash(p.load) + p.date + p.lorry + p.acc + p.item).toLowerCase().replace(/\s+/g, '').includes(f3));
-      const tk = PL.reduce((t, p) => t + n(p.kg), 0);
-      return `${head}<input placeholder="Filter by party, lorry, date or item" data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
-       <div class="card scroll" style="padding:6px;overflow-x:auto"><table style="white-space:nowrap"><thead><tr><th>Trip</th><th>Date</th><th>Lorry</th><th>Bought from</th><th>Item</th><th class="n">Kg (book)</th><th class="n">Rate</th></tr></thead><tbody>
-       ${PL.map((p) => `<tr><td>${loadBtn(p.load)}</td><td>${esc(p.date)}</td><td>${esc(p.lorry || '–')}</td><td>${esc(p.acc)}</td><td>${esc(p.item)}</td><td class="n">${p.kg ? num(p.kg) : 'pending'}</td><td class="n">${p.rate ? '₹' + num(p.rate) : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No purchase matches.</td></tr>'}
-       ${PL.length ? `<tr><td colspan="5"><b>Total (${PL.length} lines)</b></td><td class="n"><b>${num(tk)}</b></td><td></td></tr>` : ''}
-       </tbody></table></div>`;
-    }
+    const head = `<div class="row" style="margin-bottom:10px"><h2>Purchase bills</h2><span class="sp"></span><button data-act="newbill">＋ Add bill</button></div>`;
     const rows = billRows();
     const T = rows.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
     const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
     const nm = rows.filter((r) => r.P.ok).length, todo = rows.filter((r) => !r.P.ok && (r.P.dq > 0 || r.P.da > 0)).length;
-    return `${head}<div class="card btot"><div class="b3 head"><span>${bfirmf ? FSHORT[bfirmf] : 'All parties'}${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
+    return `${head}<div class="card btot"><div class="b3 head"><span>Anjana${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
      <p class="muted sm" style="margin:-4px 4px 10px">${todo} ${todo === 1 ? 'party' : 'parties'} still to send bills · ${nm} matched. Bill weights are only compared here. They never change the ledger.</p>
-     ${downloads ? `<button class="ghost wide" style="margin:0 0 10px" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF (${bfirmf ? FSHORT[bfirmf] + ' only' : 'all parties'})</button>` : ''}
+     ${downloads ? `<button class="ghost wide" style="margin:0 0 10px" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF (Anjana)</button>` : ''}
      <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b><span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
@@ -905,12 +744,12 @@ async function removeBill() {
   const id = B.id, old = D.bills[id]; if (!old) return;
   await db.doc('bills/' + id).set({ ...old, removed: true, removedOn: TODAY }); delete D.bills[id];
   await addLog(old.acc ? old.acc : (old.links || []).length ? 'Loads ' + old.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(old.links.map((l) => l.acc))].join(', ') : old.supplier, 'Purchase bill removed', `${old.no} (${old.qtl} Qtl, ${inr(old.amount)})`, 'Removed');
-  const back = B.back, toStock = B.toStock; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill removed');
-  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render();
+  const back = B.back, trip = B.trip; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill removed');
+  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (trip) toTrip(trip); render();
 }
 async function saveBill() {
   if (!B.no) return toast('Enter the bill number');
-  if (B.toStock && !n(B.qtl)) return toast('Enter the quintals on the bill');
+  if (B.trip && !n(B.qtl)) return toast('Enter the quintals on the bill');
   if (!B.image && !billFile) return toast('Add the bill photo first. A bill without a photo is not saved.');
   const isNew = !B.id; const id = B.id || 'b' + String(Object.keys(D.bills).length + 1).padStart(3, '0') + Date.now().toString(36).slice(-3);
   let image = B.image || '';
@@ -921,8 +760,8 @@ async function saveBill() {
   if (image) doc.image = image;
   await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
   await addLog(doc.acc ? doc.acc : doc.links.length ? 'Loads ' + doc.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(doc.links.map((l) => l.acc))].join(', ') : doc.supplier, isNew ? 'Purchase bill added' : 'Purchase bill updated', isNew ? 'No bill' : '–', `${doc.no} (${doc.qtl} Qtl, ${inr(doc.amount)})`, 'bills/' + id);
-  const back = B.back, toStock = B.toStock; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved');
-  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render();
+  const back = B.back, trip = B.trip; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved');
+  if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (trip) toTrip(trip); render();
 }
 
 /* ---------- Bill photos ---------- */
@@ -1016,46 +855,6 @@ function partiesShown(LG, folio) {
   if (pside === 'Dr' || pside === 'Cr') shown.sort((a, b) => b.balance - a.balance);
   return { all, shown, folio };
 }
-function viewParties() {
-  const LG = partyLedgers(), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
-  if (openParty && openLedger(LG)) {
-    const x = openLedger(LG);
-    // Broker: one button per sub-party; the table and its running balance show only that sub-party.
-    let rows = x.rows.map((e) => ({ e })), chips = '', subBal = null;
-    if (ST.isBroker(x.acc, D)) {
-      rows.forEach((r) => { r.k = ST.secKey(x.acc, D, r.e); });
-      const keys = [...new Set(rows.map((r) => r.k))].sort(ST.secOrder);
-      if (!keys.includes(psub)) psub = '';
-      if (keys.length > 1) chips = `<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px">${[['', 'All (' + rows.length + ')'], ...keys.map((k) => [k, k.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()) + ' (' + rows.filter((r) => r.k === k).length + ')'])].map(([k, t]) => `<button class="${psub === k ? '' : 'alt'}" style="padding:6px 12px;min-height:34px;font-size:14px" data-act="psub" data-v="${esc(k)}">${esc(t)}</button>`).join('')}</div>`;
-      if (psub) { rows = rows.filter((r) => r.k === psub); subBal = rows.reduce((a, r) => a + r.e.karchu - r.e.jama, 0); }
-    }
-    let run = 0; rows.forEach((r) => { run += r.e.karchu - r.e.jama; r.bal = psub ? run : r.e.bal; });
-    const sb = subBal === null ? '' : `<div class="kpi" style="margin-top:6px"><div class="v ${subBal > 0.5 ? 'bdr' : subBal < -0.5 ? 'bcr' : 'muted'}" style="font-size:22px">${Math.abs(subBal) > 0.5 ? inr(Math.abs(subBal)) + (subBal > 0 ? ' Dr' : ' Cr') : 'Nil'}</div><div class="l">${esc(psub.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()))} only</div></div>`;
-    const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
-    const PB = partyBills(x.acc, pfirm), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
-    const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
-    const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries${ST.isBroker(x.acc, D) ? ` · Brokerage ₹${n(brokerRates()[x.acc])}/q` : ''}</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${FO.nm ? nameForm(x.acc) : FO.br ? brokForm(x.acc) : folioForm(x.acc)}</div>` : `<div class="row" style="margin-top:8px"><button class="ghost sm" data-act="nmedit" data-a="${esc(x.acc)}">Edit name</button>${ST.isBroker(x.acc, D) ? `<button class="ghost sm" data-act="bredit" data-a="${esc(x.acc)}">Change brokerage</button>` : ''}</div>`}
-     ${HTC.oneFirm ? '' : `<div style="margin-top:12px">${pfirmSeg()}</div>`}<div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
-     <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${new Set(x.rows.map((e) => e.firm)).size > 1 ? `<div class="muted" style="margin-top:6px">Hanuman: ${balTxt(firmBal(x.acc, 'H'))}<br>Anjana: ${balTxt(firmBal(x.acc, 'A'))}</div>` : ''}${sb}
-     ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">' + pdfName() + '</button>' : ''}</div>`;
-    if (ltab === 'bills') return lhead + lseg + partyBillsHtml(x.acc);
-    return lhead + lseg + `${chips}
-     <div class="card scroll ldesk" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
-     ${rows.map(({ e, bal }, i) => `<tr><td>${i + 1}</td><td>${e.load ? loadBtn(e.load) : ''}</td><td>${esc(e.date)}</td><td>${esc(ST.isBroker(x.acc, D) && !e.direct ? e.part.replace(/^(.* sold – .+?) [–-] (.+) – Karchu$/, '$1 → $2 – Karchu') : e.part.replace(' sold – ', ' sold to '))}${fTag(e.firm, e.date) ? ' ' + fTag(e.firm, e.date) : ''}${e.note ? `<br><span class="muted">${esc(e.note)}</span>` : ''}</td><td>${esc(e.lorry)}</td><td class="n">${e.qty ? num(e.qty) + (e.unit === 'bags' ? ' bags' : ' kg') : ''}</td><td class="n">${e.rate ? num(e.rate) : ''}</td><td class="n">${e.extra || ''}</td><td class="n">${e.jama ? inr(e.jama) : ''}</td><td class="n">${e.karchu ? inr(e.karchu) : ''}</td><td class="n">${Math.abs(bal) > 0.5 ? inr(Math.abs(bal)) + (bal > 0 ? ' Dr' : ' Cr') : 'Nil'}</td></tr>`).join('')}
-     </tbody></table></div>`;
-  }
-  const { all, shown } = partiesShown(LG, folio);
-  const dr = all.filter((x) => x.side === 'Dr'), cr = all.filter((x) => x.side === 'Cr');
-  const nil = all.length - dr.length - cr.length;
-  const ini = (t) => t.replace(/\(.*?\)/g, '').split(/[\s,.-]+/).filter((w) => /^[A-Za-z]/.test(w) && !/^(RI|TLD|KLR|of)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '•';
-  const sub = (acc) => [folio[acc] ? 'Folio ' + folio[acc] : '', ST.isBroker(acc, D) ? 'Broker' : ''].filter(Boolean).join(' · ') || '—';
-  const tabs = `<div class="utabs" role="group" aria-label="Show parties">${[['all', 'All', all.length], ['Dr', 'Karchu', dr.length], ['Cr', 'Jama', cr.length], ['Nil', 'Settled', nil]].map(([k, t, c]) => `<button class="${pside === k ? 'on' : ''}" aria-pressed="${pside === k}" data-act="pside" data-v="${k}">${t} ${c}</button>`).join('')}</div>`;
-  return `<div class="row" style="margin-bottom:12px"><h2>Parties</h2><span class="sp"></span>${downloads ? '<button class="ghost sm" data-act="partiespdf" id="ppdfbtn" title="Download a PDF of the parties in this list">⬇ PDF</button>' : ''}</div>
-    <div class="tint2"><div class="tint g"><span class="l">Owe us · Karchu</span><b class="bdr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</b></div><div class="tint r"><span class="l">We owe · Jama</span><b class="bcr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</b></div></div>
-    <input class="search" type="search" placeholder="Search name or folio" aria-label="Search parties" data-act="pfilter" value="${esc(pfilter)}">
-    ${pfirmSeg()}${tabs}
-    <div class="card list rows">${shown.length ? '' : '<p class="muted" style="padding:8px">No party matches.</p>'}${shown.map((x) => `<button class="rowbtn prow" data-act="party" data-a="${esc(x.acc)}"><span class="av">${esc(ini(x.acc))}</span><span class="sp"><b class="one">${esc(x.acc)}</b><span class="muted one">${esc(sub(x.acc))}</span></span><span class="n">${x.side === 'Nil' ? '<span class="muted">Nil</span>' : `<b class="${x.side === 'Dr' ? 'bdr' : 'bcr'}">${inr(x.balance)}</b><span class="muted sm">${x.side === 'Dr' ? 'Karchu · Dr' : 'Jama · Cr'}</span>`}</span></button>`).join('')}</div>`;
-}
 
 
 /* ---------- Folio numbers: the page of each party in the paper ledger book ---------- */
@@ -1119,7 +918,7 @@ async function saveName() {
     await db.rewrite(cols.flatMap((c) => holding(c, acc).map((id) => c + '/' + id)), (path, v) => { const c = path.split('/')[0]; return renamed(c, tidy(c, v), acc, name); });
     for (const c of cols) for (const id of holding(c, acc)) D[c][id] = renamed(c, D[c][id], acc, name);
     // Forms left half filled must not bring the old name back.
-    for (const f of [EN, M]) if (f) for (const k of ['broker', 'acc']) if (f[k] === acc) f[k] = name;
+    for (const f of [M]) if (f) for (const k of ['broker', 'acc']) if (f[k] === acc) f[k] = name;
     if (F) for (const x of F.sales.concat(F.purchases)) for (const k of ['acc', 'was']) if (x[k] === acc) x[k] = name;
     if (B) { B = renamed('bills', B, acc, name) || B; if (B.back === acc) B.back = name; }
     if (openParty === acc) openParty = name;
@@ -1150,18 +949,6 @@ async function saveFolio() {
 
 /* ---------- Trips ---------- */
 let tfilter = '';
-let tview = 'list';
-function viewTrips() {
-  const seg = `<div class="seg mini" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${[['list', 'List'], ['table', 'Table']].map(([k, t]) => `<button class="${tview === k ? 'on' : ''}" data-act="tview" data-v="${k}">${t}</button>`).join('')}</div>`;
-  if (tview === 'table') return `<div class="row" style="margin-bottom:10px"><h2>Trips</h2><span class="sp"></span>${seg}</div>${tripsTable()}`;
-  const br = brokerRates(), all = loadsSorted().slice().reverse();
-  const f = tfilter.toLowerCase().replace(/\s+/g, '');
-  const txt = (L) => [tHash(L.no), L.date, L.lorry, L.item, ...(L.sales || []).flatMap((x) => [x.acc, x.detail]), ...(L.purchases || []).map((x) => x.acc)].join(' ').toLowerCase().replace(/\s+/g, '');
-  const shown = all.filter((L) => !f || txt(L).includes(f));
-  return `<div class="row" style="margin-bottom:10px"><h2>Trips</h2><span class="sp"></span>${seg}</div><p class="muted" style="margin:0 0 10px">${shown.length === all.length ? tripsTxt(all) : 'Showing ' + tripsTxt(shown) + ' of ' + tripsTxt(all)}, newest first</p>
-    <input placeholder="Search trip #, party, lorry, item or date" data-act="tfilter" value="${esc(tfilter)}" style="margin-bottom:8px">
-    <div class="card list rows">${shown.map((L) => tripRow(L, br)).join('') || '<p class="muted">No trip matches.</p>'}</div>`;
-}
 
 /* ---------- Vehicles ---------- */
 let vfilter = '', openVeh = null;
@@ -1420,15 +1207,6 @@ function showBillCard(id) {
     `${nos.length ? `<div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="muted">${nos.length > 1 ? 'Trips' : 'Trip'}</span>${nos.map(loadBtn).join('')}</div>` : ''}${b.image ? `<button class="alt wide" style="margin-top:12px" data-act="viewbill" data-img="${esc(b.image)}">View bill photo</button>` : '<p class="muted" style="margin-top:10px">No photo</p>'}`,
     [`<button data-act="editbill" data-id="${esc(id)}">✎ Edit bill</button>`, known ? `data-act="logparty" data-v="bills" data-a="${esc(acc)}">Party bills ›` : '']);
 }
-function viewLog() {
-  const q = lfilter.trim().toLowerCase();
-  const all = Object.entries(D.log).map(([id, l]) => ({ ...l, id })).sort((a, b) => n(b.n) - n(a.n)), find = logFinder();
-  const rows = q ? all.filter((l) => [l.n, l.when, tripWord(logNos(l.where)), l.what, l.old, l.new].join(' ').toLowerCase().includes(q)) : all;
-  return `<div class="row" style="margin-bottom:6px"><h2>Change log</h2></div><p class="muted" style="margin:0 0 10px">Every change made in the books, newest first. Tap one to open it. ${rows.length === all.length ? all.length + ' changes' : 'Showing ' + rows.length + ' of ' + all.length}.</p>
-    <input placeholder="Search party, trip #, date or what changed" data-act="lfilter" value="${esc(lfilter)}" style="margin-bottom:8px">
-    <div class="card"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Trip / party</th><th>What changed</th><th>Old</th><th>New</th></tr></thead><tbody>
-    ${rows.map((l) => { const go = find(l), w = esc(tripWord(logNos(l.where))); return `<tr${go ? ` class="logrow" data-act="logopen" data-id="${esc(l.id)}"` : ''}><td data-l="#">${esc(l.n)}</td><td data-l="Date">${esc(l.when)}${l.at ? ' ' + esc(l.at) : ''}</td><td data-l="Trip / party">${go ? `<button type="button" class="loglink">${w} ›</button>` : w}</td><td data-l="What changed">${esc(tripWord(l.what))}</td><td data-l="Old">${esc(tripWord(l.old))}</td><td data-l="New">${esc(tripWord(l.new))}</td></tr>`; }).join('')}</tbody></table></div></div>`;
-}
 
 /* ---------- backup ---------- */
 async function downloadBackup() {
@@ -1439,79 +1217,7 @@ async function downloadBackup() {
   toast('Backup saved');
 }
 
-/* ---------- stock register (bill quantities only; trips without our sale bill left out) ---------- */
-let stItem = '';
-let stFirm = ''; // each GSTIN has its own stock: '' = both together, 'A' or 'H' = one firm, opening from zero
-function stockRows(withWaiting) {
-  const loads = D.loads, out = [];
-  const hasSale = (no) => { const L = loads[String(no)]; return !!(L && (L.sale_bills || []).length); };
-  // Bought into the godown: it is our stock from the day its bill is saved, sold or not.
-  const toGodown = (no, acc) => { const L = loads[String(no)]; return !!L && (L.purchases || []).some((x) => x.gd && x.acc === acc); };
-  for (const [id, b] of Object.entries(D.bills)) {
-    const links = (b.links || []).filter((l) => hasSale(l.load) || toGodown(l.load, l.acc));
-    if (!links.length || !n(b.qtl)) continue;
-    const L = loads[String(links[0].load)] || {};
-    out.push({ id, image: b.image || '', firm: HTC.firmOfBill(b, D), date: b.date, k: HTC.dkey(b.date), side: 'P', no: b.no, party: b.supplier || links[0].acc, qtl: n(b.qtl), item: L.item || '', trips: [...new Set(links.map((l) => l.load))].join(', ') });
-  }
-  for (const L of Object.values(loads)) for (const sb of (L.sale_bills || [])) {
-    if (!n(sb.qtl)) continue;
-    out.push({ firm: HTC.firmOfLoad(L), date: sb.date || L.date, k: HTC.dkey(sb.date || L.date), side: 'S', no: sb.no, party: sb.party || (L.sales || []).map((x) => x.acc).join(' + '), qtl: n(sb.qtl), item: L.item, trips: String(L.no) });
-  }
-  if (withWaiting) out.push(...waitingBuys().filter((w) => hasSale(w.load) || toGodown(w.load, w.party)));
-  return out.filter((r) => (!stItem || r.item === stItem) && (!stFirm || r.firm === stFirm)).sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : (a.side === 'P' ? -1 : 1));
-}
-// Purchases of a trip whose bill has not come yet (side W). Shown in the register to attach the bill, never counted in the stock.
-// A party whose bills already match all we bought (batch-wise bills, not tied to trips) has nothing to come.
-function waitingBuys() {
-  const done = billedSet(), by = new Map(), ok = {};
-  for (const p of purchaseLines()) {
-    const key = p.load + '|' + p.acc;
-    if (done.has(key) || (ok[p.acc] ??= !!partyBills(p.acc).ok)) continue;
-    const w = by.get(key);
-    if (w) { w.kg += n(p.kg); w.amount += HTC.lineValue(p); if (n(p.rate) !== w.rate) w.rate = 0; }
-    else by.set(key, { firm: p.firm, date: p.date, k: HTC.dkey(p.date), side: 'W', load: p.load, party: p.acc, lorry: p.lorry, item: p.item, kg: n(p.kg), rate: n(p.rate), amount: HTC.lineValue(p) });
-  }
-  return [...by.values()];
-}
-function stockDays(withWaiting) {
-  const days = []; let stock = 0;
-  for (const r of stockRows(withWaiting)) {
-    let d = days[days.length - 1];
-    if (!d || d.date !== r.date) { d = { date: r.date, open: stock, P: [], S: [], W: [], p: 0, s: 0 }; days.push(d); }
-    if (r.side === 'W') d.W.push(r);
-    else if (r.side === 'P') { d.P.push(r); d.p += r.qtl; stock += r.qtl; } else { d.S.push(r); d.s += r.qtl; stock -= r.qtl; }
-    d.close = stock;
-  }
-  return days;
-}
 const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function viewStock() {
-  const days = stockDays(true).reverse().filter((d) => !UI || UI.inMonth(d.date));
-  const items = [...new Set(Object.values(D.loads).map((L) => L.item))];
-  const tripBtn = (no) => `<button class="alt sm" data-act="openload" data-no="${esc(no)}">${esc(tRef(no))}</button>`;
-  const trips = (t) => String(t).split(', ').map(tripBtn).join(' ');
-  const line = (l1, l2, right) => `<div class="lrow"><span class="sp"><b>${l1}</b><span class="muted">${l2}</span></span><span class="row" style="gap:6px;justify-content:flex-end">${right}</span></div>`;
-  const buy = (r) => line(`${r.image ? '<span class="okc" role="img" aria-label="Bill attached">✓</span> ' : ''}${esc(r.party)}`, `Bill ${esc(r.no)} · ${q2(r.qtl)} q`,
-    (r.image ? `<button class="alt sm" data-act="viewbill" data-img="${esc(r.image)}">View bill</button>` : assets ? `<label class="btn alt sm" style="margin:0;display:inline-flex;align-items:center;color:var(--g);background:var(--g2)">Add photo<input type="file" accept="image/*" class="billup" data-id="${esc(r.id)}" hidden></label>` : '') + trips(r.trips));
-  const wait = (r) => line(esc(r.party), `${r.kg ? q2(r.kg / 100) + ' q in our books' : 'Weight pending'} · <span class="cr2">bill not attached</span>`, `<button class="sm" data-act="stbill" data-k="${esc(r.load + '|' + r.party)}">Attach bill</button>${tripBtn(r.load)}`);
-  const sale = (r) => line(esc(r.party), `Bill ${esc(r.no)} · ${q2(r.qtl)} q`, trips(r.trips));
-  return `<div class="row" style="margin-bottom:6px"><a class="btn ghost" href="#more" style="text-decoration:none">‹ More</a><span class="sp"></span>${downloads ? '<button class="alt" data-act="stockcsv">⬇ Download</button>' : ''}</div>
-   <h2>Stock register</h2><p class="muted" style="margin:4px 0 10px">Quantities in quintals from purchase bills and our sale bills only. A purchase counts in the stock once its bill is saved. ✓ means the bill photo is attached. Trips without our sale bill are left out, except stock bought into the godown. Newest first.</p>
-   ${HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px">${[['', 'Both firms'], ['A', 'Anjana'], ['H', 'Hanuman']].map(([k, t]) => `<button class="${stFirm === k ? 'on' : ''}" data-act="stfirm" data-v="${k}">${t}</button>`).join('')}</div>`}
-   <div class="seg" style="grid-template-columns:repeat(${items.length + 1},minmax(0,1fr))"><button class="${stItem === '' ? 'on' : ''}" data-act="stitem" data-v="">All</button>${items.map((i) => `<button class="${stItem === i ? 'on' : ''}" data-act="stitem" data-v="${esc(i)}">${esc(i)}</button>`).join('')}</div>
-   ${days.length ? days.map((d) => `<div class="card"><div class="row"><h3>${esc(d.date)}</h3><span class="sp"></span><span class="muted">Opening ${q2(d.open)} q</span></div>
-     ${d.P.length || d.W.length ? `<p style="margin:10px 0 0"><b>Purchase +${q2(d.p)} q</b></p>${d.P.map(buy).join('')}${d.W.map(wait).join('')}` : ''}
-     ${d.S.length ? `<p style="margin:10px 0 0"><b>Sale −${q2(d.s)} q</b></p>${d.S.map(sale).join('')}` : ''}
-     <p style="margin:8px 0 0;text-align:right"><b>Closing ${q2(d.close)} q</b></p></div>`).join('') : '<div class="card"><p class="muted">No bills yet.</p></div>'}`;
-}
-async function downloadStock() {
-  if (!downloads) return toast('Download is not available in this view');
-  const c = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const lines = [['Date', 'Firm', 'Opening stock (qtl)', 'Purchase (qtl)', 'Purchase bill no. – party', 'Sale (qtl)', 'Sale bill no. – party', 'Closing stock (qtl)'].map(c).join(',')];
-  for (const d of stockDays()) lines.push([d.date, HTC.oneFirm ? FNAME.A : [...new Set(d.P.concat(d.S).map((r) => FNAME[r.firm]))].join(' + '), q2(d.open), d.p ? q2(d.p) : '', d.P.map((r) => r.no + ' – ' + r.party).join('; '), d.s ? q2(d.s) : '', d.S.map((r) => r.no + ' – ' + r.party).join('; '), q2(d.close)].map(c).join(','));
-  await downloads.save({ filename: `${stFirm === 'H' ? 'Hanuman' : 'Anjana'} Stock register${stItem ? ' ' + stItem : ''} ${TODAY}.csv`, data: new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }) });
-  toast('Stock register saved');
-}
 
 /* ---------- godown (More › Godown): what lies in our godown, day by day ---------- */
 // Filled by itself from trip lines marked "Godown" (`gd` on a purchase = unloaded there, on a sale = loaded from there).
@@ -1534,7 +1240,6 @@ function floorHtml(item, kg, broker, rate) {
   const p = HTC.godownFloor(D.loads, GD, item, brokerRates(), kg, broker); if (!p) return '<br>Lowest selling rate: not known until the buying rate is entered.';
   return `<br>Lowest selling rate <b>${rq(p.rate)}/q</b> (${floorParts(p)})${rate && rate < p.rate - 0.5 ? `<br><b class="dr">At ₹${num(rate)} you lose about ${rq(p.rate - rate)} on every quintal.</b>` : ''}`;
 }
-const entryFloorHtml = () => (EN.gd && EN.side === 'karchu' ? `<div class="doubt">${floorHtml(EN.item, gNum(EN.kg), EN.broker, gNum(EN.rate)).slice(4)}</div>` : '');
 const gdDesc = (e) => (e.side === 'exp' ? [e.date, 'Godown expense', e.kind, inr(e.amount)].concat(e.note || []).join(', ') : [e.date, e.note || GSIDE[e.side], e.item, (e.side === 'in' ? '+' : '−') + num(e.kg) + ' kg'].concat(e.bags ? num(e.bags) + ' bags' : [], e.rate ? '@' + e.rate : []).join(', '));
 // Direct or godown, on every purchase and sale line. act/attrs say which form the tap belongs to.
 const gdSeg = (sale, on, act, attrs = '') => `<label>${sale ? 'Stock from' : 'Unloaded at'}</label><div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">${[['', sale ? 'Direct from mill' : 'Direct to buyer'], ['1', 'Our godown']].map(([v, t]) => `<button type="button" class="${!!v === !!on ? 'on' : ''}" data-act="${act}" ${attrs} data-v="${v}">${t}</button>`).join('')}</div>`;
@@ -1643,19 +1348,6 @@ function daySheetEntry(e) {
     ${e.load ? `<span class="dsm">${e.extra ? `<span>${esc(e.extra)}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
   return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
 }
-function viewDaySheet() {
-  const by = dayEntries(), days = Object.keys(by).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b)));
-  const d = dsDate || (by[TODAY] ? TODAY : days[days.length - 1] || TODAY), k = HTC.dkey(d), E = by[d] || [];
-  const prev = days.filter((x) => HTC.dkey(x) < k).pop(), next = days.find((x) => HTC.dkey(x) > k);
-  const day = new Date(toIso(d) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
-  // Adds the rounded amounts, so the total always matches the figures shown on the page.
-  const tot = (side) => E.reduce((t, e) => t + (e.side === side && !(e.load && !(e.kg && e.rate)) ? Math.round(n(e.amount)) : 0), 0);
-  const step = (to, t, l) => `<button class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
-  return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="gomore">← More</button></div><h2 style="margin-bottom:10px">Day sheet</h2>
-    <div class="row dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(toIso(d))}">${step(next, '›', 'Later day')}</div>
-    <div class="dspage"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm">${esc(day)} <b>${esc(d)}</b></span><b class="dsa dsk">Karchu</b></div>${E.map(daySheetEntry).join('') || '<div class="dse"><span class="dsm muted">Nothing written on this day.</span></div>'}
-    <div class="dse dstot"><b class="dsa dsj">${dsAmt(tot('Jama')) || '0'}</b><b class="dsm">Total</b><b class="dsa dsk">${dsAmt(tot('Karchu')) || '0'}</b></div></div>`;
-}
 
 /* ---------- render + events ---------- */
 function fitKpis() {
@@ -1665,7 +1357,7 @@ addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
   const seen = VIEW && h === 'add' ? 'parties' : h;
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash']), ...(UI ? UI.tabs : [])].includes(seen) ? seen : 'pending'; // #dashboard is now part of Home
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash']), ...UI.tabs].includes(seen) ? seen : 'pending'; // an old link to a page that is gone opens Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -1675,11 +1367,10 @@ function render() {
   if (FO && (FO.br || FO.nm || tab !== 'pending') && !(tab === 'parties' && openParty === FO.acc)) FO = null;
   if (tab !== 'godown') GF = null;
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO && !GF) busy = false;
-  const back = ['bills', 'log'].includes(tab) && !(tab === 'bills' && B) ? '<div class="row" style="margin-bottom:6px"><button class="ghost" data-act="gomore">← More</button></div>' : '';
-  const page = () => (tab === 'more' ? viewMore() : tab === 'stock' ? viewStock() : tab === 'godown' ? viewGodown() : tab === 'pending' ? (() => { const h = homeTop(); return `<div class="homecols"><div>${h.net}${viewPending()}</div><div>${h.rec}</div></div>`; })() : tab === 'dash' ? viewDashPage() : tab === 'adash' ? viewFirmDash() : tab === 'add' ? viewAdd() : tab === 'bills' ? viewBills() : tab === 'parties' ? viewParties() : tab === 'trips' ? viewTrips() : tab === 'vehicles' ? viewVehicles() : tab === 'log' ? viewLog() : tab === 'payments' ? viewPayments() : tab === 'daysheet' ? viewDaySheet() : viewDash());
-  $('#view').innerHTML = UI ? UI.page(tab, page) : back + page();
-  if (UI) UI.after(tab);
-  addPickers();
+  // The new screens draw most pages; these come from here.
+  $('#view').innerHTML = UI.page(tab, () => (tab === 'godown' ? viewGodown() : tab === 'bills' ? viewBills() : viewVehicles()));
+  UI.after(tab);
+  UI.pickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
   lastTab = tab; countPage();
   fitKpis();
@@ -1690,9 +1381,8 @@ const FILTERS = { plfilter: (v) => plfilter = v, dfilter: (v) => dfilter = v, lf
 function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (let i = 0; i < p.length - 1; i++) o = o[isNaN(p[i]) ? p[i] : +p[i]]; o[p[p.length - 1]] = v; }
 document.addEventListener('input', (ev) => {
   const t = ev.target;
-  if (t.tagName === 'INPUT' && (t.dataset.e === 'lorry' || t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
+  if (t.tagName === 'INPUT' && (t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
-  else if (t.dataset.e && EN) { EN[t.dataset.e] = t.type === 'date' ? fromIso(t.value) : t.value; if ($('#gdmin')) $('#gdmin').innerHTML = entryFloorHtml(); }
   else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; if ($('#msplit')) $('#msplit').innerHTML = splitLeftHtml(); } // changed after checking: check again, so the balance shown is never old
   else if (t.dataset.g && GF) { GF[t.dataset.g] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#gdreview'); if (rv) rv.innerHTML = ''; }
   else if (t.dataset.fo && FO) FO.val = t.value;
@@ -1701,7 +1391,7 @@ document.addEventListener('input', (ev) => {
   else if (t.dataset.act in FILTERS) { FILTERS[t.dataset.act](t.value); const pos = t.selectionStart; render(); const i = $(`[data-act=${t.dataset.act}]`); i.focus(); i.setSelectionRange(pos, pos); }
 });
 // The firm buttons follow the date, party and trip as they are typed. Only this box is redrawn, so the tap or typing is not lost.
-function firmBox() { const x = $('#firmbox'); if (x) x.innerHTML = tab === 'bills' ? (B ? billFirmHtml() : '') : mode === 'load' ? (F ? loadFirmHtml(F) : '') : mode === 'money' ? (M ? moneyFirmHtml() : '') : EN ? entryFirmHtml() : ''; }
+function firmBox() { const x = $('#firmbox'); if (x) x.innerHTML = tab === 'bills' ? (B ? billFirmHtml() : '') : mode === 'load' ? (F ? loadFirmHtml(F) : '') : ''; }
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.classList && t.classList.contains('accpick')) { const inp = t.previousElementSibling; if (inp && t.value) { inp.value = t.value; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } t.value = ''; return; }
@@ -1716,44 +1406,29 @@ document.addEventListener('change', (ev) => {
   if (t.dataset.act === 'ptrips') { ptrips = +t.value; render(); }
   if (t.classList && t.classList.contains('billup')) { const f = t.files[0]; if (f) uploadBillPhoto(t.dataset.id, f); }
   if (t.classList && t.classList.contains('billfile')) { billFile = t.files[0] || null; const st = $('#billst'); if (st) st.textContent = billFile ? 'Photo chosen: ' + (billFile.name || 'photo') + (assets ? ' (will be saved with the bill)' : '') : ''; }
-  if (t.dataset.act === 'ejoin' && EN) EN.join = t.checked;
-  if (EN && (t.dataset.e === 'lorry' || t.dataset.e === 'date') && $('#ejoinbox')) $('#ejoinbox').innerHTML = joinHtml(); // not a full render: that would swallow the tap that left the box
-  if (t.dataset.f === 'date' || t.dataset.e === 'date' || t.dataset.e === 'lorry' || t.dataset.b === 'date' || t.dataset.act === 'ejoin' || ['date', 'acc', 'party'].includes(t.dataset.m)) firmBox();
+  if (t.dataset.f === 'date' || t.dataset.b === 'date' || ['date', 'acc', 'party'].includes(t.dataset.m)) firmBox();
   if (t.dataset.act === 'blink' && B) { const [load, acc] = t.dataset.k.split('|'); B.links = B.links.filter((l) => !(String(l.load) === load && l.acc === acc)); if (t.checked) B.links.push({ load: +load, acc }); firmBox(); }
 });
 document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
   const a = b.dataset.act;
   if (VIEW && EDITS.has(a)) return;
-  if (a === 'mpick') { if (M) { M.broker = b.dataset.v; M.party = ''; } render(); return; }
   if (a === 'nbopen') { NB = { on: b.dataset.v, name: '', rate: '' }; render(); $('#nbname')?.focus(); return; }
   if (a === 'nbcancel') { NB = null; render(); return; }
-  if (a === 'gopside') { pfirm = ''; pside = b.dataset.v; openParty = null; return; } // the link itself opens Parties
   if (a === 'pfirm') { pfirm = b.dataset.v; render(); return; }
-  if (a === 'billfirm') { bfirmf = b.dataset.v; render(); return; }
-  if (a === 'stfirm') { stFirm = b.dataset.v; render(); return; }
-  if (a === 'stitem') { stItem = b.dataset.v; render(); return; }
   if (a === 'signout') { ev.preventDefault(); await api.signOut(); return; }
   if (a === 'backup') { ev.preventDefault(); await downloadBackup(); return; }
   if (a === 'gdcsv') { await downloadGodown(); return; }
-  if (a === 'stockcsv') { ev.preventDefault(); await downloadStock(); return; }
   try {
     if (a === 'fill') await fillPending(+b.dataset.i);
-    else if (a === 'mode') { mode = b.dataset.m; render(); }
     else if (a === 'rmbill') { B.askRemove = true; render(); }
     else if (a === 'rmbill2') removeBill().catch((e) => toast('Could not remove: ' + (e.message || e)));
-    else if (a === 'bview') { bview = b.dataset.v; render(); }
-    else if (a === 'gopbills') { backParty = b.dataset.a; ltab = 'bills'; location.hash = '#parties'; }
-    else if (a === 'tview') { tview = b.dataset.v; render(); }
-    else if (a === 'pside') { pside = b.dataset.v; render(); }
-    else if (a === 'psub') { psub = b.dataset.v; render(); }
+    else if (a === 'gopbills') { backParty = b.dataset.a; ltab = 'bills'; pfirm = 'A'; location.hash = '#parties'; }
     else if (a === 'payside') { payside = b.dataset.v; render(); }
     else if (a === 'payedit') showPayEdit(b.dataset.id);
-    else if (a === 'gomore') location.hash = '#more';
     else if (a === 'paymode') { paymode = paymode === b.dataset.v ? 'all' : b.dataset.v; render(); } // tap again to show both
-    else if (a === 'lfirm' || a === 'efirm' || a === 'bfirm' || a === 'mfirm') { const o = { lfirm: F, efirm: EN, bfirm: B, mfirm: M }[a]; if (o) o.firm = b.dataset.v; for (const q of ['#review', '#ereview', '#mreview']) if ($(q)) $(q).innerHTML = ''; firmBox(); } // changed after checking: check again
+    else if (a === 'lfirm' || a === 'bfirm' || a === 'mfirm') { const o = { lfirm: F, bfirm: B, mfirm: M }[a]; if (o) o.firm = b.dataset.v; for (const q of ['#review', '#mreview']) if ($(q)) $(q).innerHTML = ''; firmBox(); } // changed after checking: check again
     else if (a === 'pefirm') { const w = $('#pe-firm'); w.dataset.v = b.dataset.v; w.dataset.set = '1'; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
-    else if (a === 'mmode') { if (M) M.mode = b.dataset.v; render(); }
     else if (a === 'pecat') { const w = $('#pe-cat'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); $('#pe-mode').hidden = b.dataset.v !== 'pay'; }
     else if (a === 'peside') { const w = $('#pe-side'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'pemode') { const w = $('#pe-mode'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
@@ -1765,10 +1440,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'adfirm') { adFirm = b.dataset.v; render(); }
     else if (a === 'adparty') { backParty = b.dataset.a; ltab = 'entries'; location.hash = '#parties'; }
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
-    else if (a === 'epick') { EN[b.dataset.k] = b.dataset.v; if (b.dataset.k === 'broker') EN.party = EN.to = ''; if (b.dataset.k === 'side') EN.gd = ''; render(); }
     else if (a === 'nbsave') { b.disabled = true; try { await saveBroker(); } finally { b.disabled = false; } }
-    else if (a === 'reventry') reviewEntry();
-    else if (a === 'saveentry') { b.disabled = true; await saveEntry(); }
     else if (a === 'addline') { F[b.dataset.side].push(b.dataset.side === 'sales' ? { acc: '', detail: '', kg: '', rate: '' } : { acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }); render(); }
     else if (a === 'lpick') { setLineBroker(b.dataset.side, F[b.dataset.side][+b.dataset.i], b.dataset.v); render(); }
     else if (a === 'rmline') { NB = null; F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
@@ -1783,13 +1455,14 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); F.purchases = (F.purchases || []).map((x) => ({ ...x, was: x.acc })); NB = null; mode = 'load'; location.hash = '#add'; render(); }
     else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
     else if (a === 'editbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
-    else if (a === 'stbill') { // from the stock register: the bill form filled from our books, tied to that trip
-      const w = waitingBuys().find((x) => x.load + '|' + x.party === b.dataset.k); if (!w) return render();
-      billFile = null; bfilter = ''; B = { ...blankBill(), date: w.date, supplier: w.party, vehicle: w.lorry || '', qtl: w.kg ? w.kg / 100 : '', rate: w.rate || '', amount: Math.round(w.amount) || '', links: [{ load: w.load, acc: w.party }], fromBooks: true, toStock: true };
-      location.hash = '#bills'; render(); window.scrollTo(0, 0);
+    else if (a === 'tripbill') { // from the trip: the bill form filled from our books, tied to that purchase
+      const [no, acc] = b.dataset.k.split('|'), L = D.loads[no], xs = ((L && L.purchases) || []).filter((x) => x.acc === acc); if (!xs.length) return render();
+      const kg = xs.reduce((t, x) => t + n(x.kg), 0), one = xs.every((x) => n(x.rate) === n(xs[0].rate));
+      billFile = null; bfilter = ''; B = { ...blankBill(), date: xs[0].date || L.date, supplier: acc, vehicle: L.lorry || '', qtl: kg ? kg / 100 : '', rate: one ? xs[0].rate || '' : '', amount: Math.round(xs.reduce((t, x) => t + HTC.lineValue(x), 0)) || '', links: [{ load: L.no, acc }], fromBooks: true, trip: L.no };
+      document.querySelector('.loadview')?.remove(); location.hash = '#bills'; render(); window.scrollTo(0, 0);
     }
     else if (a === 'viewbill') showBill(b.dataset.img);
-    else if (a === 'cancelbill') { const back = B && B.back, toStock = B && B.toStock; billFile = null; B = null; busy = false; if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (toStock) location.hash = '#stock'; render(); }
+    else if (a === 'cancelbill') { const back = B && B.back, trip = B && B.trip; billFile = null; B = null; busy = false; if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (trip) toTrip(trip); render(); }
     else if (a === 'savebill') { b.disabled = true; try { await saveBill(); } finally { b.disabled = false; } }
     else if (a === 'party') { openParty = b.dataset.a; psub = ''; ltab = 'entries'; render(); window.scrollTo(0, 0); }
     else if (a === 'ltab') { ltab = b.dataset.v; render(); }
@@ -1801,9 +1474,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'nmsave') { b.disabled = true; try { await saveName(); } finally { b.disabled = false; } }
     else if (a === 'focancel') { FO = null; render(); }
     else if (a === 'fosave') await saveFolio();
-    else if (a === 'back') { openParty = null; render(); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
-    else if (a === 'gdadd') { mode = 'entry'; EN = { ...blankEntry(), side: b.dataset.v, item: gdItem || 'Nukalu', gd: '1' }; location.hash = '#add'; }
+    else if (a === 'gdadd') { mode = 'entry'; EN = { side: b.dataset.v, item: gdItem || 'Nukalu', gd: '1' }; location.hash = '#add'; }
     else if (a === 'gdnew') { GF = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), side: b.dataset.v, date: TODAY, item: gdItem || 'Nukalu', kg: '', bags: '', rate: '', kind: GEXP[0], amount: '', note: '' }; render(); window.scrollTo(0, 0); }
     else if (a === 'gdedit') { const e = GD[b.dataset.id]; if (!e) return; GF = { ...e, id: b.dataset.id, rate: e.rate || '', bags: e.bags || '' }; render(); window.scrollTo(0, 0); }
     else if (a === 'gdside') { GF.side = b.dataset.v; render(); }
@@ -1819,7 +1491,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();
     else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, pfirm), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`]);
-    else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, (bfirmf ? FNAME[bfirmf] + ' only, ' : '') + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), bfirmf), `Purchase bills to come${bfirmf ? ' ' + FSHORT[bfirmf] : ''} - ${TODAY}.pdf`]);
+    else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, FNAME.A + ' only, ' + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), 'A'), `Purchase bills to come Anjana - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }
     else if (a === 'sbok') { b.disabled = true; await sbOk(b.dataset.no, JSON.parse(b.dataset.bills)); toast('Marked OK'); render(); }
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
@@ -1829,24 +1501,24 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });
-addEventListener('hashchange', () => { document.querySelector('.loadview')?.remove(); openParty = backParty; backParty = null; openVeh = null; render(); window.scrollTo(0, location.hash === '#log' ? logY : 0); if (logLeft) logLeft = false; else logY = 0; });
+addEventListener('hashchange', () => { document.querySelector('.loadview')?.remove(); openParty = backParty; backParty = null; openVeh = null; render(); if (backTrip) { const no = backTrip; backTrip = null; showLoad(no); } window.scrollTo(0, location.hash === '#log' ? logY : 0); if (logLeft) logLeft = false; else logY = 0; });
 
 
 // Phone view of wide tables: label each cell with its column name.
 new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
 
 /* ---------- the new screens ---------- */
-// new.js draws them with the books, the forms and the saving code of this file, so both versions always save the same way.
-if (window.LekkaNew) UI = window.LekkaNew({
-  api, db, VIEW, opensHtml, D, $, esc, inr, num, toIso, fromIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
-  toast, addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tNo, tRef, tHash, tripsTxt, logNos, tripWord, logFinder,
-  firmBal, balTxt, guessFirm, fTag, firmSeg, gstWarn, inMode, catOf, modeOf, splitParts, splitText, oldKind, amtIn, folioOf, q1, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
-  cleanLoad, saveLoad, deleteTrip, lineGap, brokBad, extraBad, blankLoad, blankMoney, saveMoney, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
+// new.js draws them with the books, the forms and the saving code of this file, so there is one place that saves.
+UI = window.LekkaNew({
+  api, db, VIEW, opensHtml, STARTED, plural, D, $, esc, inr, num, toIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
+  addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
+  firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
+  cleanLoad, saveLoad, deleteTrip, blankLoad, blankMoney, saveMoney, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
   get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },
   get mode() { return mode; }, set mode(v) { mode = v; }, get busy() { return busy; }, set busy(v) { busy = v; }, get tab() { return tab; }, get B() { return B; }, get FO() { return FO; }, get SB() { return SB; }, get GD() { return GD; },
   get openParty() { return openParty; }, set openParty(v) { openParty = v; }, get openVeh() { return openVeh; }, set openVeh(v) { openVeh = v; }, get ltab() { return ltab; }, set ltab(v) { ltab = v; }, get psub() { return psub; }, set psub(v) { psub = v; },
-  get pside() { return pside; }, set pside(v) { pside = v; }, get pfirm() { return pfirm; }, set pfirm(v) { pfirm = v; }, partyLedgers, openLedger, pfirmSeg, pdfName, get pfilter() { return pfilter; }, set pfilter(v) { pfilter = v; }, get tfilter() { return tfilter; }, set tfilter(v) { tfilter = v; }, get lfilter() { return lfilter; }, get dsDate() { return dsDate; }, set dsDate(v) { dsDate = v; }, get tview() { return tview; },
+  get pside() { return pside; }, set pside(v) { pside = v; }, get pfirm() { return pfirm; }, set pfirm(v) { pfirm = v; }, partyLedgers, openLedger, pfirmSeg, pdfName, get pfilter() { return pfilter; }, set pfilter(v) { pfilter = v; }, get tfilter() { return tfilter; }, set tfilter(v) { tfilter = v; }, get lfilter() { return lfilter; }, get dsDate() { return dsDate; }, set dsDate(v) { dsDate = v; },
 });
 
 /* ---------- start: listen to the database ---------- */

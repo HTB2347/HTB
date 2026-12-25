@@ -1,4 +1,4 @@
-/* Anjana Lekka – the new screens (new.html). Loads after style.css and changes only how things look:
+/* Anjana Lekka – the new screens (index.html). Loads after style.css and changes only how things look:
    one typeface, nothing under 13px, buttons at least 44px, green = they owe us, red = we owe, orange = waiting. */
 @font-face{font-family:"Anek Telugu";src:url(fonts/anek-telugu.woff2) format("woff2");font-weight:400 700;font-display:swap;ascent-override:105%;descent-override:45%} /* moved down a little, so words sit in the middle of a button */
 :root{--bg:light-dark(#fff,#171112);--paper:light-dark(#fff,#171112);--ink:light-dark(#211617,#f4ecea);--mute:light-dark(#6a5b5b,#b7a6a4);--line:light-dark(#e7dedd,#3a2c2d);--line2:light-dark(#efe8e7,#302425);--s2:light-dark(#f7f2f0,#221a1b);--g2:light-dark(#fbf3e2,#2a1f1a);--g:light-dark(#560e19,#e9b850);--on:light-dark(#fff,#2a1206);--gold:#e9b850;--ok:light-dark(#17633f,#83cfa3);--bad:light-dark(#a92a20,#f59c90);--wait:light-dark(#8a4b00,#f0b866);--waitbg:light-dark(#fff3dc,#33250f);--head:58px}
@@ -98,7 +98,6 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 .tabs .badge{font-size:13px!important;background:var(--wait);color:var(--bg)}
 .gate h1{font-size:30px}
 /* old pages inside the new frame: their own "back to More" links are not needed */
-#view .row:has(>[data-act=gomore]:only-child),#view [data-act=gomore]{display:none}
 .col{max-width:760px;margin:auto}.col.reads{max-width:none}
 @media(max-width:899px){.wideold{overflow-x:clip}}
 #view [data-act=vback],.pane [data-act=closeload],#view .btn[href="#more"],#view .oldh h2:first-of-type{display:none}
@@ -127,3 +126,4 @@ main{padding:4px 28px 28px}
 .dspage.mini{max-width:none}
 .tiles{grid-template-columns:repeat(4,1fr)}
 }
+.gdline small{display:block;color:var(--mute);font-size:14px}
