@@ -270,14 +270,14 @@ window.LekkaNew = (X) => {
   // Parties behind the brokers, with what each one owes, so a search finds them too.
   function behind(LG) { const out = []; for (const b of X.brokers()) { const by = new Map(); for (const e of (LG[b] || { rows: [] }).rows) { const k = ST.secKey(b, D, e); by.set(k, (by.get(k) || 0) + e.karchu - e.jama); } for (const [k, v] of by) out.push({ b, k, v }); } return out; }
   function partiesHtml() {
-    const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
-    if (wide.matches && !LG[X.openParty]) X.openParty = Object.values(LG).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance)).map((x) => x.acc)[0] || null;
-    const open = X.openParty && LG[X.openParty];
+    const LG = X.partyLedgers(), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
+    if (wide.matches && !X.openLedger(LG)) X.openParty = Object.values(LG).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance)).map((x) => x.acc)[0] || null;
+    const open = X.openParty && X.openLedger(LG);
     if (open && !wide.matches) return partyHtml(open);
     const { all, shown } = X.partiesShown(LG, folio), q = squash(X.pfilter), sums = (s) => all.filter((x) => x.side === s).reduce((t, x) => t + x.balance, 0);
     const subs = q ? behind(LG).filter((s) => squash(s.k).includes(q)) : [];
     const list = `<input type="search" data-act="pfilter" aria-label="Search parties" placeholder="Name of mill, buyer or folio" value="${esc(X.pfilter)}">
-      <div class="chips2 sides">${[['all', 'All'], ['Dr', `They owe us<small>${inr(sums('Dr'))}</small>`], ['Cr', `We owe<small>${inr(sums('Cr'))}</small>`], ['Nil', 'Settled']].map(([k, t]) => chip('side', k, t, X.pside === k)).join('')}</div>
+      ${X.pfirmSeg()}<div class="chips2 sides">${[['all', 'All'], ['Dr', `They owe us<small>${inr(sums('Dr'))}</small>`], ['Cr', `We owe<small>${inr(sums('Cr'))}</small>`], ['Nil', 'Settled']].map(([k, t]) => chip('side', k, t, X.pside === k)).join('')}</div>
       <div class="lines">${subs.map((s) => `<button type="button" class="ln" data-n="sub" data-v="${esc(JSON.stringify([s.b, s.k]))}"><span><b>${esc(title(s.k))}</b><small>through ${esc(s.b)}</small></span><span class="amt ${colour(s.v)}">${Math.abs(s.v) > 0.5 ? inr(Math.abs(s.v)) : 'Nil'}<small>${owes(s.v)}</small></span></button>`).join('')}
       ${shown.map((x) => `<button type="button" class="ln ${open && open.acc === x.acc ? 'sel' : ''}" data-act="party" data-a="${esc(x.acc)}"><span><b>${esc(x.acc)}</b><small>${esc([ST.isBroker(x.acc, D) ? `Broker, ₹${n(X.brokerRates()[x.acc])}/q` : '', folio[x.acc] ? 'Folio ' + folio[x.acc] : 'No folio'].filter(Boolean).join(' · '))}</small></span><span class="amt ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${x.side === 'Nil' ? 'Nil' : inr(x.balance)}<small>${x.side === 'Dr' ? 'They owe us' : x.side === 'Cr' ? 'We owe them' : 'Settled'}</small></span></button>`).join('') || (subs.length ? '' : '<p class="muted">No party matches that.</p>')}</div>
       <button type="button" class="ghost wide" data-act="partiespdf" id="ppdfbtn">⬇ PDF</button>`;
@@ -293,18 +293,19 @@ window.LekkaNew = (X) => {
       if (keys.length > 1) chips = `<div class="chips2 subs">${chip('psub', '', 'All', !X.psub)}${keys.map((k) => { const b = rows.filter((r) => r.k === k).reduce((t, r) => t + r.e.karchu - r.e.jama, 0); return chip('psub', k, `${esc(title(k))}<small>${Math.abs(b) > 0.5 ? inr(Math.abs(b)) : 'Nil'}</small>`, X.psub === k); }).join('')}</div>`;
       if (X.psub) rows = rows.filter((r) => r.k === X.psub);
     }
+    const two = !HTC.oneFirm && new Set(x.rows.map((e) => e.firm)).size > 1;
     let run = 0; for (const r of rows) { run += r.e.karchu - r.e.jama; r.bal = run; }
     const key = broker ? X.psub : '', H = X.firmBal(x.acc, 'H', key), A = X.firmBal(x.acc, 'A', key), folio = X.folioOf(x.acc);
     const line = ({ e, bal }) => { const lorry = !!e.load, amt = e.karchu || e.jama;
-      return `<${lorry ? `button type="button" data-act="openload" data-no="${esc(e.load)}"` : 'div'} class="ln"><span><b>${esc(e.part.replace(/ – (Karchu|Jama)$/, '').replace(' sold – ', ' sold to '))}</b><small>${esc([nice(e.date), e.qty ? `${num(e.qty)} ${e.unit === 'bags' ? 'bags' : 'kg'} × ₹${num(e.rate)}` : '', X.vehFmt(e.lorry), lorry ? X.tRef(e.load) : ''].filter(Boolean).join(' · '))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}<small>${Math.abs(bal) > 0.5 ? `Balance ${inr(Math.abs(bal))}, ${bal > 0 ? 'they owe us' : 'we owe them'}` : 'Balance nil'}</small></span><span class="amt">${amt ? inr(amt) : '–'}<small>${e.karchu ? 'Karchu' : e.jama ? 'Jama' : 'weight to come'}</small></span></${lorry ? 'button' : 'div'}>`; };
-    const bills = X.partyBills(x.acc), due = bills.buys.length || bills.bills.length;
+      return `<${lorry ? `button type="button" data-act="openload" data-no="${esc(e.load)}"` : 'div'} class="ln"><span><b>${esc(e.part.replace(/ – (Karchu|Jama)$/, '').replace(' sold – ', ' sold to '))}</b><small>${esc([nice(e.date), e.qty ? `${num(e.qty)} ${e.unit === 'bags' ? 'bags' : 'kg'} × ₹${num(e.rate)}` : '', X.vehFmt(e.lorry), lorry ? X.tRef(e.load) : '', two ? X.FSHORT[e.firm] : ''].filter(Boolean).join(' · '))}</small>${e.note ? `<small>${esc(e.note)}</small>` : ''}<small>${Math.abs(bal) > 0.5 ? `Balance ${inr(Math.abs(bal))}, ${bal > 0 ? 'they owe us' : 'we owe them'}` : 'Balance nil'}</small></span><span class="amt">${amt ? inr(amt) : '–'}<small>${e.karchu ? 'Karchu' : e.jama ? 'Jama' : 'weight to come'}</small></span></${lorry ? 'button' : 'div'}>`; };
+    const bills = X.partyBills(x.acc, X.pfirm), due = bills.buys.length || bills.bills.length;
     const detail = X.FO ? `<div class="foedit">${X.FO.nm ? X.nameForm(x.acc) : X.FO.br ? X.brokForm(x.acc) : X.folioForm(x.acc)}</div>` : `<div class="details"><button type="button" class="ghost" data-act="foedit" data-a="${esc(x.acc)}">${folio ? 'Change folio ' + esc(folio) : 'Add folio'}</button><button type="button" class="ghost" data-act="nmedit" data-a="${esc(x.acc)}">Edit name</button></div>`;
-    return `${wide.matches ? `<h2>${esc(x.acc)}</h2>` : ''}<p class="muted" style="margin:0">${owes(run)}${X.psub && broker ? ' · ' + esc(title(X.psub)) : ''}</p><p class="bigbal ${colour(run)}">${Math.abs(run) > 0.5 ? inr(Math.abs(run)) : 'Nil'}</p>
-      ${HTC.oneFirm || (Math.abs(H) < 0.5 && Math.abs(A) < 0.5) ? '' : `<p class="muted hint">Anjana: ${X.balTxt(A)}<br>Hanuman (old): ${X.balTxt(H)}</p>`}
-      <div class="acts"><button type="button" data-n="pay" data-v="Received">Received</button><button type="button" data-n="pay" data-v="Paid">Paid</button><button type="button" class="alt" data-act="ledgerpdf" id="pdfbtn">Statement PDF</button></div>
+    return `${wide.matches ? `<h2>${esc(x.acc)}</h2>` : X.pfirmSeg()}<p class="muted" style="margin:0">${owes(run)}${X.pfirm ? ` · ${X.FSHORT[X.pfirm]} only` : ''}${X.psub && broker ? ' · ' + esc(title(X.psub)) : ''}</p><p class="bigbal ${colour(run)}">${Math.abs(run) > 0.5 ? inr(Math.abs(run)) : 'Nil'}</p>
+      ${HTC.oneFirm || X.pfirm || (Math.abs(H) < 0.5 && Math.abs(A) < 0.5) ? '' : `<p class="muted hint">Anjana: ${X.balTxt(A)}<br>Hanuman (old): ${X.balTxt(H)}</p>`}
+      <div class="acts"><button type="button" data-n="pay" data-v="Received">Received</button><button type="button" data-n="pay" data-v="Paid">Paid</button><button type="button" class="alt" data-act="ledgerpdf" id="pdfbtn">${X.pdfName()}</button></div>
       ${broker && !X.FO ? `<div class="brokline"><span>Brokerage <b>₹${n(X.brokerRates()[x.acc])}</b> per quintal</span><button type="button" class="ghost" data-act="bredit" data-a="${esc(x.acc)}">Change</button></div>` : ''}${detail}
       ${chips}${due ? `<div class="chips2 tabs2">${chip('ltab', 'entries', 'Entries', X.ltab !== 'bills')}${chip('ltab', 'bills', 'Purchase bills', X.ltab === 'bills')}</div>` : ''}
-      ${X.ltab === 'bills' && due ? X.partyBillsHtml(x.acc) : `<div class="lines">${rows.slice(-shownRows).reverse().map(line).join('') || '<p class="muted">No entries yet.</p>'}</div>${rows.length > shownRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}`}`;
+      ${X.ltab === 'bills' && due ? X.partyBillsHtml(x.acc) : `<div class="lines">${rows.slice(-shownRows).reverse().map(line).join('') || `<p class="muted">No ${X.pfirm ? X.FSHORT[X.pfirm] + ' ' : ''}entries yet.</p>`}</div>${rows.length > shownRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}`}`;
   }
 
   /* ---------- Day book page, with ticks against the paper book ---------- */
@@ -407,7 +408,7 @@ window.LekkaNew = (X) => {
     openSheet({ title: 'Search', hint: 'Party, lorry or trip number', items: [
       ...Object.values(LG).map((x) => ({ v: ['p', x.acc], t: x.acc, s: bal(x.karchu - x.jama) })), ...behind(LG).map((s) => ({ v: ['s', s.b, s.k], t: title(s.k), s: `through ${s.b} · ${bal(s.v)}` })),
       ...topLorries().map((v) => ({ v: ['v', v], t: X.vehFmt(v), s: X.tripsTxt(Object.values(D.loads).filter((L) => L.lorry === v)) })), ...X.loadsSorted().reverse().map((L) => ({ v: ['t', L.no], t: X.tRef(L.no), s: `${L.date} · ${buyerName(L)}` }))],
-    pick: ([k, a, b]) => (k === 'v' ? go('vehicles', () => { X.openVeh = a; }) : k === 't' ? openTrip(a) : go('parties', () => { X.openParty = a; X.psub = b || ''; X.ltab = 'entries'; })) });
+    pick: ([k, a, b]) => (k === 'v' ? go('vehicles', () => { X.openVeh = a; }) : k === 't' ? openTrip(a) : go('parties', () => { X.pfirm = ''; X.openParty = a; X.psub = b || ''; X.ltab = 'entries'; })) });
   }
   function openTrip(no) { if (wide.matches) { X.tfilter = ''; go('trips', () => { selTrip = no; }); } else { const b = document.createElement('button'); b.dataset.act = 'openload'; b.dataset.no = no; b.hidden = true; document.body.appendChild(b); b.click(); b.remove(); } }
   const openLoad = (L) => { if (!wide.matches || X.tab !== 'trips') return false; selTrip = L.no; X.render(); return true; };
@@ -441,8 +442,8 @@ window.LekkaNew = (X) => {
       try { await X.fillPending(+v); } finally { saving = false; }
       if (was && JSON.stringify(was) !== JSON.stringify(D.loads[no])) note('Saved', async () => { await X.db.doc('loads/' + no).set(was); D.loads[no] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: ' + p.kind.replace(' pending', '') + ' taken back', '–', 'Pending again'); X.render(); return 'Taken back.'; });
     },
-    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { shownRows = 1e6; redraw(); },
-    pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
+    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { shownRows = 1e6; redraw(); },
+    pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.pfirm) X.M.firm = X.pfirm; if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
     kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: savePayment,
     payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
     payees() { openSheet({ title: 'Payment for', items: payees(), fresh: 'New party', pick: (v, fresh) => ACT.payee(fresh ? JSON.stringify(['', X.canonAcc(v)]) : v) }); },

@@ -71,7 +71,7 @@ input.money{font-size:28px;font-weight:700;min-height:62px}
 .ln.sel{background:var(--s2);box-shadow:-12px 0 var(--s2),12px 0 var(--s2)}
 .bigbal{font-size:38px;line-height:1.15;letter-spacing:0;margin:0}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}.acts button{padding:8px 4px;min-height:50px!important}
-.sides{margin:12px 0}.subs,.tabs2,.months{margin:12px 0}
+input[data-act=pfilter]+.seg{margin-top:10px}.sides{margin:12px 0}.subs,.tabs2,.months{margin:12px 0}
 .details{display:flex;flex-wrap:wrap;gap:0 8px;margin-left:-14px}.brokline{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--s2);border-radius:12px;padding:4px 6px 4px 14px;margin:12px 0}
 /* day book page */
 .dspage,.dspage .dse{font-size:16px}.dspage .tick{display:block;width:100%;border-radius:0;background:var(--s2);color:var(--g);min-height:48px!important;border-block:1px solid var(--line);text-align:center;margin-bottom:calc(2*var(--dl) - 48px)}
