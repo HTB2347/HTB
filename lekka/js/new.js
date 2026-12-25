@@ -185,20 +185,20 @@ window.LekkaNew = (X) => {
     return out.sort((a, b) => b.buyer - a.buyer || b.days - a.days || b.amt - a.amt);
   }
   const subName = (k) => (k === 'OTHER ENTRIES' ? 'Not written under any party' : title(k));
+  // Short, as he would write it himself (Saketh, 26 Dec 2026): thanks for the last payment, what is pending, one question.
   function callText(c) {
-    const L = ['Namaste, this is Anjana Trading Company.', ''], both = c.firm.H > 0.5 && c.firm.A > 0.5;
-    if (c.buyer) L.push(`Balance to be received from you as on ${day()}: *${inr(c.amt)}*`, `Oldest bill not paid: ${c.since} (${X.plural(c.days, 'day', 'days')})`);
-    else L.push(`Our advance with you as on ${day()}: *${inr(c.amt)}*`, `Since: ${c.since}`);
-    if (c.subs.length > 1) L.push('', ...c.subs.map((s) => `${subName(s.k)}: ${s.amt < 0 ? 'less ' : ''}${inr(Math.abs(s.amt))}`));
-    if (both) L.push('', `Hanuman Traders (old firm): ${inr(c.firm.H)}`, `Anjana Trading Company: ${inr(c.firm.A)}`); else if (c.firm.H > 0.5 && !HTC.oneFirm) L.push('This is for Hanuman Traders, our old firm.');
-    if (c.last && c.buyer) L.push(`Last payment received: ${inr(c.last.amount)} on ${c.last.date}`);
-    L.push('', c.buyer ? 'Please send the payment, or tell us the date.' : 'Please send stock against it, or return the amount.', 'If this is different in your books, please tell us.', '', 'Anjana Trading Company, 81067 77006');
+    const L = ['Namaste andi,', 'This is Anjana Trading Company.', ''], old = !HTC.oneFirm && c.firm.H > 0.5 && c.firm.A <= 0.5 ? ' (Hanuman Traders bills)' : '';
+    if (!c.buyer) return L.concat(`Our advance with you is *${inr(c.amt)}*${old}.`, '', 'When can we expect the stock?', '', 'Thank you 🙏').join('\n');
+    if (c.last) L.push(`Thank you for ${inr(c.last.amount)} on ${c.last.date}.`);
+    L.push(`Your pending balance is *${inr(c.amt)}*${old}.`);
+    if (c.subs.length > 1) L.push('', ...c.subs.map((s) => `${subName(s.k)}: ${s.amt < 0 ? 'less ' : ''}${inr(Math.abs(s.amt))}`), '');
+    L.push(`The oldest bill is from ${c.since}.`, '', 'When can we expect the payment?', '', 'Thank you 🙏');
     return L.join('\n');
   }
-  const callHtml = (c, full) => `<div class="call"><button type="button" class="bname" data-n="ledger" data-v="${esc(c.acc)}"><b>${esc(c.acc)} ›</b><span class="due"><b class="${c.buyer ? 'bdr' : ''}">${inr(c.amt)}</b> · ${c.days > 0 ? X.plural(c.days, 'day', 'days') : 'today'}</span><span class="muted">${c.buyer ? (c.last ? `Last paid ${inr(c.last.amount)} on ${c.last.date}` : 'No payment entered yet') : 'Our advance with them'}</span></button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(callText(c))}" aria-label="WhatsApp message for ${esc(c.acc)}">WhatsApp</a>${full && c.subs.length > 1 ? `<div class="csubs">${c.subs.map((s) => `<div><span>${esc(subName(s.k))}</span><span>${s.amt < 0 ? 'extra paid ' : ''}${inr(Math.abs(s.amt))}${s.amt > 0 ? ` · ${X.plural(daysOf(s.since), 'day', 'days')}` : ''}</span></div>`).join('')}</div>` : ''}</div>`;
+  const callHtml = (c, full) => `<div class="call"><button type="button" class="bname" data-n="ledger" data-v="${esc(c.acc)}"><b>${esc(c.acc)} ›</b><span class="due"><b class="${c.buyer ? 'bdr' : ''}">${inr(c.amt)}</b> · ${c.days > 0 ? X.plural(c.days, 'day', 'days') : 'today'}</span><span class="muted">${c.buyer ? (c.last ? `Last paid ${inr(c.last.amount)} on ${c.last.date}` : 'No payment entered yet') : 'Our advance with them'}</span></button>${wide.matches ? '' : `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(callText(c))}" aria-label="WhatsApp message for ${esc(c.acc)}">WhatsApp</a>`}${full && c.subs.length > 1 ? `<div class="csubs">${c.subs.map((s) => `<div><span>${esc(subName(s.k))}</span><span>${s.amt < 0 ? 'extra paid ' : ''}${inr(Math.abs(s.amt))}${s.amt > 0 ? ` · ${X.plural(daysOf(s.since), 'day', 'days')}` : ''}</span></div>`).join('')}</div>` : ''}</div>`;
   function callsPage() {
     const all = calls(), buy = all.filter((c) => c.buyer), adv = all.filter((c) => !c.buyer), sum = (l) => inr(l.reduce((t, c) => t + c.amt, 0));
-    return `<div class="col"><p class="muted hint">Longest waiting first. The days are counted from the oldest bill that is not paid yet. WhatsApp opens with the message written; choose the person and send.</p>
+    return `<div class="col"><p class="muted hint">Longest waiting first. The days are counted from the oldest bill that is not paid yet.${wide.matches ? '' : ' WhatsApp opens with the message written; choose the person and send.'}</p>
       <h3>Buyers who owe us<span>${sum(buy)}</span></h3><div class="calls">${buy.map((c) => callHtml(c, true)).join('') || '<p class="muted">No buyer owes us anything.</p>'}</div>
       ${adv.length ? `<h3>Our advance with mills<span>${sum(adv)}</span></h3><p class="muted hint">We paid them more than the rice they sent.</p><div class="calls">${adv.map((c) => callHtml(c, true)).join('')}</div>` : ''}</div>`;
   }
