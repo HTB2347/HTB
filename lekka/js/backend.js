@@ -35,7 +35,8 @@ const fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 // after a few seconds; Firestore sends it by itself. The "no internet" note shows only when the
 // phone really is offline; a slow connection (just opened, weak signal) gets a softer note,
 // and a "Saved ✓" when the server confirms.
-let slowNote = false;
+let slowNote = false, viewOnly = false;
+const mayWrite = () => { if (viewOnly) throw new Error('this account can only view'); };
 async function written(p) {
   p.catch((e) => toast('Could not save: ' + (e.code === 'permission-denied' ? 'not allowed' : e.message)));
   const ok = await Promise.race([p.then(() => true), sleep(6000).then(() => false)]);
@@ -54,10 +55,10 @@ const db = {
       id: ref.id, path,
       get: async () => snapOf(await getDoc(ref)),
       onSnapshot: (ok, bad) => onSnapshot(ref, (s) => ok(snapOf(s)), bad),
-      set: async (data) => { await written(setDoc(ref, data)); if (!path.startsWith('meta/')) await touch(); },
+      set: async (data) => { mayWrite(); await written(setDoc(ref, data)); if (!path.startsWith('meta/')) await touch(); },
       // Adds to the document (made if it is not there yet); entries saved from another phone stay.
-      merge: async (data) => { await written(setDoc(ref, data, { merge: true })); await touch(); },
-      update: async (data) => { await written(updateDoc(ref, data)); await touch(); },
+      merge: async (data) => { mayWrite(); await written(setDoc(ref, data, { merge: true })); await touch(); },
+      update: async (data) => { mayWrite(); await written(updateDoc(ref, data)); await touch(); },
     };
   },
   collection(name) {
@@ -66,6 +67,7 @@ const db = {
   // Change many documents together: all of them or none. fn(path, data) gives the new data, or null to leave that one.
   // Works on the server's latest copy, so an entry just changed on another phone is not overwritten. Needs internet.
   async rewrite(paths, fn) {
+    mayWrite();
     if (!navigator.onLine) throw new Error('this change needs internet');
     const refs = paths.map((p) => doc(fs, p));
     // An entry still waiting on this phone would be sent later with its old text.
@@ -80,6 +82,7 @@ const db = {
   // (A trip marked renumberedTo is only the empty place of a trip that now has another number: no copy needed.)
   // New trip: the database picks the number, so two phones saving at once never get the same trip #.
   async newTrip(L, start) {
+    mayWrite();
     let no = start;
     try {
       no = await runTransaction(fs, async (tx) => {
@@ -118,6 +121,7 @@ function shrink(file, maxSide = 1600, quality = 0.72) {
 }
 const photos = {
   async upload(file) {
+    mayWrite();
     let data = await shrink(file);
     if (data.length > 900000) data = await shrink(file, 1200, 0.6);
     const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -125,6 +129,27 @@ const photos = {
     return { id };
   },
   async url(id) { const s = await getDoc(doc(fs, 'photos/' + id)); if (!s.exists()) throw new Error('photo not found'); return s.data().data; },
+};
+
+/* ---------- page opens, for every account (Saketh, 25 Dec 2026): only which page and how many times ---------- */
+// One small document per account, month and device: usage/<yyyy-mm>_<uid>_<device> = { who, month, pages: { parties: 4 } }.
+// The running count is kept on the device and the whole of it is sent, so nothing has to be read first.
+const usage = {
+  count(page) {
+    try {
+      const u = auth.currentUser, d = new Date(), month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, key = 'lekka-opens-' + u.uid;
+      let c = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!c || c.month !== month) c = { month, dev: (c && c.dev) || Math.random().toString(36).slice(2, 10), pages: {} };
+      c.pages[page] = (c.pages[page] || 0) + 1; localStorage.setItem(key, JSON.stringify(c));
+      clearTimeout(this.t); // quick taps are saved together
+      this.t = setTimeout(() => setDoc(doc(fs, `usage/${month}_${u.uid}_${c.dev}`), { who: u.email, month, pages: c.pages }).catch(() => {}), 1500);
+    } catch (e) { /* counting must never get in the way of the books */ }
+  },
+  // For the owner: [{ who, month, pages }], or [] when it can't be read.
+  // The first answer can be only this device's own copy, so wait for the server's.
+  read: () => new Promise((ok) => {
+    const stop = onSnapshot(collection(fs, 'usage'), { includeMetadataChanges: true }, (s) => { if (s.metadata.fromCache) return; setTimeout(() => stop()); ok(s.docs.map((d) => d.data())); }, () => ok([]));
+  }),
 };
 
 /* ---------- downloads (statement PDF, backup, stock register) ---------- */
@@ -185,6 +210,17 @@ async function signIn() {
     else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Sign-in failed: ' + e.code);
   }
 }
+// Is this account view only? The database rules say so: only a view-only account may read role/viewer (the document need not exist).
+// So no e-mail address is needed in this public code. The answer is remembered for opening without internet.
+async function isViewOnly(user) {
+  const key = 'lekka-viewonly';
+  try { await getDocFromServer(doc(fs, 'role/viewer')); localStorage.setItem(key, user.uid); return true; }
+  catch (e) {
+    if (e.code !== 'permission-denied') return localStorage.getItem(key) === user.uid;
+    if (localStorage.getItem(key) === user.uid) localStorage.removeItem(key);
+    return false;
+  }
+}
 let started = false;
 const listeners = new Set();
 addEventListener('online', () => listeners.forEach((f) => f())); addEventListener('offline', () => listeners.forEach((f) => f()));
@@ -197,6 +233,7 @@ onAuthStateChanged(auth, async (user) => {
   }
   if (started) return;
   // The database itself decides who may read. A wrong account gets "permission-denied" here.
+  const role = isViewOnly(user); // asked together with the check below, so opening is not slower
   try { await getDocFromServer(doc(fs, 'meta/updated')); }
   catch (e) {
     if (e.code === 'permission-denied') {
@@ -205,11 +242,13 @@ onAuthStateChanged(auth, async (user) => {
     }
     // offline: carry on with the copy on this phone
   }
+  viewOnly = await role;
+  if (started) return;
   started = true;
   document.documentElement.classList.remove('locked');
   view.innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>';
   window.startLekka({
-    db, photos, downloads, drive, anjanaBills, email: user.email,
+    db, photos, downloads, viewOnly, usage, drive: viewOnly ? null : drive, anjanaBills: viewOnly ? null : anjanaBills, email: user.email,
     online: () => navigator.onLine,
     onStatus: (f) => listeners.add(f),
     signOut: () => signOut(auth),

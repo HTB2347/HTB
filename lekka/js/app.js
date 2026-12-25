@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-25T17:42:00Z';
+const APP_RELEASED = '2026-12-25T18:30:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -162,11 +162,29 @@ function viewMore() {
   return `<h2 style="margin-bottom:10px">More</h2><div class="card morelist">${HTC.oneFirm ? '' : row('#adash', '▥', 'Anjana dashboard', 'my GST, compare ›')}${row('#dash', '▥', 'Dashboard', 'sales, margin, charts ›')}${row('#daysheet', '☰', 'Day sheet', 'like the daybook ›')}${row('#bills', '▤', 'Bills', 'purchase bills ›')}${row('#stock', '▦', 'Stock register', 'for the accountant ›')}${row('#godown', '⌂', 'Godown', 'stock in and out ›')}${row('#log', '✎', 'Change log')}</div>
    <div class="card morelist"><a href="#" data-act="backup"><b style="width:22px;text-align:center;color:var(--mute)">⬇</b>Download backup<span>all data, one file</span></a></div>
    <div class="card morelist"><a href="#" data-act="signout"><b style="width:22px;text-align:center;color:var(--mute)">⎋</b>Sign out<span>${esc(api.email)}</span></a></div>
-   <p class="muted" style="text-align:center">${api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>`;
+   <p class="muted" style="text-align:center">${VIEW ? 'View only · you can see and download everything' : api.online() ? 'Online · changes reach your father\'s phone at once' : 'Offline · changes are kept on this phone and sent when the internet is back'}</p>${opensHtml()}`;
 }
 const D = { loads: {}, money: {}, goods: {}, bills: {}, log: {}, accounts: {} };
 const loaded = new Set();
 let db = api.db, tab = 'pending', busy = false, openParty = null;
+// View only: for an account the database lets read but not write (see backend.js). It sees, searches and downloads everything.
+// The buttons that enter or change something are hidden in style.css (html.viewonly) and stopped here; the database refuses the save too.
+const VIEW = !!api.viewOnly;
+const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'stbill', 'foedit', 'nmedit', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok']);
+if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.hash) history.replaceState(history.state, '', '#parties'); } // opens on the ledgers
+// Page opens: counted for every account, shown in More / Settings to those who can edit.
+const PAGES = { pending: 'Home', parties: 'Parties', party: "One party's ledger", trips: 'Trips', triptable: 'All trips table', trip: 'One trip', vehicles: 'Vehicles', vehicle: 'One vehicle', payments: 'Payments', allpay: 'Payments', daysheet: 'Day sheet', bills: 'Purchase bills', stock: 'Stock register', godown: 'Godown', dash: 'Dashboard', adash: 'Dashboard', log: 'Change log', more: 'More / Settings' };
+let lastPage = '', opens = [], opensAt = 0;
+function countPage() {
+  const k = tab === 'parties' && openParty && !document.documentElement.classList.contains('ui-split') ? 'party' : tab === 'vehicles' && openVeh ? 'vehicle' : tab;
+  if (k !== lastPage) { lastPage = k; api.usage.count(k); }
+  if (tab === 'more' && !VIEW && Date.now() - opensAt > 60000) { opensAt = Date.now(); api.usage.read().then((o) => { opens = o; if (tab === 'more') render(); }); }
+}
+function opensHtml() {
+  const by = {}; for (const o of opens) { const A = by[o.who] = by[o.who] || { from: o.month, all: 0, p: {} }; if (o.month < A.from) A.from = o.month; for (const [k, v] of Object.entries(o.pages || {})) { const t = PAGES[k] || k; A.p[t] = (A.p[t] || 0) + n(v); A.all += n(v); } }
+  const cards = VIEW ? '' : Object.entries(by).sort((a, b) => b[1].all - a[1].all).map(([who, A]) => `<div class="card"><h3 style="overflow-wrap:anywhere">${esc(who)}</h3><p class="muted" style="margin:2px 0 6px">${plural(A.all, 'page', 'pages')} opened since ${esc(A.from.split('-').reverse().join('-'))}, most used first</p>${Object.entries(A.p).sort((a, b) => b[1] - a[1]).map(([t, v]) => `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${esc(t)}</span><b>${num(v)}</b></div>`).join('')}</div>`).join('');
+  return `${cards ? '<h3 style="margin:16px 0 8px">Pages opened, by account</h3>' + cards : ''}<p class="muted" style="text-align:center">Lekka counts which pages each account opens, so the most used ones can be made easier.</p>`;
+}
 let UI = null; // the new screens (js/new.js), only on new.html; null in the current app
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
 const brokerRates = () => { const b = {}; for (const a of Object.values(D.accounts)) b[a.name] = n(a.brokerage); return b; };
@@ -311,7 +329,7 @@ async function holdSale(on, had, b) {
 }
 async function saveSB() { await db.doc('meta/salebills').set({ waiting: SB.waiting, ignored: SB.ignored || [] }); }
 async function tryWaiting() {
-  if (!db || twBusy || !SB.waiting.length || loaded.size < 6) return;
+  if (VIEW || !db || twBusy || !SB.waiting.length || loaded.size < 6) return;
   twBusy = true;
   try {
     const left = []; let n = 0;
@@ -767,7 +785,7 @@ function loadBody(L) {
   const row = (l, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${l}</span><b class="n">${v}</b></div>`;
   const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + saleDet(x).map((t, k) => t && (k ? 'Delivered to: ' : '') + esc(t)).filter(Boolean).join('<br>') + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}${x.gd ? '<br><b>Loaded from our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') : ''}</div>`).join('') || '<p class="muted">No sale line.</p>';
   const sbs = (L.sale_bills || []).map((b) => `<div class="line" style="border-style:solid"><span class="okc" style="font-weight:800">✓ Our bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl · ${inr(b.amount)}</span><br><span class="muted">${esc(b.party)}</span>${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<br><a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;margin-top:6px;padding:6px 12px;min-height:32px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}</div>`).join('') || '';
-  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
+  const pl = (L.purchases || []).map((x) => { const b = kb.get(L.no + '|' + x.acc); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets && !VIEW ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : ''}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
   return `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
    <div class="card"><h2>${esc(tRef(L.no))}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
    <div class="card"><h3>Sold to (karchu)</h3>${sl}${sbs ? `<h3 style="margin-top:12px">Our sale bill</h3>${sbs}` : ''}</div>
@@ -1575,7 +1593,8 @@ function fitKpis() {
 addEventListener('resize', () => fitKpis());
 function render() {
   const h = (location.hash || '#pending').slice(1);
-  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash']), ...(UI ? UI.tabs : [])].includes(h) ? h : 'pending'; // #dashboard is now part of Home
+  const seen = VIEW && h === 'add' ? 'parties' : h;
+  tab = ['pending', 'add', 'bills', 'parties', 'trips', 'vehicles', 'log', 'more', 'stock', 'godown', 'payments', 'daysheet', 'dash', ...(HTC.oneFirm ? [] : ['adash']), ...(UI ? UI.tabs : [])].includes(seen) ? seen : 'pending'; // #dashboard is now part of Home
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.t === tab || (a.dataset.also || '').split(' ').includes(tab));
   document.documentElement.className = (document.documentElement.className.replace(/\bontab-\S+/g, '').trim() + ' ontab-' + tab).trim();
   setBadge();
@@ -1591,7 +1610,7 @@ function render() {
   if (UI) UI.after(tab);
   addPickers();
   if (tab !== lastTab) { const v = $('#view'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
-  lastTab = tab;
+  lastTab = tab; countPage();
   fitKpis();
   const chip = $('.chips button:not(.alt)'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - chip.parentElement.offsetLeft - 16;
 }
@@ -1634,6 +1653,7 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
   const a = b.dataset.act;
+  if (VIEW && EDITS.has(a)) return;
   if (a === 'mpick') { if (M) { M.broker = b.dataset.v; M.party = ''; } render(); return; }
   if (a === 'nbopen') { NB = { on: b.dataset.v, name: '', rate: '' }; render(); $('#nbname')?.focus(); return; }
   if (a === 'nbcancel') { NB = null; render(); return; }
@@ -1667,7 +1687,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'peside') { const w = $('#pe-side'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'pemode') { const w = $('#pe-mode'); w.dataset.v = b.dataset.v; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
     else if (a === 'paysave') await savePay(b.dataset.id);
-    else if (a === 'openload') showLoad(b.dataset.no);
+    else if (a === 'openload') { showLoad(b.dataset.no); api.usage.count('trip'); }
     else if (a === 'adsec') { adSec = b.dataset.v; render(); }
     else if (a === 'adfirm') { adFirm = b.dataset.v; render(); }
     else if (a === 'adparty') { backParty = b.dataset.a; ltab = 'entries'; location.hash = '#parties'; }
@@ -1745,7 +1765,7 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 /* ---------- the new screens ---------- */
 // new.js draws them with the books, the forms and the saving code of this file, so both versions always save the same way.
 if (window.LekkaNew) UI = window.LekkaNew({
-  api, db, D, $, esc, inr, num, toIso, fromIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
+  api, db, VIEW, opensHtml, D, $, esc, inr, num, toIso, fromIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
   toast, addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tNo, tRef, tHash, tripsTxt, logNos, tripWord,
   firmBal, balTxt, guessFirm, fTag, firmSeg, gstWarn, inMode, catOf, modeOf, splitParts, splitText, oldKind, amtIn, folioOf, q1, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
   cleanLoad, saveLoad, deleteTrip, lineGap, brokBad, extraBad, blankLoad, blankMoney, saveMoney, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,

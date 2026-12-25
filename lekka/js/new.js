@@ -323,7 +323,7 @@ window.LekkaNew = (X) => {
     const step = (to, t, l) => `<button type="button" class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
     const wd = new Date(X.toIso(d) + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long' });
     return `<div class="col"><div class="dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(X.toIso(d))}">${step(next, '›', 'Later day')}</div>
-      <p class="muted hint">${G.length ? done === G.length ? 'Everything on this day matches your book.' : `${done} of ${G.length} ticked. Tick each one when it is the same as your paper book.` : 'Nothing written on this day.'}</p>
+      <p class="muted hint">${G.length ? done === G.length ? 'Everything on this day matches your book.' : `${done} of ${G.length} ticked.${X.VIEW ? '' : ' Tick each one when it is the same as your paper book.'}` : 'Nothing written on this day.'}</p>
       <div class="dspage"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm">${esc(wd)} <b>${esc(d)}</b></span><b class="dsa dsk">Karchu</b></div>
       ${G.map((g) => g.es.map(X.daySheetEntry).join('') + `<button type="button" class="tick ${g.ok ? 'on' : ''}" aria-pressed="${g.ok}" data-n="tick" data-v="${esc(g.key)}" data-s="${esc(g.sig)}">${g.ok ? '✓ Same as my book' : g.pay ? 'Tick the payments' : 'Tick this lorry'}</button>`).join('')}
       <div class="dse dstot"><b class="dsa dsj">${X.dsAmt(total('Jama')) || '0'}</b><b class="dsm">Total</b><b class="dsa dsk">${X.dsAmt(total('Karchu')) || '0'}</b></div></div></div>`;
@@ -347,7 +347,7 @@ window.LekkaNew = (X) => {
       <button type="button" class="ln" data-act="backup"><span><b>Download backup</b><small>All your books in one file. A copy also goes to Drive every night.</small></span></button>
       <a class="ln" href="./index.html"><span><b>Open the old Lekka</b><small>Same books. Use either one, any time.</small></span></a>
       <button type="button" class="ln" data-act="signout"><span><b>Sign out</b><small>${esc(X.api.email)}</small></span></button></div>
-      <p class="muted hint">${X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p></div>`;
+      <p class="muted hint">${X.VIEW ? 'View only. You can see and download everything.' : X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p>${X.opensHtml()}</div>`;
 
   /* ---------- pages ---------- */
   let then = null; // runs once the next page is about to be drawn (used to open a party, trip or lorry on it)
@@ -371,6 +371,7 @@ window.LekkaNew = (X) => {
       if (X.mode === 'load' && X.F && X.F !== SL) { X.busy = true; return `<div class="col">${X.loadFormHtml()}</div>`; }
       X.mode = 'entry'; fromGodown(); if (!SL) newSlip(); X.F = SL; X.busy = true; fillRates(); return slipHtml();
     }
+    if (tab === 'payments' && X.VIEW) return `<div class="col">${X.viewPayments()}</div>`;
     if (tab === 'payments') { X.busy = !!(X.M && (X.M.amount || X.M.acc || X.M.broker)); return moneyHtml(); }
     if (tab === 'pending') return homeHtml();
     if (tab === 'trips') return tripsHtml();
@@ -452,7 +453,7 @@ window.LekkaNew = (X) => {
   };
   document.addEventListener('click', async (ev) => {
     if (ev.target.id === 'sheet') return closeSheet();
-    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n]) return;
+    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n] || (X.VIEW && ['pay', 'fill', 'tick', 'save', 'savemoney'].includes(b.dataset.n))) return;
     try { await ACT[b.dataset.n](b.dataset.v, b); } catch (e) { note('Could not save: ' + (e.message || 'try again')); }
   });
   document.addEventListener('input', (ev) => {
