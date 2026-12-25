@@ -293,6 +293,23 @@ async function attachSale(no, b, how) {
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
   await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), how, had ? 'Bill ' + had.no : 'No sale bill', `Bill ${b.no} (${b.date}, ${vehFmt(b.vehicle) || 'no vehicle'})`);
 }
+// A bill whose date or vehicle was corrected in the bill app belongs to another trip: the one trip that now matches, if there is exactly one.
+// A bill he attached by hand stays on the trip he chose.
+function movedTrip(on, b) {
+  if (on.date === b.date && on.lorry === b.vehicle) return null;
+  const serial = '/' + String(b.no).split('/').pop() + ' ('; // the date inside the bill number changes with the correction, the last part does not
+  if (Object.values(D.log).some((l) => l.what === 'Sale bill attached by hand' && String(l.where).startsWith(`Load #${on.no} `) && String(l.new).includes(serial))) return null;
+  const m = matchTrips(b);
+  return m.length === 1 ? m[0] : null;
+}
+// Taken off the old trip first: if the second save fails, the next check finds the bill on no trip and attaches it as new.
+async function moveSale(on, to, b) {
+  const L = JSON.parse(JSON.stringify(on)), had = L.sale_bills.find((x) => x.fid === b.fid);
+  L.sale_bills = L.sale_bills.filter((x) => x.fid !== b.fid);
+  await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
+  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), 'Sale bill moved to the trip that matches its corrected date and vehicle', 'Bill ' + had.no, `On load #${to.no}`);
+  await attachSale(to.no, b, 'Sale bill moved here after its date or vehicle was corrected');
+}
 async function saveSB() { await db.doc('meta/salebills').set({ waiting: SB.waiting, ignored: SB.ignored || [] }); }
 async function tryWaiting() {
   if (!db || twBusy || !SB.waiting.length || loaded.size < 6) return;
@@ -315,17 +332,19 @@ function anjanaBill(r) {
     party: buyer + (cons && cons !== buyer ? ' → ' + cons : ''), url: url.split('?')[0] };
 }
 async function syncAnjanaBills() {
-  let added = 0, waiting = 0, changed = false;
+  let added = 0, waiting = 0, moved = 0, changed = false;
   try {
     for (const b of (await api.anjanaBills()).map(anjanaBill).filter(Boolean).reverse()) { // oldest first
       if ((SB.ignored || []).includes(b.fid)) continue;
       const on = loadsSorted().find((L) => (L.sale_bills || []).some((x) => x.fid === b.fid)), had = on && on.sale_bills.find((x) => x.fid === b.fid);
+      const to = on && movedTrip(on, b);
+      if (to) { await moveSale(on, to, b); moved++; continue; }
       if (on) { if (had.up !== b.up) await attachSale(on.no, b, 'Sale bill updated from the bill app'); continue; }
       const m = matchTrips(b), w = SB.waiting.find((x) => x.fid === b.fid);
       if (m.length === 1) { await attachSale(m[0].no, b, 'Sale bill attached automatically (date + vehicle match)'); added++; if (w) { SB.waiting = SB.waiting.filter((x) => x !== w); changed = true; } }
       else if (!w || w.up !== b.up) { SB.waiting = SB.waiting.filter((x) => x !== w).concat(b); changed = true; if (!w) waiting++; }
     }
-    if (added || waiting) toast([added ? `${added} Anjana sale bill${added > 1 ? 's' : ''} attached` : '', waiting ? `${waiting} waiting for a matching trip (see Home)` : ''].filter(Boolean).join('. '));
+    if (added || waiting || moved) toast([moved ? `${moved} corrected bill${moved > 1 ? 's' : ''} moved to the matching trip` : '', added ? `${added} Anjana sale bill${added > 1 ? 's' : ''} attached` : '', waiting ? `${waiting} waiting for a matching trip (see Home)` : ''].filter(Boolean).join('. '));
   } catch (e) { console.warn('Anjana bills check failed', e); }
   if (changed) await saveSB().catch(() => {});
 }
