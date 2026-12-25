@@ -331,7 +331,7 @@ window.LekkaNew = (X) => {
       <div class="pacts" style="margin-top:12px"><button type="button" class="alt" data-act="partiespdf" id="ppdfbtn">⬇ Balances PDF</button><button type="button" class="alt" data-act="allpdf">⬇ All ledgers PDF</button></div>`;
     return wide.matches ? split(list, open ? partyHtml(open) : '', 'l') : list;
   }
-  let shownRows = 40, logRows = 40; // "Show all" lasts until another page opens; Back brings it again (see follow)
+  let logRows = 40; // "Show all" lasts until another page opens; Back brings it again (see follow)
   function partyHtml(x) {
     let rows = x.rows.map((e) => ({ e })), chips = '';
     const broker = ST.isBroker(x.acc, D);
@@ -353,7 +353,7 @@ window.LekkaNew = (X) => {
       <div class="acts"><button type="button" data-n="pay" data-v="Received">Received</button><button type="button" data-n="pay" data-v="Paid">Paid</button><button type="button" class="alt" data-act="ledgerpdf" id="pdfbtn">${X.pdfName()}</button></div>
       ${broker && !X.FO ? `<div class="brokline"><span>Brokerage <b>₹${n(X.brokerRates()[x.acc])}</b> per quintal</span><button type="button" class="ghost" data-act="bredit" data-a="${esc(x.acc)}">Change</button></div>` : ''}${detail}
       ${chips}${due ? `<div class="chips2 tabs2">${chip('ltab', 'entries', 'Entries', X.ltab !== 'bills')}${chip('ltab', 'bills', 'Purchase bills', X.ltab === 'bills')}</div>` : ''}
-      ${X.ltab === 'bills' && due ? X.partyBillsHtml(x.acc) : `<div class="lines">${rows.slice(-shownRows).reverse().map(line).join('') || `<p class="muted">No ${X.pfirm ? X.FSHORT[X.pfirm] + ' ' : ''}entries yet.</p>`}</div>${rows.length > shownRows ? `<button type="button" class="ghost wide" data-n="allrows">Show all ${rows.length}</button>` : ''}`}`;
+      ${X.ltab === 'bills' && due ? X.partyBillsHtml(x.acc) : `<div class="lines">${rows.map(line).join('') || `<p class="muted">No ${X.pfirm ? X.FSHORT[X.pfirm] + ' ' : ''}entries yet.</p>`}</div>`}`; // oldest first, like the paper ledger and the PDF (Saketh, 26 Dec 2026)
   }
 
   /* ---------- Day book page, with ticks against the paper book ---------- */
@@ -405,7 +405,7 @@ window.LekkaNew = (X) => {
   history.scrollRestoration = 'manual';
   const place = (tab) => ({ tab, party: tab === 'parties' && !wide.matches ? X.openParty : null, veh: tab === 'vehicles' ? X.openVeh : null });
   const samePlace = (a, b) => a && b && a.tab === b.tab && a.party === b.party && a.veh === b.veh;
-  const posNow = () => ({ y: scrollY, panes: $$('.pane').map((p) => p.scrollTop), rows: [shownRows, logRows], party: shownParty });
+  const posNow = () => ({ y: scrollY, panes: $$('.pane').map((p) => p.scrollTop), rows: logRows, party: shownParty });
   function follow(tab) { // called while the page being left is still on the screen
     const inForm = !!((tab === 'add' && X.mode === 'load' && X.F && X.F !== SL) || (tab === 'bills' && X.B) || (tab === 'godown' && X.GF)), was = form;
     land = null; if (here && !was) here.pos = posNow();
@@ -413,7 +413,7 @@ window.LekkaNew = (X) => {
     const p = place(tab), last = trail[trail.length - 1]; if (samePlace(p, here)) { if (was) land = here.pos; return; }
     if (samePlace(p, last)) { trail.pop(); land = last.pos; } else { if (here) trail.push(here); land = {}; }
     if (tab === 'pending') trail.length = 0;
-    here = p; [shownRows, logRows] = land.rows || [40, 40];
+    here = p; logRows = land.rows || 40;
     if (tab === 'parties' && wide.matches && !X.openParty && land.party) X.openParty = land.party;
   }
   const go = (h, f) => { then = f || null; if (location.hash === '#' + h) { X.render(); } else location.hash = '#' + h; };
@@ -500,7 +500,7 @@ window.LekkaNew = (X) => {
       try { await X.fillPending(+v); } finally { saving = false; }
       if (was && JSON.stringify(was) !== JSON.stringify(D.loads[no])) note('Saved', async () => { await X.db.doc('loads/' + no).set(was); D.loads[no] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: ' + p.kind.replace(' pending', '') + ' taken back', '–', 'Pending again'); X.render(); return 'Taken back.'; });
     },
-    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { if (X.tab === 'log') logRows = 1e6; else shownRows = 1e6; redraw(); },
+    side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { logRows = 1e6; redraw(); },
     pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.pfirm) X.M.firm = X.pfirm; if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
     kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: savePayment,
     payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
