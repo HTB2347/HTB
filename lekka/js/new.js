@@ -233,6 +233,7 @@ window.LekkaNew = (X) => {
     if (!w.acc || !X.accNames().includes(w.acc)) return w.acc ? `<div class="doubt">New name in the books: <b>${esc(w.acc)}</b></div>` : '';
     return `<div class="doubt">${X.balAfterHtml(w.acc, w.section, type, amt)}</div>`;
   }
+  const savingIn = () => (HTC.oneFirm || X.M.kind === 'OD withdrawn' ? '' : `Saving in ${X.moneyFirm() === 'A' ? 'Anjana' : 'old Hanuman dues'}`);
   function moneyHtml() {
     if (!X.M) freshMoney();
     const M = X.M, plain = ['Received', 'Paid'].includes(M.kind), who = M.broker ? M.party : M.acc, cur = JSON.stringify(M.broker ? [M.broker, M.party] : ['', M.acc]), rec = recentPayees(), od = M.kind === 'OD withdrawn';
@@ -247,7 +248,7 @@ window.LekkaNew = (X) => {
       <p class="lb">Date</p><div class="chips2">${chip('mdate', day(), 'Today', M.date === day())}${chip('mdate', day(1), 'Yesterday', M.date === day(1))}<input type="date" data-m="date" aria-label="Date" value="${esc(X.toIso(M.date))}"></div>
       <div id="mlive">${moneyLive()}</div>
       ${moneyMore ? `${HTC.oneFirm || od ? '' : `<label>This payment is for</label><div class="chips2">${[['A', 'Anjana'], ['H', 'Old Hanuman dues']].map(([f, t]) => chip('mfirm', f, t, X.moneyFirm() === f)).join('')}</div>`}<label>Note</label><input data-m="note" value="${esc(M.note)}">${od ? '' : X.newBrokerHtml('money')}` : ''}
-      <button type="button" class="go" data-n="savemoney">Save payment</button><button type="button" class="ghost wide" data-n="mmore">${moneyMore ? 'Hide firm, note and other kinds' : `For ${HTC.oneFirm ? 'other kinds, note' : (X.moneyFirm() === 'A' ? 'Anjana' : 'old Hanuman dues') + '. Change firm, note, other kinds'}`}</button><div id="mreview" hidden></div>`;
+      <button type="button" class="go" data-n="savemoney">Save payment</button><p class="muted hint" id="mfirm">${savingIn()}</p><button type="button" class="ghost wide" data-n="mmore">${moneyMore ? 'Hide options' : 'More options'}</button><div id="mreview" hidden></div>`;
     return split(form, `<h3>Latest payments<a href="#allpay">See all</a></h3><div class="lines">${latest.map(payLine).join('') || '<p class="muted">No payments yet.</p>'}</div>`);
   }
   async function savePayment() {
@@ -460,7 +461,7 @@ window.LekkaNew = (X) => {
   document.addEventListener('input', (ev) => {
     const t = ev.target; if (t.id === 'shq') return sheetList();
     if (X.F === SL && t.dataset.f) { U.sure = ''; refresh(); }
-    if (t.dataset.m && X.tab === 'payments') { X.busy = true; if ($('#mlive')) $('#mlive').innerHTML = moneyLive(); }
+    if (t.dataset.m && X.tab === 'payments') { X.busy = true; if ($('#mlive')) $('#mlive').innerHTML = moneyLive(); if ($('#mfirm')) $('#mfirm').textContent = savingIn(); }
   });
   document.addEventListener('change', (ev) => { const t = ev.target; if ((t.dataset.f === 'date' && X.F === SL) || (t.dataset.m === 'date' && X.tab === 'payments')) X.render(); });
   document.addEventListener('keydown', (ev) => {
