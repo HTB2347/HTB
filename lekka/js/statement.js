@@ -49,9 +49,11 @@ const ST = (() => {
  <div class=title>${title}</div><div class=info><div><b class=g>Party Account:</b><br><b style="font-size:11pt">${esc(party)}</b><br>${esc(addr)}<br><span class=lbl>Our Ledger Folio</span>: ${esc(folio)}</div>
  <div><span class=lbl>Statement Date</span>: <b>${esc(TODAY)}</b><br><span class=lbl>Period</span>: <b>${esc(period)}</b><br><span class=lbl>Closing Balance</span>: <b>₹ ${closing}</b></div></div>`;
   }
-  function ending(esc, label, bal) {
+  // One firm asked for: say which, so nobody takes it for the whole account.
+  const onlyNote = (f) => { const F = FIRMS.find(([k]) => k === f); return `This statement has only the ${F[2]} entries${f === 'A' ? ` (from ${FROM}, GSTIN ${HTC.ANJANA_GSTIN})` : ''}.`; };
+  function ending(esc, label, bal, only = '') {
     return `<div class=bal><div class=kk><b>${esc(label)}</b></div><div class=vv>₹ ${inr(bal)}</div></div><div class=words><b>Amount in words:</b> ${words(bal)}</div>
- <div class=foot><div class=note><b class=g>Please note</b><br>${FIRMNOTE ? `1. ${FIRMNOTE}<br>2. ` : ''}Any difference may be informed to us within 7 days; otherwise the balance will be treated as confirmed.</div>
+ <div class=foot><div class=note><b class=g>Please note</b><br>${only ? `1. ${onlyNote(only)}<br>2. ` : FIRMNOTE ? `1. ${FIRMNOTE}<br>2. ` : ''}Any difference may be informed to us within 7 days; otherwise the balance will be treated as confirmed.</div>
  <div>for <b class=g>${SIGN}</b><div class=sig>Authorised Signatory</div></div></div>`;
   }
   // blocks: {t:'row', h:html} rows go in a table; {t:'div', h:html, keep:true} plain blocks
@@ -101,8 +103,8 @@ const ST = (() => {
   const fixedAddr = (acc) => ADDR[acc] || '';
   const isBroker = (acc, D) => { const A = Object.values(D.accounts).find((a) => a.name === acc) || {}; return A.broker === true || HTC.n(A.brokerage) > 0; };
   const secOrder = (a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); };
-  function build(acc, D, esc, today) {
-    const x = HTC.ledgers(D)[acc]; const A = Object.values(D.accounts).find((a) => a.name === acc) || {};
+  function build(acc, D, esc, today, firm = '') { // firm: 'A' or 'H' for that firm's entries only, with a line on the page that says so
+    const x = HTC.ofFirm(HTC.ledgers(D), firm)[acc], only = firm && !ONE ? firm : ''; const A = Object.values(D.accounts).find((a) => a.name === acc) || {};
     const broker = A.broker === true || HTC.n(A.brokerage) > 0, folio = A.folio || '–';
     let addr = ADDR[acc] || A.address || '', pname = NAME[acc] || acc;
     if (!ADDR[acc] && !A.address) { const m = pname.match(/^(.*?)\s+(KLR|TLD|Medepalli|Kallur|Tallada|Wyra|Narsapuram|Bhimavaram|Sujathanagar|\(TPG\))$/);
@@ -110,7 +112,7 @@ const ST = (() => {
     const party = pname.replace(/\bRI\b/, 'Rice Industries').toUpperCase();
     const rows = x.rows, period = rows.length ? `${rows[0].date} to ${rows[rows.length - 1].date}` : '';
     const nice = party.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-    const both = new Set(rows.map((e) => e.firm)).size > 1 ? ' (both firms)' : '';
+    const both = new Set(rows.map((e) => e.firm)).size > 1 ? ' (both firms)' : only ? ` (${FIRMS.find(([k]) => k === only)[2]})` : '';
     const label = x.side === 'Dr' ? `Total balance receivable from ${nice}${both}` : x.side === 'Cr' ? `Total balance payable to ${nice}${both}` : 'Account settled – Nil balance';
     const tr = (i, e, part, bal, tag = '') => `<tr><td class=c>${i}</td><td>${esc(e.date)}</td><td>${esc(part)}${tag}${e.extraTxt ? `<br><span style="color:#777">${esc(e.extraTxt)}</span>` : ''}</td><td class=vc>${esc(veh(e.lorry))}</td><td class=r>${qty(e)}</td><td class=r>${rate(e)}</td><td class=r>${e.jama ? inr(e.jama) : ''}</td><td class=r>${e.karchu ? inr(e.karchu) : ''}</td><td class=r>${bs(bal)}</td></tr>`;
     const signed = x.karchu - x.jama;
@@ -130,7 +132,7 @@ const ST = (() => {
       if (fsum.length > 1) {
         blocks.push({ t: 'div', h: `<div class=sec>COMBINED SUMMARY – BOTH FIRMS</div><table><thead><tr><th style="width:5%" class=c>No.</th><th>Books of</th><th style="width:16%" class=r>Credit / Jama<br>(₹)</th><th style="width:16%" class=r>Debit / Karchu<br>(₹)</th><th style="width:19%" class=r>Balance (₹)</th></tr></thead><tbody>${fsum.map((r, i) => `<tr><td class=c>${i + 1}</td><td><b>${r[0]}</b> <span style="color:#777">(${r[1]})</span></td><td class=r>${inr(r[2])}</td><td class=r>${inr(r[3])}</td><td class=r>${bs(r[4])}</td></tr>`).join('')}<tr class=gt><td></td><td>Total – both firms</td><td class=r>${inr(x.jama)}</td><td class=r>${inr(x.karchu)}</td><td class=r>${bs(signed)}</td></tr></tbody></table>` });
       }
-      return { title: 'STATEMENT OF ACCOUNT', head: header(esc, today, 'STATEMENT OF ACCOUNT', party, addr, folio, period, bs(signed)), blocks, end: ending(esc, label, x.balance) };
+      return { title: 'STATEMENT OF ACCOUNT', head: header(esc, today, 'STATEMENT OF ACCOUNT', party, addr, folio, period, bs(signed)), blocks, end: ending(esc, label, x.balance, only) };
     }
     // broker: one section per party behind the broker
     const S = new Map();
@@ -163,7 +165,7 @@ const ST = (() => {
       fsum.push([nm, summ.reduce((a, s) => a + s[1], 0), FG, `<b>${nm}</b> <span style="color:#777">(${when})</span>`]); G += FG;
     }
     if (fsum.length > 1) blocks.push({ t: 'div', h: sumTable('COMBINED SUMMARY – BOTH FIRMS', fsum, `${esc(party)} – TOTAL, BOTH FIRMS`, G) });
-    return { title: 'STATEMENT OF ACCOUNT – PARTY-WISE', head: header(esc, today, 'STATEMENT OF ACCOUNT – PARTY-WISE', party, addr, folio, period, bs(G)), blocks, end: ending(esc, label, Math.abs(G)), broker: true };
+    return { title: 'STATEMENT OF ACCOUNT – PARTY-WISE', head: header(esc, today, 'STATEMENT OF ACCOUNT – PARTY-WISE', party, addr, folio, period, bs(G)), blocks, end: ending(esc, label, Math.abs(G), only), broker: true };
   }
   async function make(s) {
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:718px;z-index:-1';
@@ -175,25 +177,26 @@ const ST = (() => {
       return await render(pages);
     } finally { host.remove(); }
   }
-  const pdf = (acc, D, esc, today) => make(build(acc, D, esc, today));
+  const pdf = (acc, D, esc, today, firm) => make(build(acc, D, esc, today, firm));
   // All-parties balance summary. list = ledgers shown on the Parties tab ({acc, jama, karchu, balance, side}).
-  function summary(list, folio, esc, today, view) {
+  function summary(list, folio, esc, today, view, firm = '') {
+    const one = ONE || !!firm; // one balance column
     // Balance split by firm (Hanuman Traders, Anjana Trading Company), then the total. One balance column when HTC.oneFirm.
-    const th = `<thead><tr><th style="width:6%" class=c>No.</th><th style="width:7%" class=c>Folio</th><th>Party</th>${ONE ? '' : '<th style="width:18%" class=r>Hanuman Traders<br>balance (₹)</th><th style="width:18%" class=r>Anjana Trading Co.<br>balance (₹)</th>'}<th style="width:${ONE ? 24 : 18}%" class=r>${ONE ? 'Balance' : 'Total balance'}<br>(₹)</th></tr></thead>`;
+    const th = `<thead><tr><th style="width:6%" class=c>No.</th><th style="width:7%" class=c>Folio</th><th>Party</th>${one ? '' : '<th style="width:18%" class=r>Hanuman Traders<br>balance (₹)</th><th style="width:18%" class=r>Anjana Trading Co.<br>balance (₹)</th>'}<th style="width:${one ? 24 : 18}%" class=r>${one ? 'Balance' : 'Total balance'}<br>(₹)</th></tr></thead>`;
     const fbal = (x) => { const o = { H: 0, A: 0 }; for (const e of x.rows || []) o[e.firm] += e.karchu - e.jama; return o; };
     const FB = list.map(fbal), tH = FB.reduce((a, o) => a + o.H, 0), tA = FB.reduce((a, o) => a + o.A, 0);
     const dr = list.filter((x) => x.side === 'Dr'), cr = list.filter((x) => x.side === 'Cr');
     const sDr = dr.reduce((a, x) => a + x.balance, 0), sCr = cr.reduce((a, x) => a + x.balance, 0), net = sDr - sCr;
     const head = `<style>.stp td{padding:3.5px 3px}</style>${LH()}
  <div class=title>PARTY BALANCES – SUMMARY</div><div class=info><div><span class=lbl>Showing</span>: <b>${esc(view)}</b><br><span class=lbl>Parties</span>: <b>${list.length}</b><br><span class=lbl>As on</span>: <b>${esc(today)}</b></div>
- <div><span class=lbl style="width:150px">Parties owe us (Karchu)</span>: <b>₹ ${inr(sDr)}</b> <span style="color:#555">(${dr.length})</span><br><span class=lbl style="width:150px">We owe parties (Jama)</span>: <b>₹ ${inr(sCr)}</b> <span style="color:#555">(${cr.length})</span><br><span class=lbl style="width:150px">Net balance</span>: <b>₹ ${bs(net)}</b>${ONE ? '' : `<br><span class=lbl style="width:150px">Net – Hanuman Traders</span>: <b>₹ ${bs(tH)}</b><br><span class=lbl style="width:150px">Net – Anjana</span>: <b>₹ ${bs(tA)}</b>`}</div></div></div>`;
+ <div><span class=lbl style="width:150px">Parties owe us (Karchu)</span>: <b>₹ ${inr(sDr)}</b> <span style="color:#555">(${dr.length})</span><br><span class=lbl style="width:150px">We owe parties (Jama)</span>: <b>₹ ${inr(sCr)}</b> <span style="color:#555">(${cr.length})</span><br><span class=lbl style="width:150px">Net balance</span>: <b>₹ ${bs(net)}</b>${one ? '' : `<br><span class=lbl style="width:150px">Net – Hanuman Traders</span>: <b>₹ ${bs(tH)}</b><br><span class=lbl style="width:150px">Net – Anjana</span>: <b>₹ ${bs(tA)}</b>`}</div></div></div>`;
     const fb = (o, f) => (list.length && Math.abs(o[f]) > 0.5) ? bs(o[f]) : '–';
-    const blocks = list.map((x, i) => ({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td class=c>${esc(folio[x.acc] || '')}</td><td>${esc(x.acc)}</td>${ONE ? '' : `<td class=r>${fb(FB[i], 'H')}</td><td class=r>${fb(FB[i], 'A')}</td>`}<td class=r><b>${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</b></td></tr>` }));
-    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td></td><td class=r>Total (net)</td>${ONE ? '' : `<td class=r>${bs(tH)}</td><td class=r>${bs(tA)}</td>`}<td class=r>${bs(net)}</td></tr>` });
+    const blocks = list.map((x, i) => ({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td class=c>${esc(folio[x.acc] || '')}</td><td>${esc(x.acc)}</td>${one ? '' : `<td class=r>${fb(FB[i], 'H')}</td><td class=r>${fb(FB[i], 'A')}</td>`}<td class=r><b>${x.side === 'Nil' ? 'Nil' : inr(x.balance) + ' ' + x.side}</b></td></tr>` }));
+    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td></td><td class=r>Total (net)</td>${one ? '' : `<td class=r>${bs(tH)}</td><td class=r>${bs(tA)}</td>`}<td class=r>${bs(net)}</td></tr>` });
     const end = '';
     return { head, blocks, end, th, note: `Prepared from our books${ONE ? '' : ` (Hanuman Traders: old books; Anjana Trading Company: from ${FROM})`}. Computer generated.` };
   }
-  const summaryPdf = (list, folio, esc, today, view) => make(summary(list, folio, esc, today, view));
+  const summaryPdf = (list, folio, esc, today, view, firm) => make(summary(list, folio, esc, today, view, firm));
   // Purchase bills: shared top part (letterhead + title + info box). Box stays open for paginate.
   const q2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const lh = () => LH();

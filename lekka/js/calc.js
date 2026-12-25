@@ -149,6 +149,18 @@ const HTC = (() => {
     }
     return out;
   }
+  // The same ledgers with only one firm's entries ('A' or 'H') and that firm's own balance. '' gives them unchanged.
+  function ofFirm(LG, f) {
+    if (!f) return LG;
+    const out = {};
+    for (const x of Object.values(LG)) {
+      let bal = 0, J = 0, K = 0;
+      const rows = x.rows.filter((e) => e.firm === f).map((e) => { bal = r2(bal + e.karchu - e.jama); J += e.jama; K += e.karchu; return { ...e, bal }; });
+      const b = r2(K - J);
+      if (rows.length) out[x.acc] = { acc: x.acc, rows, jama: r2(J), karchu: r2(K), balance: Math.abs(b), side: b > 0.5 ? 'Dr' : b < -0.5 ? 'Cr' : 'Nil' };
+    }
+    return out;
+  }
   function pending(D) {
     const P = [];
     const loads = Object.values(D.loads || {}).sort((a, b) => n(a.no) - n(b.no));
@@ -217,5 +229,5 @@ const HTC = (() => {
     const sets = [...lines.map((x) => [x]), ...[...new Set(lines.map((x) => x.acc))].map((a) => lines.filter((x) => x.acc === a)), lines];
     return bills.filter((b) => !b.ok).map((b) => sets.map((s) => billCompare([b], s, isBroker)).reduce((m, c) => (c.score < m.score || (c.score === m.score && Math.abs(c.bkg - c.kg) < Math.abs(m.bkg - m.kg)) ? c : m))).filter((c) => c.bad);
   }
-  return { sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { ofFirm, sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();

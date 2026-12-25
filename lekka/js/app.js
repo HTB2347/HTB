@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-25T06:46:00Z';
+const APP_RELEASED = '2026-12-25T17:42:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -779,8 +779,8 @@ function partyBills(acc, firm = '') {
 }
 const q1 = (v) => (Math.round(v * 10) / 10).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' q';
 function partyBillsHtml(acc) {
-  const P = partyBills(acc);
-  if (!P.buys.length && !P.bills.length) return '<div class="card"><p class="muted" style="margin:0">No purchases from this party, so no purchase bills.</p></div>';
+  const P = partyBills(acc, pfirm);
+  if (!P.buys.length && !P.bills.length) return `<div class="card"><p class="muted" style="margin:0">No purchases from this party${pfirm ? ' in ' + FSHORT[pfirm] : ''}, so no purchase bills.</p></div>`;
   const st = P.ok ? '<span class="okc">Matched</span>' : (P.dq < 0 || P.da < 0) ? '<span class="cr2">More billed than bought</span>' : '<span class="cr2">Bills to come</span>';
   const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
   const due = P.ok ? r3('Bills to come', '–', '–', 'okrow') : r3(P.dq < 0 || P.da < 0 ? 'Difference' : 'Bills to come', q1(Math.abs(P.dq)) + (P.dq < 0 ? ' more' : ''), inr(Math.abs(P.da)) + (P.da < 0 ? ' more' : ''), 'due');
@@ -924,16 +924,18 @@ const loadScript = (src, ready) => {
   return loadScript.p[src];
 };
 /* ---------- Party statement PDF ---------- */
+const pdfName = () => (pfirm ? FSHORT[pfirm] : 'Statement') + ' PDF';
 async function ledgerPdf(acc) {
+  if (pfirm && !partyLedgers()[acc]) return toast(`No ${FSHORT[pfirm]} entries for this party`);
   const btn = $('#pdfbtn'); if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
   try {
     await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
     await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
-    const blob = await ST.pdf(acc, D, esc, TODAY);
-    await downloads.save({ filename: `Statement - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`, data: blob });
+    const blob = await ST.pdf(acc, D, esc, TODAY, pfirm);
+    await downloads.save({ filename: `Statement - ${acc.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`, data: blob });
     toast('PDF ready');
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
-  if (btn) { btn.disabled = false; btn.textContent = 'Statement PDF'; }
+  if (btn) { btn.disabled = false; btn.textContent = pdfName(); }
 }
 /* ---------- All-parties balance PDF (follows the Parties filter and search) ---------- */
 const PSIDE = { all: 'All parties', Dr: 'Karchu – parties owe us', Cr: 'Jama – we owe parties', Nil: 'Settled parties' };
@@ -944,8 +946,8 @@ async function partiesPdf() {
     if (!shown.length) throw new Error('no party in this list');
     await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
     await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
-    const view = PSIDE[pside] + (pfilter ? ` (search: ${pfilter})` : '');
-    const blob = await ST.summaryPdf(shown, folio, esc, TODAY, view);
+    const view = (pfirm ? FNAME[pfirm] + ' only: ' : '') + PSIDE[pside] + (pfilter ? ` (search: ${pfilter})` : '');
+    const blob = await ST.summaryPdf(shown, folio, esc, TODAY, view, pfirm);
     await downloads.save({ filename: `Party balances - ${PSIDE[pside].split(' – ')[0]} - ${TODAY}.pdf`, data: blob });
     toast('PDF ready');
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
@@ -965,19 +967,23 @@ async function billPdf(id, label, mk) {
 /* ---------- Parties ---------- */
 let pfilter = '';
 let pside = 'all';
+let pfirm = '';  // Parties: '' both firms, 'A' or 'H' only (list, party page and their PDFs)
+const pfirmSeg = () => (HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;max-width:420px">${[['', 'Both firms'], ['A', 'Anjana'], ['H', 'Hanuman']].map(([k, t]) => `<button class="${pfirm === k ? 'on' : ''}" aria-pressed="${pfirm === k}" data-act="pfirm" data-v="${k}">${t}</button>`).join('')}</div>`);
+const partyLedgers = () => HTC.ofFirm(HTC.ledgers(D), pfirm);
+const openLedger = (LG) => LG[openParty] || (pfirm && HTC.ledgers(D)[openParty] ? { acc: openParty, rows: [], jama: 0, karchu: 0, balance: 0, side: 'Nil' } : null); // no entry in that firm: an empty page, not the list
 let psub = '';   // sub-party filter inside a broker's ledger ('' = all)
 // The parties the list shows now: chosen filter (All/Karchu/Jama/Settled) and search.
 function partiesShown(LG, folio) {
-  if (!LG) { LG = HTC.ledgers(D); folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio; }
+  if (!LG) { LG = partyLedgers(); folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio; }
   const all = Object.values(LG).sort((a, b) => a.acc.localeCompare(b.acc));
   const f = pfilter.toLowerCase(), shown = all.filter((x) => (pside === 'all' || x.side === pside) && (!f || x.acc.toLowerCase().includes(f) || String(folio[x.acc] || '') === f));
   if (pside === 'Dr' || pside === 'Cr') shown.sort((a, b) => b.balance - a.balance);
   return { all, shown, folio };
 }
 function viewParties() {
-  const LG = HTC.ledgers(D), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
-  if (openParty && LG[openParty]) {
-    const x = LG[openParty];
+  const LG = partyLedgers(), folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
+  if (openParty && openLedger(LG)) {
+    const x = openLedger(LG);
     // Broker: one button per sub-party; the table and its running balance show only that sub-party.
     let rows = x.rows.map((e) => ({ e })), chips = '', subBal = null;
     if (ST.isBroker(x.acc, D)) {
@@ -990,12 +996,12 @@ function viewParties() {
     let run = 0; rows.forEach((r) => { run += r.e.karchu - r.e.jama; r.bal = psub ? run : r.e.bal; });
     const sb = subBal === null ? '' : `<div class="kpi" style="margin-top:6px"><div class="v ${subBal > 0.5 ? 'bdr' : subBal < -0.5 ? 'bcr' : 'muted'}" style="font-size:22px">${Math.abs(subBal) > 0.5 ? inr(Math.abs(subBal)) + (subBal > 0 ? ' Dr' : ' Cr') : 'Nil'}</div><div class="l">${esc(psub.replace(/\b([A-Z])([A-Z]+)/g, (m, a, b) => a + b.toLowerCase()))} only</div></div>`;
     const bal = x.side === 'Nil' ? 'Settled' : inr(x.balance) + ' <small>' + x.side + '</small>';
-    const PB = partyBills(x.acc), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
+    const PB = partyBills(x.acc, pfirm), due = PB.buys.length ? (PB.ok ? 'matched' : q1(Math.abs(PB.dq)) + (PB.dq < 0 ? ' more' : ' due')) : '';
     const lseg = `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px"><button class="${ltab === 'entries' ? 'on' : ''}" data-act="ltab" data-v="entries">Entries</button><button class="${ltab === 'bills' ? 'on' : ''}" data-act="ltab" data-v="bills">Bills${due ? ` · <span class="${PB.ok ? 'okc' : 'cr2'}">${due}</span>` : ''}</button></div>`;
     const lhead = `<div class="card lhead"><div class="row" style="flex-wrap:nowrap"><button class="icon" data-act="back" aria-label="Back to parties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="sp"><h2 class="one">${esc(x.acc)}</h2><span class="muted">Folio ${esc(folioOf(x.acc) || '–')} · ${x.rows.length} entries${ST.isBroker(x.acc, D) ? ` · Brokerage ₹${n(brokerRates()[x.acc])}/q` : ''}</span></span>${FO ? '' : `<button class="ghost sm" data-act="foedit" data-a="${esc(x.acc)}">${folioOf(x.acc) ? 'Change folio' : 'Add folio'}</button>`}</div>${FO ? `<div class="foedit">${FO.nm ? nameForm(x.acc) : FO.br ? brokForm(x.acc) : folioForm(x.acc)}</div>` : `<div class="row" style="margin-top:8px"><button class="ghost sm" data-act="nmedit" data-a="${esc(x.acc)}">Edit name</button>${ST.isBroker(x.acc, D) ? `<button class="ghost sm" data-act="bredit" data-a="${esc(x.acc)}">Change brokerage</button>` : ''}</div>`}
-     <div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
+     ${HTC.oneFirm ? '' : `<div style="margin-top:12px">${pfirmSeg()}</div>`}<div class="l" style="margin-top:12px">${x.side === 'Dr' ? 'Balance · party owes us' : x.side === 'Cr' ? 'Balance · we owe them' : 'Nil balance'}</div><div class="bigbal ${x.side === 'Dr' ? 'bdr' : x.side === 'Cr' ? 'bcr' : 'muted'}">${bal}</div>
      <div class="jk"><span>Jama <b>${inr(x.jama)}</b></span><span>Karchu <b>${inr(x.karchu)}</b></span></div>${new Set(x.rows.map((e) => e.firm)).size > 1 ? `<div class="muted" style="margin-top:6px">Hanuman: ${balTxt(firmBal(x.acc, 'H'))}<br>Anjana: ${balTxt(firmBal(x.acc, 'A'))}</div>` : ''}${sb}
-     ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">Statement PDF</button>' : ''}</div>`;
+     ${downloads ? '<button data-act="ledgerpdf" id="pdfbtn" class="wide">' + pdfName() + '</button>' : ''}</div>`;
     if (ltab === 'bills') return lhead + lseg + partyBillsHtml(x.acc);
     return lhead + lseg + `${chips}
      <div class="card scroll ldesk" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th class="lc">Trip</th><th>Date</th><th>Particulars</th><th>Vehicle</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Extra</th><th class="n">Jama ₹</th><th class="n">Karchu ₹</th><th class="n">Balance ₹</th></tr></thead><tbody>
@@ -1011,7 +1017,7 @@ function viewParties() {
   return `<div class="row" style="margin-bottom:12px"><h2>Parties</h2><span class="sp"></span>${downloads ? '<button class="ghost sm" data-act="partiespdf" id="ppdfbtn" title="Download a PDF of the parties in this list">⬇ PDF</button>' : ''}</div>
     <div class="tint2"><div class="tint g"><span class="l">Owe us · Karchu</span><b class="bdr">${inr(dr.reduce((s, x) => s + x.balance, 0))}</b></div><div class="tint r"><span class="l">We owe · Jama</span><b class="bcr">${inr(cr.reduce((s, x) => s + x.balance, 0))}</b></div></div>
     <input class="search" type="search" placeholder="Search name or folio" aria-label="Search parties" data-act="pfilter" value="${esc(pfilter)}">
-    ${tabs}
+    ${pfirmSeg()}${tabs}
     <div class="card list rows">${shown.length ? '' : '<p class="muted" style="padding:8px">No party matches.</p>'}${shown.map((x) => `<button class="rowbtn prow" data-act="party" data-a="${esc(x.acc)}"><span class="av">${esc(ini(x.acc))}</span><span class="sp"><b class="one">${esc(x.acc)}</b><span class="muted one">${esc(sub(x.acc))}</span></span><span class="n">${x.side === 'Nil' ? '<span class="muted">Nil</span>' : `<b class="${x.side === 'Dr' ? 'bdr' : 'bcr'}">${inr(x.balance)}</b><span class="muted sm">${x.side === 'Dr' ? 'Karchu · Dr' : 'Jama · Cr'}</span>`}</span></button>`).join('')}</div>`;
 }
 
@@ -1614,7 +1620,8 @@ document.addEventListener('click', async (ev) => {
   if (a === 'mpick') { if (M) { M.broker = b.dataset.v; M.party = ''; } render(); return; }
   if (a === 'nbopen') { NB = { on: b.dataset.v, name: '', rate: '' }; render(); $('#nbname')?.focus(); return; }
   if (a === 'nbcancel') { NB = null; render(); return; }
-  if (a === 'gopside') { pside = b.dataset.v; openParty = null; return; } // the link itself opens Parties
+  if (a === 'gopside') { pfirm = ''; pside = b.dataset.v; openParty = null; return; } // the link itself opens Parties
+  if (a === 'pfirm') { pfirm = b.dataset.v; render(); return; }
   if (a === 'billfirm') { bfirmf = b.dataset.v; render(); return; }
   if (a === 'stfirm') { stFirm = b.dataset.v; render(); return; }
   if (a === 'stitem') { stItem = b.dataset.v; render(); return; }
@@ -1701,7 +1708,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();
-    else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()} - ${TODAY}.pdf`]);
+    else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, pfirm), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`]);
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, (bfirmf ? FNAME[bfirmf] + ' only, ' : '') + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), bfirmf), `Purchase bills to come${bfirmf ? ' ' + FSHORT[bfirmf] : ''} - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }
     else if (a === 'sbok') { b.disabled = true; await sbOk(b.dataset.no, JSON.parse(b.dataset.bills)); toast('Marked OK'); render(); }
@@ -1729,7 +1736,7 @@ if (window.LekkaNew) UI = window.LekkaNew({
   get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },
   get mode() { return mode; }, set mode(v) { mode = v; }, get busy() { return busy; }, set busy(v) { busy = v; }, get tab() { return tab; }, get B() { return B; }, get FO() { return FO; }, get SB() { return SB; }, get GD() { return GD; },
   get openParty() { return openParty; }, set openParty(v) { openParty = v; }, get openVeh() { return openVeh; }, set openVeh(v) { openVeh = v; }, get ltab() { return ltab; }, set ltab(v) { ltab = v; }, get psub() { return psub; }, set psub(v) { psub = v; },
-  get pside() { return pside; }, set pside(v) { pside = v; }, get pfilter() { return pfilter; }, set pfilter(v) { pfilter = v; }, get tfilter() { return tfilter; }, set tfilter(v) { tfilter = v; }, get lfilter() { return lfilter; }, get dsDate() { return dsDate; }, set dsDate(v) { dsDate = v; }, get tview() { return tview; },
+  get pside() { return pside; }, set pside(v) { pside = v; }, get pfirm() { return pfirm; }, set pfirm(v) { pfirm = v; }, partyLedgers, openLedger, pfirmSeg, pdfName, get pfilter() { return pfilter; }, set pfilter(v) { pfilter = v; }, get tfilter() { return tfilter; }, set tfilter(v) { tfilter = v; }, get lfilter() { return lfilter; }, get dsDate() { return dsDate; }, set dsDate(v) { dsDate = v; }, get tview() { return tview; },
 });
 
 /* ---------- start: listen to the database ---------- */
