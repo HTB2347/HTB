@@ -287,7 +287,7 @@ window.LekkaNew = (X) => {
       <button type="button" class="ghost wide" data-act="partiespdf" id="ppdfbtn">⬇ PDF</button>`;
     return wide.matches ? split(list, open ? partyHtml(open) : '', 'l') : list;
   }
-  let shownRows = 40, logRows = 40; // logRows is kept until Home, so Back from a party finds the same place in the Change log
+  let shownRows = 40, logRows = 40; // "Show all" lasts until another page opens; Back brings it again (see follow)
   function partyHtml(x) {
     let rows = x.rows.map((e) => ({ e })), chips = '';
     const broker = ST.isBroker(x.acc, D);
@@ -350,26 +350,33 @@ window.LekkaNew = (X) => {
   const settingsHtml = () => `<div class="col">${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles().replace(/<a href="#more">.*?<\/a>/, '')}<h3>Settings</h3><div class="lines">
       <button type="button" class="ln" data-act="backup"><span><b>Download backup</b><small>All your books in one file. A copy also goes to Drive every night.</small></span></button>
       <button type="button" class="ln" data-act="signout"><span><b>Sign out</b><small>${esc(X.api.email)}</small></span></button></div>
-      <p class="muted hint">${X.VIEW ? 'View only. You can see and download everything.' : X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p>${X.opensHtml()}</div>`;
+      <p class="muted hint">${X.VIEW ? 'View only. You can see and download everything.' : X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p><p class="muted hint">Lekka counts which pages each account opens, so the most used ones can be made easier.</p></div>`;
 
   /* ---------- pages ---------- */
   let then = null; // runs once the next page is about to be drawn (used to open a party, trip or lorry on it)
   // Back: the page you came from, on every page but Home. The app has no browser button when it is opened from the home screen.
-  const trail = []; let here = null, form = false;
+  // Each place keeps how far it was scrolled (pos), so Back opens it where it was left.
+  const trail = []; let here = null, form = false, land = null; // land: where the page being drawn must open
+  history.scrollRestoration = 'manual';
   const place = (tab) => ({ tab, party: tab === 'parties' && !wide.matches ? X.openParty : null, veh: tab === 'vehicles' ? X.openVeh : null });
   const samePlace = (a, b) => a && b && a.tab === b.tab && a.party === b.party && a.veh === b.veh;
-  function follow(tab, inForm) {
-    form = inForm; if (form) return; // a form is left with Cancel or Save, never come back to
-    const p = place(tab); if (samePlace(p, here)) return;
-    if (tab === 'pending') trail.length = 0; else if (samePlace(p, trail[trail.length - 1])) trail.pop(); else if (here) trail.push(here);
-    here = p;
+  const posNow = () => ({ y: scrollY, panes: $$('.pane').map((p) => p.scrollTop), rows: [shownRows, logRows], party: shownParty });
+  function follow(tab) { // called while the page being left is still on the screen
+    const inForm = !!((tab === 'add' && X.mode === 'load' && X.F && X.F !== SL) || (tab === 'bills' && X.B) || (tab === 'godown' && X.GF)), was = form;
+    land = null; if (here && !was) here.pos = posNow();
+    form = inForm; if (form) { if (!was) land = {}; return; } // a form is left with Cancel or Save, never come back to
+    const p = place(tab), last = trail[trail.length - 1]; if (samePlace(p, here)) { if (was) land = here.pos; return; }
+    if (samePlace(p, last)) { trail.pop(); land = last.pos; } else { if (here) trail.push(here); land = {}; }
+    if (tab === 'pending') trail.length = 0;
+    here = p; [shownRows, logRows] = land.rows || [40, 40];
+    if (tab === 'parties' && wide.matches && !X.openParty && land.party) X.openParty = land.party;
   }
   const go = (h, f) => { then = f || null; if (location.hash === '#' + h) { X.render(); } else location.hash = '#' + h; };
-  const scrolls = {}; let lastKey = '';
+  const scrolls = {}; let lastKey = '', shownParty = null;
   const keyOf = (tab) => tab + '|' + (tab === 'parties' ? X.openParty || '' : tab === 'trips' ? selTrip || '' : '');
   function page(tab, old) {
     if (then) { const f = then; then = null; f(); }
-    $$('.pane').forEach((p, i) => { scrolls[i] = p.scrollTop; });
+    $$('.pane').forEach((p, i) => { scrolls[i] = p.scrollTop; }); follow(tab);
     if (tab === 'add') {
       if (X.mode === 'load' && X.F && X.F !== SL) { X.busy = true; return `<div class="col">${X.loadFormHtml()}</div>`; }
       X.mode = 'entry'; fromGodown(); if (!SL) newSlip(); X.F = SL; X.busy = true; fillRates(); return slipHtml();
@@ -392,11 +399,12 @@ window.LekkaNew = (X) => {
     const edit = tab === 'add' && X.F && X.F !== SL, inParty = tab === 'parties' && X.openParty && !wide.matches, sub = inParty || edit || X.openVeh || !['pending', 'trips', 'add', 'payments', 'parties'].includes(tab);
     document.documentElement.classList.toggle('ui-split', !!$('.split'));
     $('#hdt').textContent = inParty ? X.openParty : edit ? 'Edit ' + X.tRef(X.F.no, true) : wide.matches && tab === 'pending' ? 'Home' : NAMES[tab] || 'Lekka';
-    $('#hdl').hidden = tab !== 'pending' || wide.matches; $('#hdb').hidden = tab === 'pending'; follow(tab, !!(edit || (tab === 'bills' && X.B)));
+    $('#hdl').hidden = tab !== 'pending' || wide.matches; $('#hdb').hidden = tab === 'pending';
     $('.tabs').classList.toggle('sub', !!sub); $$('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.classList.contains('on')));
     const key = keyOf(tab), panes = $$('.pane');
     if (key === lastKey) panes.forEach((p, i) => { p.scrollTop = scrolls[i] || 0; }); else if (key.split('|')[0] === lastKey.split('|')[0] && panes[0]) panes[0].scrollTop = scrolls[0] || 0; // another party or trip: keep the list where it was
-    lastKey = key;
+    lastKey = key; shownParty = tab === 'parties' ? X.openParty : null;
+    if (land) { panes.forEach((p, i) => { if (land.panes) p.scrollTop = land.panes[i] || 0; }); scrollTo(0, land.y || 0); land = null; }
   }
   // Long lists: the box itself opens the search sheet.
   function pickers() { for (const i of $$('input[list]')) { i.dataset.list = i.getAttribute('list'); i.removeAttribute('list'); i.readOnly = true; i.classList.add('pickbox'); i.dataset.n = 'pickbox'; if (!i.placeholder) i.placeholder = 'Choose'; }
@@ -424,6 +432,7 @@ window.LekkaNew = (X) => {
     pickbox(v, b) { pickbox(b); }, search: searchAll, go: (v) => go(v),
     hback() {
       if (X.tab === 'bills' && X.B) return $('#view [data-act=cancelbill]').click();
+      if (X.tab === 'godown' && X.GF) return $('#view [data-act=gdcancel]').click();
       const to = form ? here : trail[trail.length - 1] || (X.tab === 'parties' && X.openParty && !wide.matches ? { tab: 'parties' } : X.openVeh ? { tab: 'vehicles' } : { tab: 'pending' });
       if (X.tab === 'add' && X.F !== SL) { X.F = null; X.busy = false; X.mode = 'entry'; }
       go(to ? to.tab : 'pending', () => { if (!to) return; if (to.tab === 'parties' && !wide.matches) X.openParty = to.party || null; if (to.tab === 'vehicles') X.openVeh = to.veh || null; });
@@ -470,10 +479,11 @@ window.LekkaNew = (X) => {
     else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !sheet) $('[data-n=save],[data-n=savemoney]')?.click();
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.dataset && ev.target.dataset.n === 'pickbox') { ev.preventDefault(); pickbox(ev.target); }
   });
-  addEventListener('hashchange', () => { closeSheet(); if (X.tab === 'pending') logRows = 40; shownRows = 40; });
+  addEventListener('hashchange', () => { closeSheet(); });
+  document.addEventListener('click', (ev) => { if (ev.target.closest('.tabs a')) for (const t of trail) t.pos = {}; }, true); // a tap on the menu opens a page from the top; only Back returns to the place
   wide.addEventListener('change', () => X.render());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && day() !== openedOn && !started() && !X.busy) location.reload(); }); // a new day: the app's own dates are set when it opens
   X.db.doc('meta/daybook').onSnapshot((s) => { ticks = (s.exists && s.data().ticks) || {}; if (X.tab === 'daysheet') X.render(); }, () => {});
 
-  return { tabs: ['allpay', 'triptable'], page, after, pickers, openLoad, inMonth };
+  return { tabs: ['allpay', 'triptable'], page, after, pickers, openLoad, inMonth, back: () => ACT.hback() };
 };

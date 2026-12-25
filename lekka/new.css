@@ -1,6 +1,6 @@
 /* Anjana Lekka – the new screens (index.html). Loads after style.css and changes only how things look:
    one typeface, nothing under 13px, buttons at least 44px, green = they owe us, red = we owe, orange = waiting. */
-@font-face{font-family:"Anek Telugu";src:url(fonts/anek-telugu.woff2) format("woff2");font-weight:400 700;font-display:swap;ascent-override:105%;descent-override:45%} /* moved down a little, so words sit in the middle of a button */
+@font-face{font-family:"Anek Telugu";src:url(fonts/anek-telugu.woff2) format("woff2");font-weight:400 700;font-display:swap} /* the file's own height is set (ascent 1.05, descent 0.45) so words sit in the middle of a button in every browser */
 :root{--bg:light-dark(#fff,#171112);--paper:light-dark(#fff,#171112);--ink:light-dark(#211617,#f4ecea);--mute:light-dark(#6a5b5b,#b7a6a4);--line:light-dark(#e7dedd,#3a2c2d);--line2:light-dark(#efe8e7,#302425);--s2:light-dark(#f7f2f0,#221a1b);--g2:light-dark(#fbf3e2,#2a1f1a);--g:light-dark(#560e19,#e9b850);--on:light-dark(#fff,#2a1206);--gold:#e9b850;--ok:light-dark(#17633f,#83cfa3);--bad:light-dark(#a92a20,#f59c90);--wait:light-dark(#8a4b00,#f0b866);--waitbg:light-dark(#fff3dc,#33250f);--head:58px}
 html{-webkit-text-size-adjust:100%}
 body{font:17px/1.45 "Anek Telugu",system-ui,sans-serif}
@@ -18,14 +18,13 @@ h2{font-size:26px}h3{font-size:18px;margin:22px 0 8px;display:flex;justify-conte
 h3 a{font-size:16px;font-weight:600;padding:11px 0 11px 12px}
 a{color:var(--g)}
 /* buttons and boxes */
-button,.btn,button.sm,.lrow .lt button,.lrow .row .sm,.pye button,.seg button,.utabs button{min-height:44px!important;font-size:16px;line-height:1.2;border-radius:12px;background:var(--g);color:var(--on);font-weight:600}
+button,.btn,.seg button{min-height:44px!important;font-size:16px;line-height:1.2;border-radius:12px;background:var(--g);color:var(--on);font-weight:600}
 button.alt,button.ghost,.btn.sbopen{background:var(--bg);color:var(--g);border:1.5px solid var(--line)}
 button.ghost{border-color:transparent}
 button.wide,button.go{width:100%;margin-top:12px}
 button.go{min-height:56px!important;font-size:19px;font-weight:700}
 button.link,a.link{display:inline-flex;align-items:center;min-height:44px;background:none;color:var(--g);padding:0;font-weight:600;font-size:16px}button.link.bad{color:var(--bad)}
-.seg button,.utabs button{background:transparent;color:var(--mute)}.seg button.on{background:var(--bg);color:var(--ink)}.utabs button.on{color:var(--g)}
-.utabs button{border-radius:0}.lrow .lt button{padding:4px 12px!important;font-size:15px}
+.seg button{background:transparent;color:var(--mute)}.seg button.on{background:var(--bg);color:var(--ink)}
 input,select,textarea{min-height:50px;font-size:18px;border:1.5px solid light-dark(#cdbfbd,#54403f);border-radius:12px;padding:8px 12px}
 input::placeholder{color:var(--mute);opacity:1;font-size:16px}
 input.search{background:var(--bg);border-color:light-dark(#cdbfbd,#54403f)}
@@ -100,7 +99,7 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 /* old pages inside the new frame: their own "back to More" links are not needed */
 .col{max-width:760px;margin:auto}.col.reads{max-width:none}
 @media(max-width:899px){.wideold{overflow-x:clip}}
-#view [data-act=vback],.pane [data-act=closeload],#view .btn[href="#more"],#view .oldh h2:first-of-type{display:none}
+#view [data-act=vback],.pane [data-act=closeload]{display:none}
 .tabs .badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;line-height:1}
 #lastupd{font-size:14px!important}
 @media(max-width:899px){#today{display:none}.top .sub{font-size:0!important}.subs{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.subs button{flex:none}}
@@ -127,3 +126,21 @@ main{padding:4px 28px 28px}
 .tiles{grid-template-columns:repeat(4,1fr)}
 }
 .gdline small{display:block;color:var(--mute);font-size:14px}
+/* Spacing: steps of 4 and 8. One filled button for the main action of a page; buttons inside lists are small and outlined.
+   A small button is 36px to look at and 44px to tap. */
+button.sm,.pye button,.lrow button.sm,td button{min-height:36px!important;padding:6px 12px!important;font-size:15px;border-radius:10px;background:var(--bg);color:var(--g);border:1.5px solid var(--line);position:relative}
+button.sm::after,.pye button::after,td button::after{content:"";position:absolute;inset:-5px -4px}
+.pacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}.pacts>:only-child{grid-column:1/-1}.pacts+.pacts{margin-top:-4px}
+.card p.muted{margin-block:4px}
+.card.list{padding:4px 14px;margin-bottom:12px}
+.lrow{align-items:center;gap:12px;padding:12px 0}.lrow .sp,.rowbtn .sp{gap:2px}
+.list button.rowbtn{padding:12px 0;align-items:center}
+.brow .amt{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}.bacts{display:flex;gap:8px;flex:none}
+
+.bhead+.brow{border-top:0}.bhead:not(:last-child){border-bottom:1px solid var(--line2)}
+.bname{flex:1;min-width:0;display:grid;gap:2px 12px;text-align:left}button.bname{min-height:44px!important;padding:0!important;background:none;color:inherit;border-radius:8px;font-weight:400;justify-items:start}
+.bname>b{font-size:17px}.bname .due{font-size:14px;font-weight:600}
+@media(min-width:900px){.bname{grid-template-columns:minmax(0,1fr) auto;align-items:center}.bname .due{grid-column:2;grid-row:1/3;text-align:right}}
+.ledger td,.wideold .stack td{vertical-align:middle}
+@media(min-width:900px){.wideold .stack td:nth-child(2){white-space:nowrap}.wideold .stack td:nth-child(7){min-width:250px}}
+.b3.due,.b3.due>span:first-child{color:var(--wait);background-color:transparent}.b3.due{background:var(--waitbg)}

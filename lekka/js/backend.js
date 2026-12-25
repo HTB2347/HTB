@@ -145,11 +145,6 @@ const usage = {
       this.t = setTimeout(() => setDoc(doc(fs, `usage/${month}_${u.uid}_${c.dev}`), { who: u.email, month, pages: c.pages }).catch(() => {}), 1500);
     } catch (e) { /* counting must never get in the way of the books */ }
   },
-  // For the owner: [{ who, month, pages }], or [] when it can't be read.
-  // The first answer can be only this device's own copy, so wait for the server's.
-  read: () => new Promise((ok) => {
-    const stop = onSnapshot(collection(fs, 'usage'), { includeMetadataChanges: true }, (s) => { if (s.metadata.fromCache) return; setTimeout(() => stop()); ok(s.docs.map((d) => d.data())); }, () => ok([]));
-  }),
 };
 
 /* ---------- downloads (statement PDF, backup, stock register) ---------- */
