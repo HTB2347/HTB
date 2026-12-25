@@ -94,7 +94,7 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 .tabs{grid-template-columns:repeat(5,minmax(0,1fr));padding:4px 4px calc(6px + env(safe-area-inset-bottom))}
 .tabs a{font-size:14px!important;font-weight:600;min-height:56px;justify-content:center;padding:4px 0}
 .tabs a.on{color:var(--g)}.tabs .rep,.tabs .brand,.tabs .addtab b{display:none}
-.tabs a.addtab span,.tabs a.addtab.on span{width:54px;height:50px;border-radius:16px;background:var(--g);color:var(--on)}
+.tabs a.addtab span{width:54px;height:50px;border-radius:16px;background:var(--s2);color:var(--ink);border:1.5px solid var(--line)}.tabs a.addtab.on span,.tabs a.addtab:active span{background:var(--g);border-color:var(--g);color:var(--on)}
 .tabs .badge{font-size:13px!important;background:var(--wait);color:var(--bg)}
 .gate h1{font-size:30px}
 /* old pages inside the new frame: their own "back to More" links are not needed */
@@ -110,8 +110,8 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 body{padding:0 0 0 232px}
 .tabs{top:0;right:auto;width:232px;display:flex;flex-direction:column;gap:2px;border:0;border-right:1px solid var(--line);background:var(--s2);padding:14px 12px;overflow-y:auto}
 .tabs a,.tabs a.addtab{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;font-size:17px!important;color:var(--ink);min-height:44px;padding:4px 12px;border-radius:10px}
-.tabs a:hover{background:var(--line2)}.tabs a.on{background:var(--g);color:var(--on)}
-.tabs a.addtab{background:var(--gold);color:#2a1206;min-height:50px;margin:8px 0;font-weight:700}.tabs a.addtab span,.tabs a.addtab.on span{all:unset;display:flex}.tabs .addtab b{display:inline;color:inherit!important;font-size:inherit}
+.tabs a:hover{background:var(--line2)}.tabs a.on,.tabs a:active{background:var(--g);color:var(--on)}
+.tabs a.addtab span,.tabs a.addtab.on span,.tabs a.addtab:active span{all:unset;display:flex}.tabs .addtab b{display:inline;color:inherit!important;font-size:inherit}
 .tabs .rep{display:flex}.tabs p.rep{margin:14px 12px 2px;font-size:14px;color:var(--mute)}.tabs a.set{margin-top:auto}
 .tabs .brand{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:0 8px;font-size:19px;font-weight:700}.tabs .brand img{border-radius:9px}
 .tabs .pbx{position:static}
