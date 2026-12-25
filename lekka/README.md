@@ -4,7 +4,7 @@ Anjana Trading Company books app (every PDF carries Anjana's name; to split by f
 Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subscription needed.
 
 - **Sign-in:** Google. Only the e-mails listed in the Firestore rules (set in the Firebase console, not in this public repo) can open the books. The rules have two lists: `editor()` can enter and edit, `viewer()` can only see and download. The app learns which one it is by asking for `role/viewer`, which only a viewer may read; it then hides the entry buttons and opens on Parties.
-- **Page opens:** counted per account in `usage/` (page name and number only), shown to editors in More / Settings.
+- **Page opens:** counted per account in `usage/` (page name and number only), shown to editors in Settings.
 - **Data:** Cloud Firestore, project `ht-lekka`. A copy stays on the phone, so it opens and saves offline.
 - **Bill photos:** stored in Firestore (`photos`), shrunk to under 1 MB.
 - **Read bill photo:** Gemini through Firebase AI Logic (free tier), protected by App Check.
@@ -20,17 +20,18 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Party names:** the name is stored inside every trip, payment and bill. "Edit name" on the party's page changes all of them in one database transaction (`saveName` in `js/app.js`). A name that another party already has is refused, because it would join the two ledgers.
 
-**New screens (`new.html`):** the redesign, on trial at `/lekka/new.html` with the same books. `js/new.js` draws Home, New lorry, Trips, Money, Parties and the Day book page and hands everything else to `js/app.js`, which still does all the reading, balances and saving, so both addresses keep the same books. `index.html` does not load it. A payment taken back with Undo stays in the database with `removed: true` and no amount. Day book ticks are in `meta/daybook`. The font is Anek Telugu (SIL Open Font License), cut down to English and Telugu letters.
+**Screens:** `js/new.js` draws Home, New lorry, Trips, Money, Parties, the Day book page and the Change log, and hands everything else to `js/app.js`, which does all the reading, balances and saving. `new.html` was the trial address of this look and now only leads to `index.html`; the look before it is in git (before PR 97). The Bills page shows Anjana's purchase bills only; a Hanuman bill is on its party's page and its trip. A payment taken back with Undo stays in the database with `removed: true` and no amount. Day book ticks are in `meta/daybook`. The font is Anek Telugu (SIL Open Font License), cut down to English and Telugu letters.
 
 No ledger data is ever committed here: this repository is public.
 
 | File | What it does |
 | --- | --- |
-| `index.html`, `style.css` | page and look |
+| `index.html`, `style.css`, `new.css` | page and look |
 | `config.js` | Firebase web settings (public by design) |
 | `js/splash.js` | the opening logo screen, also used by Bills (`/atc/`) |
 | `js/backend.js` | sign-in, database, photos, Gemini, Drive helper |
-| `js/app.js` | the screens |
+| `js/new.js` | the screens |
+| `js/app.js` | reading, saving, forms, Bills, Godown, Vehicles |
 | `js/calc.js` | balances, profit, stock |
 | `js/statement.js` | party statements (PDF) |
 | `firestore.rules` | who may read/write (template; real e-mails only in Firebase) |

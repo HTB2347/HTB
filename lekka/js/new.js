@@ -1,4 +1,4 @@
-// Anjana Lekka – the new screens (new.html): one lorry on one page, in the order of the day book.
+// Anjana Lekka – the new screens (index.html): one lorry on one page, in the order of the day book.
 // Only what is shown lives here. Balances, profit and saving are the ones in calc.js and app.js, handed over as X,
 // so the current app (index.html) and this one keep the same books in the same way.
 window.LekkaNew = (X) => {
@@ -181,15 +181,18 @@ window.LekkaNew = (X) => {
     for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
     const P = HTC.pending(D), extra = X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.folioPendingHtml(X.noFolio()), count = P.length + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length;
     const gd = HTC.godownStock(D.loads, X.GD).filter((s) => s.kg);
+    let profit = -X.gdSpent(), done = 0, wait = 0;
+    for (const L of Object.values(D.loads)) { const t = HTC.isTrip(L); if (X.waitW(L)) { if (t) wait++; continue; } profit += HTC.loadCalc(L, br).profit; if (t) done++; }
     const left = `<div class="two"><button type="button" data-n="side" data-v="Dr"><span>They owe us</span><b class="bdr">${inr(sum('Dr'))}</b></button><button type="button" data-n="side" data-v="Cr"><span>We owe</span><b class="bcr">${inr(sum('Cr'))}</b></button></div>
       ${HTC.oneFirm ? '' : `<table class="firms"><tbody>${[['A', 'Anjana'], ['H', 'Hanuman (old)']].map(([f, t]) => `<tr><th scope="row">${t}</th><td>${inr(F[f][0])}</td><td>${inr(F[f][1])}</td></tr>`).join('')}</tbody></table>`}
       ${started() ? '<button type="button" class="alt wide" data-n="go" data-v="add">Finish the lorry you were writing</button>' : ''}
       <h3>${count ? `${count} to finish` : 'Nothing to finish'}</h3>${P.map(askHtml).join('')}${extra}${count ? '' : '<p class="muted">Every weight, rate, vehicle and bill is in.</p>'}`;
     const right = `<h3>Latest lorries<a href="#trips">See all</a></h3><div class="lines">${X.loadsSorted().slice(wide.matches ? -8 : -4).reverse().map((L) => tripLine(L, br)).join('') || '<p class="muted">No lorries yet.</p>'}</div>
+      <a class="gdline" href="#dash"><span>Profit so far<small>${X.plural(done, 'trip', 'trips')}${wait ? `, ${wait} more waiting for weight` : ''}</small></span><b class="${profit < 0 ? 'bcr' : 'bdr'}">${inr(profit)}</b></a>
       ${gd.length ? `<a class="gdline" href="#godown"><span>In the godown now</span><b>${gd.map((s) => esc(s.item) + ' ' + X.kgq(s.kg)).join(', ')}</b></a>` : ''}${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles()}`;
-    return split(left, right);
+    return split(left, right + `<p class="muted hint">Business started ${X.STARTED}</p>`);
   }
-  const REPORTS = [['daysheet', 'Day book page', 'tick it against your book'], ['dash', 'Profit', 'by firm, item and lorry'], ['bills', 'Bills', 'purchase bills'], ['godown', 'Godown', 'stock in and out'], ['stock', 'Stock register', 'for the accountant'], ['vehicles', 'Vehicles', 'every trip of a lorry'], ['log', 'Change log', 'what was saved, and when'], ['more', 'Settings', 'backup, sign out']];
+  const REPORTS = [['daysheet', 'Day book page', 'tick it against your book'], ['dash', 'Profit', 'by firm, item and lorry'], ['bills', 'Purchase bills', 'every Anjana bill, with photo'], ['godown', 'Godown', 'stock in and out'], ['vehicles', 'Vehicles', 'every trip of a lorry'], ['log', 'Change log', 'what was saved, and when'], ['more', 'Settings', 'backup, sign out']];
   const tiles = () => `<div class="tiles">${REPORTS.map(([h, t, s]) => `<a href="#${h}"><b>${t}</b><small>${s}</small></a>`).join('')}</div>`;
 
   /* ---------- Trips ---------- */
@@ -200,8 +203,8 @@ window.LekkaNew = (X) => {
     const shown = all.filter((L) => !k || txt(L).includes(k)), kg = shown.reduce((t, L) => t + HTC.loadCalc(L, br).sk, 0);
     if (wide.matches && !D.loads[String(selTrip)]) selTrip = shown[0] && shown[0].no;
     const L = D.loads[String(selTrip)];
-    const list = `<input type="search" data-act="tfilter" aria-label="Search trips" placeholder="Lorry, party, item, date or trip number" value="${esc(X.tfilter)}"><p class="muted hint">${k ? `${X.tripsTxt(shown)} · ${num(kg)} kg sold` : X.tripsTxt(all)}</p><div class="lines">${shown.map((T) => tripLine(T, br, wide.matches && L && T.no === L.no)).join('') || '<p class="muted">No lorry matches that.</p>'}</div>`;
-    return wide.matches ? split(list, L ? `<div class="tripv">${X.loadBody(L)}</div>` : '', 'l') : list + '<a class="link" href="#triptable">See all trips as a table</a>';
+    const list = `<input type="search" data-act="tfilter" aria-label="Search trips" placeholder="Lorry, party, item, date or trip number" value="${esc(X.tfilter)}"><p class="muted hint">${k ? `${X.tripsTxt(shown)} · ${num(kg)} kg sold` : X.tripsTxt(all)}</p><div class="lines">${shown.map((T) => tripLine(T, br, wide.matches && L && T.no === L.no)).join('') || '<p class="muted">No lorry matches that.</p>'}</div><a class="link" href="#triptable">See all trips as a table</a>`;
+    return wide.matches ? split(list, L ? `<div class="tripv">${X.loadBody(L)}</div>` : '', 'l') : list;
   }
 
   /* ---------- Money ---------- */
@@ -243,7 +246,7 @@ window.LekkaNew = (X) => {
        ${M.mode === 'split' ? `<div class="g2">${Object.keys(X.PWAY).map((k) => `<div><label>${k[0].toUpperCase() + k.slice(1)} ₹</label><input inputmode="decimal" data-m="split_${k}" value="${esc(M['split_' + k] || '')}" placeholder="0"></div>`).join('')}</div><p id="msplit">${X.splitLeftHtml()}</p>` : ''}`}
       <p class="lb">Date</p><div class="chips2">${chip('mdate', day(), 'Today', M.date === day())}${chip('mdate', day(1), 'Yesterday', M.date === day(1))}<input type="date" data-m="date" aria-label="Date" value="${esc(X.toIso(M.date))}"></div>
       <div id="mlive">${moneyLive()}</div>
-      ${moneyMore ? `${HTC.oneFirm || od ? '' : `<label>This payment is for</label><div class="chips2">${[['A', 'Anjana'], ['H', 'Old Hanuman dues']].map(([f, t]) => chip('mfirm', f, t, X.moneyFirm() === f)).join('')}</div>`}<label>Note</label><input data-m="note" value="${esc(M.note)}">` : ''}
+      ${moneyMore ? `${HTC.oneFirm || od ? '' : `<label>This payment is for</label><div class="chips2">${[['A', 'Anjana'], ['H', 'Old Hanuman dues']].map(([f, t]) => chip('mfirm', f, t, X.moneyFirm() === f)).join('')}</div>`}<label>Note</label><input data-m="note" value="${esc(M.note)}">${od ? '' : X.newBrokerHtml('money')}` : ''}
       <button type="button" class="go" data-n="savemoney">Save payment</button><button type="button" class="ghost wide" data-n="mmore">${moneyMore ? 'Hide firm, note and other kinds' : `For ${HTC.oneFirm ? 'other kinds, note' : (X.moneyFirm() === 'A' ? 'Anjana' : 'old Hanuman dues') + '. Change firm, note, other kinds'}`}</button><div id="mreview" hidden></div>`;
     return split(form, `<h3>Latest payments<a href="#allpay">See all</a></h3><div class="lines">${latest.map(payLine).join('') || '<p class="muted">No payments yet.</p>'}</div>`);
   }
@@ -345,7 +348,6 @@ window.LekkaNew = (X) => {
   }
   const settingsHtml = () => `<div class="col">${wide.matches ? '' : '<h3>Books and reports</h3>' + tiles().replace(/<a href="#more">.*?<\/a>/, '')}<h3>Settings</h3><div class="lines">
       <button type="button" class="ln" data-act="backup"><span><b>Download backup</b><small>All your books in one file. A copy also goes to Drive every night.</small></span></button>
-      <a class="ln" href="./index.html"><span><b>Open the old Lekka</b><small>Same books. Use either one, any time.</small></span></a>
       <button type="button" class="ln" data-act="signout"><span><b>Sign out</b><small>${esc(X.api.email)}</small></span></button></div>
       <p class="muted hint">${X.VIEW ? 'View only. You can see and download everything.' : X.api.online() ? 'Online. What you save reaches the other phones at once.' : 'No internet. What you save is kept here and sent when it is back.'}</p>${X.opensHtml()}</div>`;
 
@@ -382,10 +384,9 @@ window.LekkaNew = (X) => {
     if (tab === 'allpay') return `<div class="col">${X.viewPayments()}</div>`;
     if (tab === 'triptable') return `<div class="wideold">${X.tripsTable()}</div>`;
     if (tab === 'dash' || tab === 'adash') return `<div class="wideold">${HTC.oneFirm ? X.viewDashPage() : X.viewFirmDash() + '<h3>Charts, both firms</h3>' + X.viewDash()}</div>`;
-    if (tab === 'stock') { const m = months(X.loadsSorted().map((L) => L.date).concat(Object.values(D.bills).map((b) => b.date))); return `<div class="col oldh">${m}${old()}</div>`; }
     return `<div class="${tab === 'vehicles' ? 'wideold' : 'col'}">${old()}</div>`;
   }
-  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', dash: 'Profit', adash: 'Profit', bills: 'Bills', godown: 'Godown', stock: 'Stock register', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', triptable: 'All trips' };
+  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', dash: 'Profit', adash: 'Profit', bills: 'Purchase bills', godown: 'Godown', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', triptable: 'All trips' };
   function after(tab) {
     const edit = tab === 'add' && X.F && X.F !== SL, inParty = tab === 'parties' && X.openParty && !wide.matches, sub = inParty || edit || X.openVeh || !['pending', 'trips', 'add', 'payments', 'parties'].includes(tab);
     document.documentElement.classList.toggle('ui-split', !!$('.split'));
