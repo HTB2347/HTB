@@ -101,7 +101,7 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 #view .row:has(>[data-act=gomore]:only-child),#view [data-act=gomore]{display:none}
 .col{max-width:760px;margin:auto}.col.reads{max-width:none}
 @media(max-width:899px){.wideold{overflow-x:clip}}
-.pane [data-act=closeload],#view .btn[href="#more"],#view .oldh h2:first-of-type{display:none}
+#view [data-act=vback],.pane [data-act=closeload],#view .btn[href="#more"],#view .oldh h2:first-of-type{display:none}
 .tabs .badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;line-height:1}
 #lastupd{font-size:14px!important}
 @media(max-width:899px){#today{display:none}.top .sub{font-size:0!important}.subs{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.subs button{flex:none}}

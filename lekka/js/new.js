@@ -350,6 +350,16 @@ window.LekkaNew = (X) => {
 
   /* ---------- pages ---------- */
   let then = null; // runs once the next page is about to be drawn (used to open a party, trip or lorry on it)
+  // Back: the page you came from, on every page but Home. The app has no browser button when it is opened from the home screen.
+  const trail = []; let here = null, form = false;
+  const place = (tab) => ({ tab, party: tab === 'parties' && !wide.matches ? X.openParty : null, veh: tab === 'vehicles' ? X.openVeh : null });
+  const samePlace = (a, b) => a && b && a.tab === b.tab && a.party === b.party && a.veh === b.veh;
+  function follow(tab, inForm) {
+    form = inForm; if (form) return; // a form is left with Cancel or Save, never come back to
+    const p = place(tab); if (samePlace(p, here)) return;
+    if (tab === 'pending') trail.length = 0; else if (samePlace(p, trail[trail.length - 1])) trail.pop(); else if (here) trail.push(here);
+    here = p;
+  }
   const go = (h, f) => { then = f || null; if (location.hash === '#' + h) { X.render(); } else location.hash = '#' + h; };
   const scrolls = {}; let lastKey = '';
   const keyOf = (tab) => tab + '|' + (tab === 'parties' ? X.openParty || '' : tab === 'trips' ? selTrip || '' : '');
@@ -378,7 +388,7 @@ window.LekkaNew = (X) => {
     const edit = tab === 'add' && X.F && X.F !== SL, inParty = tab === 'parties' && X.openParty && !wide.matches, sub = inParty || edit || X.openVeh || !['pending', 'trips', 'add', 'payments', 'parties'].includes(tab);
     document.documentElement.classList.toggle('ui-split', !!$('.split'));
     $('#hdt').textContent = inParty ? X.openParty : edit ? 'Edit ' + X.tRef(X.F.no, true) : wide.matches && tab === 'pending' ? 'Home' : NAMES[tab] || 'Lekka';
-    $('#hdl').hidden = tab !== 'pending' || wide.matches; $('#hdb').hidden = !(wide.matches ? edit || X.openVeh || ['allpay', 'triptable'].includes(tab) : sub);
+    $('#hdl').hidden = tab !== 'pending' || wide.matches; $('#hdb').hidden = tab === 'pending'; follow(tab, !!(edit || (tab === 'bills' && X.B)));
     $('.tabs').classList.toggle('sub', !!sub); $$('.tabs a').forEach((a) => a.toggleAttribute('aria-current', a.classList.contains('on')));
     const key = keyOf(tab), panes = $$('.pane');
     if (key === lastKey) panes.forEach((p, i) => { p.scrollTop = scrolls[i] || 0; }); else if (key.split('|')[0] === lastKey.split('|')[0] && panes[0]) panes[0].scrollTop = scrolls[0] || 0; // another party or trip: keep the list where it was
@@ -408,7 +418,12 @@ window.LekkaNew = (X) => {
     async undo() { const f = undo; if (!f) return; undo = null; $('#note').hidden = true; try { note(await f()); } catch (e) { note('Could not take it back: ' + (e.message || 'try again')); } },
     shclose: closeSheet, shpick(v) { const s = sheet, i = s.shown[+v]; closeSheet(); s.pick(i.v); }, shnew() { const s = sheet, v = $('#shq').value.trim(); closeSheet(); s.pick(v, true); },
     pickbox(v, b) { pickbox(b); }, search: searchAll, go: (v) => go(v),
-    hback() { if (X.tab === 'parties' && X.openParty) { X.openParty = null; redraw(); } else if (X.openVeh) { X.openVeh = null; redraw(); } else if (X.tab === 'add') { X.F = null; X.busy = false; X.mode = 'entry'; go('trips'); } else go(X.tab === 'allpay' ? 'payments' : X.tab === 'triptable' ? 'trips' : 'pending'); },
+    hback() {
+      if (X.tab === 'bills' && X.B) return $('#view [data-act=cancelbill]').click();
+      const to = form ? here : trail[trail.length - 1] || (X.tab === 'parties' && X.openParty && !wide.matches ? { tab: 'parties' } : X.openVeh ? { tab: 'vehicles' } : { tab: 'pending' });
+      if (X.tab === 'add' && X.F !== SL) { X.F = null; X.busy = false; X.mode = 'entry'; }
+      go(to ? to.tab : 'pending', () => { if (!to) return; if (to.tab === 'parties' && !wide.matches) X.openParty = to.party || null; if (to.tab === 'vehicles') X.openVeh = to.veh || null; });
+    },
     date(v) { SL.date = v; U.date = false; redraw(); }, odate() { U.date = true; redraw(); $('input[data-f=date]')?.focus(); },
     buyer(v) { const at = v.indexOf('|'), i = +v.slice(0, at), [acc, party, to] = JSON.parse(v.slice(at + 1)), x = SL.sales[i]; delete x.brok; x.acc = acc; x.detail = X.brokers().includes(acc) ? party : ''; x.to = to; if (!U.item && !i) SL.item = lastItem(x) || SL.item; redraw(); if (!x.kg) $(`#sales${i}kg`)?.focus({ preventScroll: true }); },
     buyers(i) { openSheet({ title: 'Sold to', items: [{ v: null, t: 'New buyer', s: 'type the broker, billed to and delivered to' }, ...topBuyers().map((b) => ({ v: b, t: b.party || b.acc, s: [b.broker && b.party ? b.acc : '', b.to ? 'to ' + b.to : ''].filter(Boolean).join(' · ') }))], pick: (b) => { if (b) return ACT.buyer(`${i}|${JSON.stringify([b.acc, b.party, b.to])}`); Object.assign(SL.sales[i], { acc: '', detail: '', to: '' }); U.typed['sales.' + i] = true; redraw(); } }); },
