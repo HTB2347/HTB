@@ -11,6 +11,7 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 - **Day sheet by e-mail:** `apps-script/DaySheet.gs` mails yesterday's day sheet around 5 AM IST. The addresses are in the script property `DAYSHEET_TO`, not in this public repo.
 - **Sale bills in Drive + nightly backup:** `apps-script/Code.gs`, an Apps Script in the business Google account.
   Backups go to the Drive folder "Anjana Lekka backups" every night at 23:00 IST.
+- **Purchase bill photos in Drive:** `apps-script/PurchaseBills.gs`, same Apps Script. Every hour it copies new purchase bill photos to the private Drive folder "Purchase bills (Lekka)", one folder per firm, named by date, mill and bill number. Its firm rule is a copy of the one in `js/calc.js`.
 
 **Godown:** a purchase or sale line marked "Our godown" (`gd: true`) moves the godown stock; opening stock and weight loss are in the document `meta/godown`. Profit counts godown stock only when it is sold, at its average buying rate. An entry with only godown lines is not counted as a trip (`isTrip`). The screens number trips 1, 2, 3… without gaps and godown entries G1, G2… (`tNo`); `no` in the database never changes.
 
@@ -35,5 +36,5 @@ No ledger data is ever committed here: this repository is public.
 | `js/calc.js` | balances, profit, stock |
 | `js/statement.js` | party statements (PDF) |
 | `firestore.rules` | who may read/write (template; real e-mails only in Firebase) |
-| `apps-script/` | Drive helper, nightly backup, day sheet e-mail |
+| `apps-script/` | Drive helper, nightly backup, day sheet e-mail, purchase bill photos |
 | `vendor/` | Firebase, pdf.js, jsPDF, html2canvas (self-hosted) |
