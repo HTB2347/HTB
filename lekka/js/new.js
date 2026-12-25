@@ -185,15 +185,15 @@ window.LekkaNew = (X) => {
     return out.sort((a, b) => b.buyer - a.buyer || b.days - a.days || b.amt - a.amt);
   }
   const subName = (k) => (k === 'OTHER ENTRIES' ? 'Not written under any party' : title(k));
-  // Short, as he would write it himself (Saketh, 26 Dec 2026): thanks for the last payment, what is pending, one question.
+  // The WhatsApp message, in Telugu (Saketh chose the words, 26 Dec 2026): thanks for the last payment, what is pending, one question.
   function callText(c) {
-    const L = ['Namaste andi,', 'This is Anjana Trading Company.', ''], old = !HTC.oneFirm && c.firm.H > 0.5 && c.firm.A <= 0.5 ? ' (Hanuman Traders bills)' : '';
-    if (!c.buyer) return L.concat(`Our advance with you is *${inr(c.amt)}*${old}.`, '', 'When can we expect the stock?', '', 'Thank you 🙏').join('\n');
-    if (c.last) L.push(`Thank you for ${inr(c.last.amount)} on ${c.last.date}.`);
-    L.push(`Your pending balance is *${inr(c.amt)}*${old}.`);
-    if (c.subs.length > 1) L.push('', ...c.subs.map((s) => `${subName(s.k)}: ${s.amt < 0 ? 'less ' : ''}${inr(Math.abs(s.amt))}`), '');
-    L.push(`The oldest bill is from ${c.since}.`, '', 'When can we expect the payment?', '', 'Thank you 🙏');
-    return L.join('\n');
+    const L = ['నమస్తే అండి,', 'అంజన ట్రేడింగ్ కంపెనీ నుండి.', ''], old = !HTC.oneFirm && c.firm.H > 0.5 && c.firm.A <= 0.5 ? ' (హనుమాన్ ట్రేడర్స్ బిల్లులు)' : '', bye = ['', 'ధన్యవాదాలు 🙏'];
+    if (!c.buyer) return L.concat(`మీ దగ్గర మా అడ్వాన్స్ *${inr(c.amt)}* ఉంది.`, '', 'సరుకు ఎప్పుడు పంపగలరో దయచేసి చెప్పండి.', bye).join('\n');
+    if (c.last) L.push(`${c.last.date} న పంపిన ${inr(c.last.amount)} కు ధన్యవాదాలు.`);
+    L.push(`మీ పెండింగ్ బ్యాలెన్స్ *${inr(c.amt)}*${old}.`);
+    if (c.subs.length > 1) L.push('', ...c.subs.map((s) => `${s.k === 'OTHER ENTRIES' ? 'ఇతర చెల్లింపులు' : title(s.k)}: ${s.amt < 0 ? '−' : ''}${inr(Math.abs(s.amt))}`), '');
+    L.push(`అన్నిటికన్నా పాత బిల్లు ${c.since} తేదీది.`, '', 'పేమెంట్ ఎప్పుడు పంపగలరో దయచేసి చెప్పండి.', bye);
+    return L.flat().join('\n');
   }
   const callHtml = (c, full) => `<div class="call"><button type="button" class="bname" data-n="ledger" data-v="${esc(c.acc)}"><b>${esc(c.acc)} ›</b><span class="due"><b class="${c.buyer ? 'bdr' : ''}">${inr(c.amt)}</b> · ${c.days > 0 ? X.plural(c.days, 'day', 'days') : 'today'}</span><span class="muted">${c.buyer ? (c.last ? `Last paid ${inr(c.last.amount)} on ${c.last.date}` : 'No payment entered yet') : 'Our advance with them'}</span></button>${wide.matches ? '' : `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(callText(c))}" aria-label="WhatsApp message for ${esc(c.acc)}">WhatsApp</a>`}${full && c.subs.length > 1 ? `<div class="csubs">${c.subs.map((s) => `<div><span>${esc(subName(s.k))}</span><span>${s.amt < 0 ? 'extra paid ' : ''}${inr(Math.abs(s.amt))}${s.amt > 0 ? ` · ${X.plural(daysOf(s.since), 'day', 'days')}` : ''}</span></div>`).join('')}</div>` : ''}</div>`;
   function callsPage() {
