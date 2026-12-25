@@ -80,7 +80,7 @@ function readCollection(name) {
 function dailyBackup() {
   const when = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HHmm');
   const data = { app: 'Anjana Lekka', made: new Date().toISOString(), collections: {} };
-  ['loads', 'money', 'goods', 'bills', 'accounts', 'log', 'meta'].forEach((c) => { data.collections[c] = readCollection(c); });
+  ['loads', 'money', 'goods', 'bills', 'accounts', 'log', 'meta', 'usage'].forEach((c) => { data.collections[c] = readCollection(c); });
   const folder = DriveApp.getFolderById(prop('BACKUP_FOLDER'));
   folder.createFile('Anjana Lekka backup ' + when + '.json', JSON.stringify(data, null, 1), 'application/json');
   // bill photos: each one saved once as a .jpg in "photos"

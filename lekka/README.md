@@ -4,7 +4,7 @@ Anjana Trading Company books app (every PDF carries Anjana's name; to split by f
 Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subscription needed.
 
 - **Sign-in:** Google. Only the e-mails listed in the Firestore rules (set in the Firebase console, not in this public repo) can open the books. The rules have two lists: `editor()` can enter and edit, `viewer()` can only see and download. The app learns which one it is by asking for `role/viewer`, which only a viewer may read; it then hides the entry buttons and opens on Parties.
-- **Page opens:** counted per account in `usage/` (page name and number only), shown to editors in Settings.
+- **Page opens:** counted per account in `usage/` (page name and number only), not shown in the app; in the nightly backup.
 - **Data:** Cloud Firestore, project `ht-lekka`. A copy stays on the phone, so it opens and saves offline.
 - **Bill photos:** stored in Firestore (`photos`), shrunk to under 1 MB.
 - **Read bill photo:** Gemini through Firebase AI Logic (free tier), protected by App Check.
