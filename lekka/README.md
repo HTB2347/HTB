@@ -27,6 +27,7 @@ No ledger data is ever committed here: this repository is public.
 | --- | --- |
 | `index.html`, `style.css` | page and look |
 | `config.js` | Firebase web settings (public by design) |
+| `js/splash.js` | the opening logo screen, also used by Bills (`/atc/`) |
 | `js/backend.js` | sign-in, database, photos, Gemini, Drive helper |
 | `js/app.js` | the screens |
 | `js/calc.js` | balances, profit, stock |
