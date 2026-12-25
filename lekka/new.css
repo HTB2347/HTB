@@ -128,8 +128,8 @@ main{padding:4px 28px 28px}
 .gdline small{display:block;color:var(--mute);font-size:14px}
 /* Spacing: steps of 4 and 8. One filled button for the main action of a page; buttons inside lists are small and outlined.
    A small button is 36px to look at and 44px to tap. */
-button.sm,.pye button,.lrow button.sm,td button{min-height:36px!important;padding:6px 12px!important;font-size:15px;border-radius:10px;background:var(--bg);color:var(--g);border:1.5px solid var(--line);position:relative}
-button.sm::after,.pye button::after,td button::after{content:"";position:absolute;inset:-5px -4px}
+button.sm,.btn.sm,.pye button,.lrow button.sm,td button{min-height:36px!important;padding:6px 12px!important;font-size:15px;border-radius:10px;background:var(--bg);color:var(--g);border:1.5px solid var(--line);position:relative}
+button.sm::after,.btn.sm::after,.pye button::after,td button::after{content:"";position:absolute;inset:-5px -4px}
 .pacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}.pacts>:only-child{grid-column:1/-1}.pacts+.pacts{margin-top:-4px}
 .card p.muted{margin-block:4px}
 .card.list{padding:4px 14px;margin-bottom:12px}
@@ -144,3 +144,7 @@ button.sm::after,.pye button::after,td button::after{content:"";position:absolut
 .ledger td,.wideold .stack td{vertical-align:middle}
 @media(min-width:900px){.wideold .stack td:nth-child(2){white-space:nowrap}.wideold .stack td:nth-child(7){min-width:250px}}
 .b3.due,.b3.due>span:first-child{color:var(--wait);background-color:transparent}.b3.due{background:var(--waitbg)}
+.call{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:12px 0;border-bottom:1px solid var(--line)}.call .btn.sm{text-decoration:none;display:inline-flex;align-items:center;flex:none}
+.csubs{flex:1 0 100%;min-width:0;max-width:100%;box-sizing:border-box;margin-top:8px;padding:4px 12px;background:var(--s2);border-radius:10px;font-size:14px}.csubs>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:4px 0}.csubs span+span{white-space:nowrap;font-variant-numeric:tabular-nums}
+h3>span{float:right;font-variant-numeric:tabular-nums}
+.proft{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;margin-bottom:12px}.proft p{margin:2px 0 0}.linkbtn{background:none;color:var(--g);padding:0 2px;text-decoration:underline;text-underline-offset:3px;font-size:15px}

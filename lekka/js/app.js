@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-25T18:51:00Z';
+const APP_RELEASED = '2026-12-25T19:02:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -58,30 +58,12 @@ function guessFirm(date, type, acc, key, data = D) {
 // Payments from Anjana's first day that were saved without choosing a firm, for a party with old Hanuman entries.
 const unsureMoney = () => { if (HTC.oneFirm) return []; const old = new Set(); for (const x of Object.values(HTC.ledgers(D))) if (x.rows.some((e) => e.firm === 'H')) old.add(x.acc);
   return Object.entries(D.money).filter(([, m]) => (m.type === 'Paid' || m.type === 'Received') && !m.firm && newDays(m.date) && old.has(m.acc)); };
-// Figures of one firm, for the comparison. Profit and averages leave out trips still waiting for weight.
-function firmNums(f, br) {
-  const Ls = loadsSorted().filter((L) => HTC.firmOfLoad(L) === f), N = { trips: Ls.filter(HTC.isTrip).length, days: new Set(Ls.map((L) => L.date)).size, veh: new Set(Ls.map((L) => L.lorry).filter(Boolean)).size, q: 0, sv: 0, pv: 0, pf: 0, done: 0, dq: 0, tpf: 0, tq: 0 };
-  for (const L of Ls) { const c = HTC.loadCalc(L, br); N.q += c.sk / 100; if (waitW(L)) continue; if (HTC.isTrip(L)) { N.done++; N.tpf += c.profit; N.tq += c.sk / 100; } N.dq += c.sk / 100; N.sv += c.sv; N.pv += c.buy; N.pf += c.profit; }
-  N.pf -= gdSpent((x) => x === f);
-  N.buy = wavg(Ls.flatMap((L) => L.purchases || [])); N.sale = wavg(Ls.flatMap((L) => L.sales || []));
-  return N;
-}
-function compareHtml(br) {
-  const H = firmNums('H', br), A = firmNums('A', br), div = (a, b) => (b ? a / b : null), per = (v, t) => (v == null ? '–' : t(v));
-  const q0 = (v) => num(v) + ' q', rq = (v) => (v < 0 ? '−₹' : '₹') + Math.abs(v).toFixed(2);
-  const row = (l, v, t, better) => { const h = v(H), a = v(A), up = better && h != null && a != null && Math.round(a - h) ? (a > h) === (better > 0) : null;
-    return `<tr><td>${l}</td><td class="n">${per(h, t)}</td><td class="n"><b class="${up == null ? '' : up ? 'okc' : 'dr'}">${per(a, t)}</b></td></tr>`; };
-  const sec = (t) => `<tr class="fcs"><td colspan="3">${t}</td></tr>`;
-  return `<div class="card"><h3>Anjana compared with Hanuman</h3><p class="muted" style="margin:2px 0 8px">Use the averages to compare: Hanuman has more days of trading than Anjana. Green means Anjana is doing better.</p>
-    <table class="fcmp"><thead><tr><th></th><th class="n">Hanuman<br>(old)</th><th class="n">Anjana<br>(my GST)</th></tr></thead><tbody>
-    ${sec('Averages')}${row('Profit per trip', (N) => div(N.tpf, N.done), inr, 1)}${row('Profit per quintal', (N) => div(N.pf, N.dq), rq, 1)}${row('Quintals per trip', (N) => div(N.tq, N.done), q0, 1)}${row('Trips per working day', (N) => div(N.trips, N.days), (v) => v.toFixed(1))}${row('Buying rate per quintal', (N) => N.buy, inr)}${row('Selling rate per quintal', (N) => N.sale, inr)}
-    ${sec('Totals')}${row('Trips', (N) => N.trips, num)}${row('Vehicles', (N) => N.veh, num)}${row('Quintals sold', (N) => N.q, q0)}${row('Sales', (N) => N.sv, inr)}${row('Purchases', (N) => N.pv, inr)}${row('Profit', (N) => N.pf, inr)}</tbody></table></div>`;
-}
-// Firm dashboard (More › Anjana dashboard): the main dashboard's numbers for one firm, by the firm of each trip,
-// payment and bill (HTC.firmOf…). Every tile opens its list below. "Compare" puts the two firms side by side.
+// Profit: one firm's numbers, by the firm of each trip, payment and bill (HTC.firmOf…). It opens on Anjana; the old Hanuman
+// figures are behind a small link. Every tile opens its list below.
 let adFirm = HTC.oneFirm ? 'H' : 'A', adSec = 'trips';
 function viewFirmDash() {
-  const isF = (f) => adFirm === 'all' || f === adFirm;
+  if (lastTab !== 'dash') adFirm = HTC.oneFirm ? 'H' : 'A';
+  const isF = (f) => f === adFirm;
   const br = brokerRates();
   const loads = loadsSorted().filter((L) => isF(HTC.firmOfLoad(L))).reverse();
   let sv = 0, pv = 0, mg = 0, kr = 0, bk = 0, pf = 0, sk = 0, pk = 0, wait = 0, gv = 0;
@@ -130,12 +112,9 @@ function viewFirmDash() {
   else if (adSec === 'veh') list = veh.map((v) => { const ls = loads.filter((L) => L.lorry === v); return r(vehFmt(v), `${tripsTxt(ls)} · last ${ls[0].date}`, num(ls.reduce((t, L) => t + HTC.loadCalc(L, br).sk, 0)) + ' kg'); }).join('');
   if (!HTC.oneFirm && adFirm !== 'H') { // payments whose firm was only taken from the date
     const un = unsureMoney(); if (un.length) check = `<div class="card list rows"><p class="cr2" style="padding:8px 8px 0;margin:0;text-align:left"><b>Check ${un.length} payment${un.length === 1 ? '' : 's'}</b></p><p class="muted" style="padding:0 8px;margin:2px 0 4px">Counted under Anjana by date. If it was for an old Hanuman due, tap it and choose Hanuman.</p>${un.map(([id, m]) => r(m.acc, `${m.date} · ${m.type === 'Paid' ? 'Karchu' : 'Jama'}${m.note ? ' · ' + m.note : ''}`, inr(n(m.amount)), `data-act="payedit" data-id="${esc(id)}"`)).join('')}</div>`; }
-  const name = { A: 'Anjana Trading Company', H: 'Hanuman Traders', all: 'Both firms' }[adFirm];
-  const seg = HTC.oneFirm ? '' : `<div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px;max-width:520px">${[['A', 'Anjana'], ['H', 'Hanuman'], ['all', 'Both'], ['cmp', 'Compare']].map(([k, t]) => `<button class="${adFirm === k ? 'on' : ''}" data-act="adfirm" data-v="${k}">${t}</button>`).join('')}</div>`;
-  const top = (t, sub) => `<h2 style="margin-bottom:4px">${t}</h2><p class="muted" style="margin:0 0 10px">${sub}</p>${seg}`;
-  if (adFirm === 'cmp') return top('Compare', 'My GST against the old books') + compareHtml(br);
+  const other = HTC.oneFirm ? '' : `<button type="button" class="linkbtn" data-act="adfirm" data-v="${adFirm === 'A' ? 'H' : 'A'}">${adFirm === 'A' ? 'Old Hanuman figures ›' : '‹ Back to Anjana'}</button>`;
   const lbl = (T.find((t) => t[0] === adSec) || [])[1] || '';
-  return top(name + ' dashboard', `${HTC.oneFirm || adFirm === 'all' ? 'All entries' : adFirm === 'A' ? `GSTIN ${HTC.ANJANA_GSTIN} · from ${HTC.ANJANA_FROM}` : 'Old books'} · tap a box to see its list`) + `${check}${tiles}
+  return `<div class="proft"><div><h2>${adFirm === 'H' && !HTC.oneFirm ? 'Hanuman Traders (old)' : 'Anjana Trading Company'}</h2><p class="muted">${HTC.oneFirm ? 'All entries' : adFirm === 'A' ? `GSTIN ${HTC.ANJANA_GSTIN} · from ${HTC.ANJANA_FROM}` : 'Old books'} · tap a box to see its list</p></div>${other}</div>${check}${tiles}
     <div class="colh"><h3>${esc(lbl)}</h3></div><div class="card list rows">${list || none}</div>`;
 }
 const D = { loads: {}, money: {}, goods: {}, bills: {}, log: {}, accounts: {} };
@@ -805,6 +784,24 @@ async function ledgerPdf(acc) {
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
   if (btn) { btn.disabled = false; btn.textContent = pdfName(); }
 }
+/* ---------- Every party's ledger in one PDF, in folio order (Saketh, 26 Dec 2026: to stop the paper ledger) ---------- */
+let allBusy = false;
+async function allLedgersPdf(btn) {
+  if (allBusy) return toast('The PDF is still being made');
+  allBusy = true; btn.disabled = true;
+  try {
+    await loadScript('vendor/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+    await loadScript('vendor/html2canvas.min.js', () => window.html2canvas);
+    const folio = {}; for (const a of Object.values(D.accounts)) folio[a.name] = a.folio;
+    const no = (x) => parseInt(folio[x.acc], 10) || 1e9; // "23, 24" is filed at 23; a party with no folio comes last
+    const list = Object.values(partyLedgers()).filter((x) => x.rows.length).sort((a, b) => no(a) - no(b) || a.acc.localeCompare(b.acc));
+    if (!list.length) throw new Error('no entries yet');
+    const blob = await ST.allPdf(list, folio, JSON.parse(JSON.stringify(D)), esc, TODAY, pfirm, (i) => toast(`Making the PDF: party ${i} of ${list.length}. Keep Lekka open.`));
+    await downloads.save({ filename: `All ledgers${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`, data: blob });
+    toast('PDF ready');
+  } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
+  allBusy = false; btn.disabled = false;
+}
 /* ---------- All-parties balance PDF (follows the Parties filter and search) ---------- */
 const PSIDE = { all: 'All parties', Dr: 'Karchu – parties owe us', Cr: 'Jama – we owe parties', Nil: 'Settled parties' };
 async function partiesPdf() {
@@ -819,7 +816,7 @@ async function partiesPdf() {
     await downloads.save({ filename: `Party balances - ${PSIDE[pside].split(' – ')[0]} - ${TODAY}.pdf`, data: blob });
     toast('PDF ready');
   } catch (e) { toast('Could not make the PDF: ' + (e.message || 'try again')); }
-  if (btn) { btn.disabled = false; btn.textContent = '⬇ PDF'; }
+  if (btn) { btn.disabled = false; btn.textContent = '⬇ Balances PDF'; }
 }
 /* ---------- Purchase bill PDFs (one party for the mill; all parties for the family) ---------- */
 async function billPdf(id, label, mk) {
@@ -1042,8 +1039,8 @@ function dashRows(C) {
   return R.slice().sort(by[dsort] || by['no-desc']);
 }
 function viewDash() {
-  const br = brokerRates(), C = loadsSorted().map((L) => [L, HTC.loadCalc(L, br)]);
-  return dashCharts(C);
+  const br = brokerRates(), C = loadsSorted().filter((L) => HTC.firmOfLoad(L) === adFirm).map((L) => [L, HTC.loadCalc(L, br)]);
+  return C.length < 5 ? '<p class="muted">Charts will show here after 5 trips.</p>' : '<h3>Charts</h3>' + dashCharts(C);
 }
 function tripsTable() {
   const br = brokerRates(), C = loadsSorted().map((L) => [L, HTC.loadCalc(L, br)]);
@@ -1448,7 +1445,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'logparty') logParty(b.dataset.a, b.dataset.v === 'bills');
     else if (a === 'openload') { showLoad(b.dataset.no); api.usage.count('trip'); }
     else if (a === 'adsec') { adSec = b.dataset.v; render(); }
-    else if (a === 'adfirm') { adFirm = b.dataset.v; render(); }
+    else if (a === 'adfirm') { adFirm = b.dataset.v; render(); window.scrollTo(0, 0); }
     else if (a === 'adparty') { backParty = b.dataset.a; ltab = 'entries'; location.hash = '#parties'; }
     else if (a === 'closeload') document.querySelector('.loadview')?.remove();
     else if (a === 'nbsave') { b.disabled = true; try { await saveBroker(); } finally { b.disabled = false; } }
@@ -1501,6 +1498,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'vback') { openVeh = null; render(); }
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();
+    else if (a === 'allpdf') { if (b.dataset.v === 'all') pfirm = ''; await allLedgersPdf(b); }
     else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, pfirm), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`]);
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, FNAME.A + ' only, ' + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), 'A'), `Purchase bills to come Anjana - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }

@@ -288,8 +288,6 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .ftag.fa{background:var(--g2);color:var(--g)}
 .ftag.fh{background:var(--s2);color:var(--s)}
 .pyw .ftag{align-self:flex-start;margin:2px 0}
-.fcmp td,.fcmp th{padding:8px 4px}
-.fcmp .fcs td{font-weight:700;color:var(--g);padding-top:14px}
 /* bill against its trip (Home) */
 .sbdiff{table-layout:fixed}
 .sbdiff th:first-child{width:4.6em}
