@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-26T17:00:00Z';
+const APP_RELEASED = '2026-12-26T17:30:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -123,7 +123,7 @@ let db = api.db, tab = 'pending', busy = false, openParty = null;
 // View only: for an account the database lets read but not write (see backend.js). It sees, searches and downloads everything.
 // The buttons that enter or change something are hidden in style.css (html.viewonly) and stopped here; the database refuses the save too.
 const VIEW = !!api.viewOnly;
-const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'pfnogst', 'twask', 'twjoin', 'twno']);
+const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno']);
 if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.hash) history.replaceState(history.state, '', '#parties'); } // opens on the ledgers
 // Page opens: counted for every account in the background, not shown (Saketh, 25 Dec 2026).
 let lastPage = '';
@@ -329,30 +329,26 @@ function newFromBills() {
   const LG = HTC.ledgers(D), used = detNames('').concat(detNames('', 1)), on = onTrips();
   return Object.values(D.accounts).filter((a) => a.bill && !LG[a.name] && !on.has(PM.slug(a.bill)) && !used.some((x) => PM.exact(a.bill, x) || PM.exact(a.name, x))).sort((a, b) => a.name.localeCompare(b.name));
 }
-// Parties on our own bills with no GST number, a wrong one, or no town.
-const toFill = () => (VIEW ? [] : ANP.filter((p) => p.billed).map((p) => ({ p, miss: PM.missing(p, BP.x[p.k]) })).filter((r) => r.miss.length));
-let PF = null; // the party being filled: { k, g, a }
+// Parties on our own bills with no town. GST numbers are not asked for: Saketh does not need them here.
+const toFill = () => (VIEW ? [] : ANP.filter((p) => p.billed && !p.a && !(BP.x[p.k] || {}).a));
+let PF = null; // the party being filled: { k, a }
 function toFillHtml(list) {
   if (!list.length) return '';
-  const form = ({ p, miss }) => { const bad = PF.g && PM.gstBad(PF.g); return `<div class="foedit"><b>${esc(PM.nice(p.n))}</b>
-    ${miss.some((m) => /GST/.test(m)) ? `<label for="pfg">GST number</label><input id="pfg" data-pf="g" value="${esc(PF.g)}" maxlength="15" autocapitalize="characters" autocomplete="off"><p class="muted" id="pfgw" style="margin:4px 0 0">${esc(bad || '')}</p>` : ''}
-    ${miss.includes('town') ? `<label for="pfa">Town</label><input id="pfa" data-pf="a" value="${esc(PF.a)}" autocomplete="off">` : ''}
-    <div class="row"><button data-act="pfsave">Save</button>${miss.some((m) => /GST/.test(m)) ? '<button class="alt" data-act="pfnogst">Has no GST</button>' : ''}<button class="ghost" data-act="pfcancel">Cancel</button></div></div>`; };
-  return `<div class="card pend"><div class="row"><span class="k">Party details missing</span><span class="sp"></span><span class="muted">${plural(list.length, 'party', 'parties')}</span></div>
+  const form = (p) => `<div class="foedit"><b>${esc(PM.nice(p.n))}</b>
+    <label for="pfa">Town</label><input id="pfa" data-pf="a" value="${esc(PF.a)}" autocomplete="off">
+    <div class="row"><button data-act="pfsave">Save</button><button class="ghost" data-act="pfcancel">Cancel</button></div></div>`;
+  return `<div class="card pend"><div class="row"><span class="k">Town missing</span><span class="sp"></span><span class="muted">${plural(list.length, 'party', 'parties')}</span></div>
     <p class="muted" style="margin:2px 0 0">Parties on your Anjana bills</p>
-    <div class="list rows" style="padding:0">${list.map((r) => (PF && PF.k === r.p.k ? form(r) : `<button class="rowbtn" data-act="pfedit" data-k="${esc(r.p.k)}"><span class="sp"><b class="one">${esc(PM.nice(r.p.n))}</b><span class="muted one">${esc(r.p.g && r.miss.includes('right GST number') ? `${r.p.g}: ${PM.gstBad(r.p.g)}` : PM.nice(r.p.a))}</span></span><span class="n muted sm">Add ${esc(r.miss.join(', '))}</span></button>`)).join('')}</div></div>`;
+    <div class="list rows" style="padding:0">${list.map((p) => (PF && PF.k === p.k ? form(p) : `<button class="rowbtn" data-act="pfedit" data-k="${esc(p.k)}"><span class="sp"><b class="one">${esc(PM.nice(p.n))}</b></span><span class="n muted sm">Add town</span></button>`)).join('')}</div></div>`;
 }
 const saveBP = () => db.doc('meta/billparties').set(BP);
-async function savePartyDetails(nogst) {
+async function savePartyDetails() {
   const f = PF, p = f && ANP.find((x) => x.k === f.k); if (!p) return;
-  const g = f.g.toUpperCase().replace(/\s/g, ''), a = f.a.trim(), typed = $('#pfg');
-  if (!nogst && typed && !g && !($('#pfa') && a)) return toast('Type the GST number, or tap Has no GST');
-  if (!nogst && typed && g && PM.gstBad(g)) return toast(PM.gstBad(g));
-  const was = BP.x[p.k] || {}, now = { ...was, ...(nogst ? { nogst: true } : typed && g ? { g } : {}), ...(a ? { a } : {}) };
-  BP = { ...BP, x: { ...BP.x, [p.k]: now } }; await saveBP();
-  for (const [id, A] of Object.entries(D.accounts)) if (A.bill && PM.slug(A.bill) === p.k) { const v = { ...(now.g ? { gstin: now.g } : {}), ...(a ? { address: a } : {}) }; if (Object.keys(v).length) { await db.doc('accounts/' + id).update(v); Object.assign(A, v); } }
+  const a = f.a.trim(); if (!a) return toast('Type the town');
+  BP = { ...BP, x: { ...BP.x, [p.k]: { ...BP.x[p.k], a } } }; await saveBP();
+  for (const [id, A] of Object.entries(D.accounts)) if (A.bill && PM.slug(A.bill) === p.k) { await db.doc('accounts/' + id).update({ address: a }); A.address = a; }
   if (PF === f) PF = null; render(); toast('Saved for ' + PM.nice(p.n));
-  await addLog(PM.nice(p.n), 'Party details', p.g || '–', [nogst ? 'has no GST' : now.g || '', a].filter(Boolean).join(', '));
+  await addLog(PM.nice(p.n), 'Party details', '–', a);
 }
 /* ---------- One buyer written under two names ---------- */
 const twins = () => { if (VIEW || !ANB.length) return []; const br = new Set(brokers()); return PM.twins(Object.values(D.loads), ANB, (a) => br.has(a), ST.secOf).filter((t) => !BP.no.includes(t.id)); };
@@ -1527,7 +1523,7 @@ document.addEventListener('input', (ev) => {
   else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; if ($('#msplit')) $('#msplit').innerHTML = splitLeftHtml(); } // changed after checking: check again, so the balance shown is never old
   else if (t.dataset.g && GF) { GF[t.dataset.g] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#gdreview'); if (rv) rv.innerHTML = ''; }
   else if (t.dataset.fo && FO) FO.val = t.value;
-  else if (t.dataset.pf && PF) { if (t.dataset.pf === 'g') t.value = t.value.toUpperCase(); PF[t.dataset.pf] = t.value; if ($('#pfgw')) $('#pfgw').textContent = PF.g.length > 9 ? PM.gstBad(PF.g) : ''; }
+  else if (t.dataset.pf && PF) PF[t.dataset.pf] = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
   else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
   else if (t.dataset.act in FILTERS) { FILTERS[t.dataset.act](t.value); clearTimeout(typeT); typeT = setTimeout(render, 120); } // the list follows when the typing pauses, so no letter waits for it
@@ -1616,9 +1612,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'nmsave') { b.disabled = true; try { await saveName(); } finally { b.disabled = false; } }
     else if (a === 'focancel') { FO = null; render(); }
     else if (a === 'fosave') await saveFolio();
-    else if (a === 'pfedit') { const p = ANP.find((x) => x.k === b.dataset.k), X = BP.x[b.dataset.k] || {}; if (!p) return; PF = { k: p.k, g: X.g || p.g, a: X.a || p.a }; busy = true; render(); $('[data-pf]')?.focus(); }
+    else if (a === 'pfedit') { const p = ANP.find((x) => x.k === b.dataset.k), X = BP.x[b.dataset.k] || {}; if (!p) return; PF = { k: p.k, a: X.a || p.a }; busy = true; render(); $('[data-pf]')?.focus(); }
     else if (a === 'pfcancel') { PF = null; render(); }
-    else if (a === 'pfsave' || a === 'pfnogst') { b.disabled = true; try { await savePartyDetails(a === 'pfnogst'); } finally { b.disabled = false; } }
+    else if (a === 'pfsave') { b.disabled = true; try { await savePartyDetails(); } finally { b.disabled = false; } }
     else if (a === 'twask') { TW = b.dataset.k; render(); }
     else if (a === 'twcancel') { TW = ''; render(); }
     else if (a === 'twjoin') { b.disabled = true; await joinTwin(b.dataset.k); }
@@ -1648,7 +1644,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp', 'brinp', 'nminp', 'pfg', 'pfa'].includes(ev.target.id)) { ev.preventDefault(); $({ brinp: '[data-act=brsave]', nminp: '[data-act=nmsave]', pfg: '[data-act=pfsave]', pfa: '[data-act=pfsave]' }[ev.target.id] || '[data-act=fosave]').click(); } });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp', 'brinp', 'nminp', 'pfa'].includes(ev.target.id)) { ev.preventDefault(); $({ brinp: '[data-act=brsave]', nminp: '[data-act=nmsave]', pfa: '[data-act=pfsave]' }[ev.target.id] || '[data-act=fosave]').click(); } });
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });
