@@ -306,5 +306,5 @@ const ST = (() => {
     return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from our books.' };
   }
   const billsDuePdf = (rows, esc, today, view, firm) => make(billsDue(rows, esc, today, view, firm));
-  return { words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
+  return { words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, secKey, secOf, isBroker, secOrder, fixedAddr };
 })();
