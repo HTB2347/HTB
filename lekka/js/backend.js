@@ -143,6 +143,28 @@ const usage = {
     this.seen();
   },
   seen() { try { localStorage.setItem('lekka-seen', Date.now()); } catch (e) { /* not counted */ } },
+  // Every tap (Saketh, 26 Dec 2026): 'yyyy-mm-dd hh:mm:ss|page|what was tapped|which party, trip or choice'. Never what is typed.
+  // Taps wait in memory and are sent together, at most every 20 seconds and when the app is left, so a tap costs nothing.
+  // One document per account, device and day: usage/<yyyy-mm>_<uid>_<device>_taps_<dd> = { who, month, pages: { taps: [...] } }.
+  taps: [],
+  tap(line) {
+    const d = new Date(), z = (v) => String(v).padStart(2, '0');
+    this.taps.push(`${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}|${line}`);
+    this.sending = this.sending || setTimeout(() => this.send(), 20000);
+  },
+  send() {
+    clearTimeout(this.sending); this.sending = null; const u = auth.currentUser; if (!this.taps.length || !u) return;
+    try {
+      const day = this.taps[0].slice(0, 10), fresh = this.taps.filter((t) => t.startsWith(day)), key = 'lekka-taps-' + u.uid;
+      this.taps = this.taps.filter((t) => !t.startsWith(day)); // after midnight: the new day's taps go in their own document
+      let c = JSON.parse(localStorage.getItem(key) || 'null'); // read again each time: two open tabs add to the same list
+      if (!c || c.day !== day) c = { day, dev: (c && c.dev) || Math.random().toString(36).slice(2, 10), taps: [] };
+      c.taps = c.taps.concat(fresh).slice(-4000); // far below the 1 MB a document can hold
+      try { localStorage.setItem(key, JSON.stringify(c)); } catch (e) { /* storage full: still sent */ }
+      setDoc(doc(fs, `usage/${day.slice(0, 7)}_${u.uid}_${c.dev}_taps_${day.slice(8)}`), { who: u.email, month: day.slice(0, 7), pages: { taps: c.taps } }).catch(() => {});
+      if (this.taps.length) this.send();
+    } catch (e) { /* never in the way of the books */ }
+  },
   timers: {},
   add(name, store, end) {
     try {
@@ -252,7 +274,7 @@ onAuthStateChanged(auth, async (user) => {
   document.documentElement.classList.remove('locked');
   view.innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>';
   usage.opened();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') usage.opened(); else usage.seen(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') usage.opened(); else { usage.seen(); usage.send(); } });
   window.startLekka({
     db, photos, downloads, viewOnly, usage, drive: viewOnly ? null : drive, anjanaBills: viewOnly ? null : anjanaBills, email: user.email,
     online: () => navigator.onLine,

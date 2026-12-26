@@ -17,7 +17,7 @@ service cloud.firestore {
     // The app asks to read this to know if the account is view only. The document need not exist.
     match /role/viewer { allow get: if viewer(); }
 
-    // How many times each account opened each page. An account can write only its own count; for a viewer this is the only write.
+    // Page opens, app opens per day and taps of each account. An account can write only its own count; for a viewer this is the only write.
     match /usage/{id} {
       allow read: if editor();
       allow create, update: if reader() && (resource == null || resource.data.who == request.auth.token.email)
