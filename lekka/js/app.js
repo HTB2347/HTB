@@ -789,7 +789,7 @@ function billAskText(a, P) {
     'దయచేసి ఈ పేరు మీద బిల్లులు పంపండి:', 'ANJANA TRADING COMPANY', 'GSTIN: ' + HTC.ANJANA_GSTIN, '', 'ధన్యవాదాలు 🙏'].join('\n');
 }
 const phoneOnly = matchMedia('(max-width:899px)'); // he asked for no WhatsApp buttons on the Mac
-const askBill = (a, P) => (phoneOnly.matches && P.dq > 0.5 && P.da > 0 ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billAskText(a, P))}" aria-label="Ask ${esc(a)} for bills on WhatsApp">Ask on WhatsApp</a>` : '');
+const askBill = (a, P) => (phoneOnly.matches && P.dq > 0.5 && P.da > 0 ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billAskText(a, P))}" aria-label="Ask ${esc(a)} for bills on WhatsApp">WhatsApp</a>` : '');
 // Every party's Anjana purchases and bills in one list, most bought first (Saketh, 26 Dec 2026).
 function billTotals() {
   const rows = billRows('').sort((x, y) => y.P.ba - x.P.ba || x.a.localeCompare(y.a)), T = { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 };
@@ -840,7 +840,7 @@ function viewBills() {
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b> · <span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
        const head = `<b>${esc(a)}${acc ? ' ›' : ''}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span><span class="due">${due}</span>`;
        const trips = (b) => { const L = (b.links || []).filter((l) => D.loads[String(l.load)]); return (L.length ? ' · ' + L.map((l) => esc(tRef(l.load))).join(', ') : '') + (b.image ? '' : ' · no photo'); };
-       return `<div class="card list bcard"><div class="lrow bhead">${acc ? `<button type="button" class="bname" data-act="gopbills" data-a="${esc(a)}">${head}</button><button class="sm" data-act="lumpbill" data-a="${esc(a)}" aria-label="Add bill, ${esc(a)}">＋ Add bill</button>${askBill(a, P)}` : `<div class="bname">${head}</div>`}</div>${g.map(([id, b]) => billRow(id, b, '', trips(b))).join('')}</div>`; }).join('') || '<p class="muted">No party matches.</p>'}`;
+       return `<div class="card list bcard"><div class="lrow bhead">${acc ? `<button type="button" class="bname" data-act="gopbills" data-a="${esc(a)}">${head}</button><button class="sm" data-act="lumpbill" data-a="${esc(a)}" aria-label="Add bill, ${esc(a)}">＋ Add bill</button>${downloads && P.buys.length ? `<button class="sm" data-act="billreqpdf" data-a="${esc(a)}" data-v="A" id="bt-${accKey(a)}" aria-label="Total PDF, ${esc(a)}">⬇ Total PDF</button>` : ''}${askBill(a, P)}` : `<div class="bname">${head}</div>`}</div>${g.map(([id, b]) => billRow(id, b, '', trips(b))).join('')}</div>`; }).join('') || '<p class="muted">No party matches.</p>'}`;
   }
 }
 async function removeBill() {
@@ -1640,7 +1640,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'ledgerpdf') await ledgerPdf(openParty);
     else if (a === 'partiespdf') await partiesPdf();
     else if (a === 'allpdf') { if (b.dataset.v === 'all') pfirm = ''; await allLedgersPdf(b); }
-    else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, pfirm), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`]);
+    else if (a === 'billreqpdf') { const f = b.dataset.v || pfirm; await billPdf(b.id, b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, f), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${f ? ' - ' + FSHORT[f] : ''} - ${TODAY}.pdf`]); }
     else if (a === 'billtotpdf') await billPdf('btpdfbtn', b.textContent, async () => { const { rows, T } = billTotals(); return [ST.billTotalsPdf(rows, T, esc, TODAY), `Purchase bills, all parties total - ${TODAY}.pdf`]; });
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, FNAME.A + ' only, ' + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), 'A'), `Purchase bills to come Anjana - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }
