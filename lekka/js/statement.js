@@ -12,7 +12,7 @@ const ST = (() => {
   const ones = 'Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '), tens = '_ _ Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
   const w2 = (n) => n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');
   const w3 = (n) => { const s = []; if (n >= 100) { s.push(ones[Math.floor(n / 100)] + ' Hundred'); n %= 100; } if (n) s.push(w2(n)); return s.join(' '); };
-  const words = (v) => { let n = Math.round(Math.abs(v)); const o = []; for (const [dv, nm] of [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand']]) if (n >= dv) { const q = Math.floor(n / dv); o.push((q < 100 ? w2(q) : w3(q)) + ' ' + nm); n %= dv; } if (n) o.push(w3(n)); return 'Rupees ' + o.join(' ') + ' Only'; };
+  const words = (v, paise = 0) => { let n = Math.round(Math.abs(v)); const o = []; for (const [dv, nm] of [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand']]) if (n >= dv) { const q = Math.floor(n / dv); o.push((q < 100 ? w2(q) : w3(q)) + ' ' + nm); n %= dv; } if (n) o.push(w3(n)); return 'Rupees ' + (o.join(' ') || (paise ? 'Zero' : '')) + (paise ? ` and ${w2(paise)} Paise` : '') + ' Only'; };
   const veh = (v) => { const m = String(v || '').match(/^([A-Z]{2})(\d{2})([A-Z]+)(\d+)$/); return m ? m.slice(1).join(' ') : (v || ''); };
   const qty = (e) => e.qty ? (e.unit === 'bags' ? `${Math.round(e.qty).toLocaleString('en-IN')} bags` : `${(e.qty / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Qtl`) : '';
   const rate = (e) => e.rate ? Number(e.rate).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
@@ -306,5 +306,5 @@ const ST = (() => {
     return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from our books.' };
   }
   const billsDuePdf = (rows, esc, today, view, firm) => make(billsDue(rows, esc, today, view, firm));
-  return { pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
+  return { words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
 })();

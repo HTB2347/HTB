@@ -522,6 +522,15 @@ const modeSeg = (cur, act) => `<label>Bank or cash</label><div class="seg" style
 const PWAY = { cash: '💵 Cash', bank: '🏦 Bank', transfer: '🔁 Transfer' };
 const wayName = (k) => PWAY[k].slice(3);
 const amtIn = (v) => n(String(v || '').replace(/,/g, ''));
+// An amount as it is typed: commas the Indian way (12,34,567), at most two digits of paise.
+function amtFmt(v) { const t = String(v ?? '').replace(/rs\.?/i, '').trim(), [i, ...d] = t.replace(/[^0-9.]/g, '').split('.'); return (t[0] === '-' ? '-' : '') + i.replace(/(\d)(?=(\d\d)+\d$)/g, '$1,') + (d.length ? '.' + d.join('').slice(0, 2) : ''); }
+const amtWords = (v) => { const p = Math.round(amtIn(v) * 100); return p > 0 && p < 1e12 ? ST.words(Math.floor(p / 100), p % 100) : ''; };
+// Puts the commas in the box he is typing in and keeps the cursor after the same digit.
+function amtType(t) {
+  const upto = t.value.slice(0, t.selectionStart).replace(/[^0-9.-]/g, '').length, v = amtFmt(t.value);
+  if (v !== t.value) { let p = 0; for (let k = 0; k < upto && p < v.length; p++) if (v[p] !== ',') k++; t.value = v; t.setSelectionRange(p, p); }
+  const w = t.id && $('#' + t.id + '-words'); if (w) w.textContent = amtWords(v);
+}
 const noWay = () => M.kind === 'OD withdrawn' || oldKind(M.kind);
 const splitIn = () => Object.keys(PWAY).map((k) => [k, amtIn(M['split_' + k])]);
 function splitLeftHtml() {
@@ -1110,7 +1119,7 @@ function showPayEdit(id) {
   el.innerHTML = `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button></div>
    <div class="card"><h3>Edit ${PCAT[catOf(m)].toLowerCase()}</h3><p class="muted">${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${HTC.isOld(m) ? PCAT[catOf(m)] + ' (' + (m.type === 'Paid' ? 'Karchu' : 'Jama') + ')' : m.type === 'Paid' ? 'Paid (Karchu)' : 'Received (Jama)'}</p>
    ${splitParts(m).length > 1 ? `<p class="muted">➗ One part of a split payment: ${splitText(splitParts(m))}. Changes here are for this part only.</p>` : ''}
-   <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" value="${esc(m.amount)}"></div></div>
+   <div class="grid"><div><label>Date</label><input type="date" id="pe-date" value="${esc(toIso(m.date))}"></div><div><label>Amount ₹</label><input inputmode="decimal" id="pe-amt" autocomplete="off" value="${amtFmt(m.amount)}"></div></div><p class="amtwords" id="pe-amt-words">${amtWords(m.amount)}</p>
    <label>Category</label><div id="pe-cat" data-v="${catOf(m)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:420px">${Object.entries(PCAT).map(([k, t]) => `<button type="button" class="${catOf(m) === k ? 'on' : ''}" data-act="pecat" data-v="${k}">${t}</button>`).join('')}</div>
    <label>${HTC.isOld(m) ? 'Jama or Karchu' : 'Received or Paid'}</label><div id="pe-side" data-v="${esc(m.type)}" class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0;max-width:320px">${(HTC.isOld(m) ? [['Received', 'Jama'], ['Paid', 'Karchu']] : [['Received', 'Received (Jama)'], ['Paid', 'Paid (Karchu)']]).map(([k, t]) => `<button type="button" class="${m.type === k ? 'on' : ''}" data-act="peside" data-v="${k}">${t}</button>`).join('')}</div>
    <div id="pe-mode" data-v="${modeOf(m)}"${HTC.isOld(m) ? ' hidden' : ''}>${modeSeg(modeOf(m), 'pemode')}</div>
@@ -1403,6 +1412,7 @@ function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (le
 document.addEventListener('input', (ev) => {
   const t = ev.target;
   if (t.tagName === 'INPUT' && (t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
+  if (t.id === 'pe-amt' || /^(amount|split_)/.test(t.dataset.m || '')) amtType(t);
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; if ($('#msplit')) $('#msplit').innerHTML = splitLeftHtml(); } // changed after checking: check again, so the balance shown is never old
   else if (t.dataset.g && GF) { GF[t.dataset.g] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#gdreview'); if (rv) rv.innerHTML = ''; }
@@ -1535,7 +1545,7 @@ UI = window.LekkaNew({
   api, db, VIEW, STARTED, plural, D, $, esc, inr, num, toIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
   addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
   firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
-  cleanLoad, saveLoad, deleteTrip, blankLoad, blankMoney, saveMoney, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
+  cleanLoad, saveLoad, deleteTrip, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },
   oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
   get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },
