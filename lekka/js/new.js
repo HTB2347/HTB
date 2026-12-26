@@ -449,6 +449,17 @@ window.LekkaNew = (X) => {
     const page1 = (a) => parseInt((X.folioOf(a).match(/\d+/) || ['99999'])[0], 10);
     return [...g].map(([acc, es]) => { const key = copyKey(d, acc), sig = mark(es); return { acc, es, key, sig, ok: ticks[key] === sig }; }).sort((a, b) => page1(a.acc) - page1(b.acc) || a.acc.localeCompare(b.acc));
   }
+  // One entry the way he writes it in the paper ledger: buyer, place, item, weight x rate with the amount beside it, lorry.
+  // Columns in his order: date, details, jama, karchu. What is not known yet is left empty.
+  const short = (d) => d.replace(/-\d\d(\d\d)$/, '-$1');
+  function ledgerEntry(e, d) {
+    const amt = e.load && !(e.kg && e.rate) ? '' : X.dsAmt(e.amount), L = (t, a = '') => `<span class="lgm">${t}</span>${a}`;
+    const rate = (r) => (r ? n(r) + '/-' : ''), side = e.side.toLowerCase();
+    const calc = e.old ? '' : e.mode ? esc(e.mode) : e.qty != null ? `${n(e.qty)} ${esc(e.unit)} x ${rate(e.rate)}` : `<i class="lgw">${e.kg ? Math.round(n(e.kg)) : ''}</i> x ${rate(e.rate)}`;
+    const what = `${esc(e.what)} <b class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${side}</b>`, A = `<span class="lga ${e.side === 'Jama' ? 'lgj dsj' : 'lgk dsk'}">${amt}</span>`;
+    const body = `<span class="lgd">${esc(short(d))}</span>${e.party ? L(esc(e.party)) : ''}${e.to ? L(esc(e.to)) : ''}${calc ? L(what) + L(calc, A) : L(what, A)}${e.extra ? L(esc(e.extra)) : ''}${e.load && e.lorry ? L(esc(X.vehFmt(e.lorry))) : ''}`;
+    return e.load ? `<button type="button" class="lge" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="lge">${body}</div>`;
+  }
   function copyHtml() {
     const E = X.dayEntries(), days = Object.keys(E).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b))), d = X.dsDate || (days.includes(day()) ? day() : days[days.length - 1] || day()), k = HTC.dkey(d);
     const prev = days.filter((v) => HTC.dkey(v) < k).pop(), next = days.find((v) => HTC.dkey(v) > k), G = copyGroups(d, E), left = G.filter((g) => !g.ok), LG = HTC.ledgers(D);
@@ -457,15 +468,14 @@ window.LekkaNew = (X) => {
     const late = days.filter((v) => v !== d && Object.keys(ticks).some((t) => ticks[t] && t.startsWith('L' + v.replace(/-/g, '') + '_'))).map((v) => [v, copyGroups(v, E).filter((g) => !g.ok).length]).filter(([, c]) => c);
     const name = (acc) => `${esc(X.folioOf(acc)) || '<span class="dswait">?</span>'}/ ${esc(acc)}`;
     const upTo = (acc, f) => ((LG[acc] || {}).rows || []).filter((e) => f(e.k)).reduce((t, e) => t + e.karchu - e.jama, 0);
-    const bal = (t, v, cls = '') => `<div class="dse ${cls}"><b class="dsa dsj">${v < -0.5 ? num(-v) : ''}</b><span class="dsm">${t}${Math.abs(v) > 0.5 ? '' : ': nil'}</span><b class="dsa dsk">${v > 0.5 ? num(v) : ''}</b></div>`;
+    const bal = (v) => (Math.abs(v) > 0.5 ? `${num(Math.abs(v))} ${v > 0 ? 'karchu' : 'jama'}` : 'nil');
     const tick = (g, t) => `<button type="button" class="tick ${g.ok ? 'on' : ''}" aria-pressed="${g.ok}" data-n="tick" data-v="${esc(g.key)}" data-s="${esc(g.sig)}">${t}</button>`;
     return `<div class="col copy"><div class="dsnav">${step(prev, '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(X.toIso(d))}">${step(next, '›', 'Later day')}</div>
       ${late.length ? `<div class="doubt">Still to write from other days:<div class="chips2">${late.map(([v, c]) => `<button type="button" data-act="dsday" data-v="${esc(v)}">${esc(v)}<small>${X.plural(c, 'party', 'parties')}</small></button>`).join('')}</div></div>` : ''}
       <p class="muted hint">${!G.length ? 'No ledger to update on this day.' : !left.length ? `All ${G.length} ledgers of this day are written.` : `${X.plural(left.length, 'ledger', 'ledgers')} to write${left.length < G.length ? `, ${G.length - left.length} done` : ''}. In folio order.`}</p>
       ${left.length > 1 ? `<div class="chips2">${left.map((g) => chip('copyto', g.key, name(g.acc), false)).join('')}</div>` : ''}
-      ${left.map((g) => `<div class="dspage" id="c-${esc(g.key)}"><div class="dse dshead"><b class="dsa dsj">Jama</b><span class="dsm"><b>${name(g.acc)}</b></span><b class="dsa dsk">Karchu</b></div>
-        ${bal('Balance before', upTo(g.acc, (v) => v < k))}<div class="cdate">${esc(d)}</div>${g.es.map((e) => X.daySheetEntry(e, true)).join('')}
-        ${bal('<b>Balance after</b>', upTo(g.acc, (v) => v <= k), 'dstot')}${tick(g, 'Written in my ledger')}</div>`).join('')}
+      ${left.map((g) => `<h3 class="lgh" id="c-${esc(g.key)}">${name(g.acc)}</h3><div class="lgpage"><div class="lge lghead"><span class="lgd">Date</span><span class="lgm">Details</span><span class="lga lgj dsj">Jama</span><span class="lga lgk dsk">Karchu</span></div>${g.es.map((e) => ledgerEntry(e, d)).join('')}</div>
+        <p class="muted lgbal">Balance before: ${bal(upTo(g.acc, (v) => v < k))}<br>Balance after: <b>${bal(upTo(g.acc, (v) => v <= k))}</b></p>${tick(g, 'Written in my ledger')}`).join('')}
       ${left.length < G.length ? `<h3>Written</h3><div class="cdone">${G.filter((g) => g.ok).map((g) => tick(g, `✓ ${name(g.acc)}<small>tap to open again</small>`)).join('')}</div>` : ''}</div>`;
   }
 
