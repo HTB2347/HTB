@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-26T15:35:00Z';
+const APP_RELEASED = '2026-12-26T15:45:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -129,8 +129,19 @@ if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.ha
 let lastPage = '';
 function countPage() {
   const k = tab === 'parties' && openParty && !document.documentElement.classList.contains('ui-split') ? 'party' : tab === 'vehicles' && openVeh ? 'vehicle' : tab;
-  if (k !== lastPage) { lastPage = k; api.usage.count(k); }
+  if (k !== lastPage) { lastPage = k; api.usage.count(k); api.usage.tap(`${k}|page opened|${k === 'party' ? openParty : k === 'vehicle' ? openVeh : ''}`); }
 }
+// Every tap is saved in the background with its time (Saketh, 26 Dec 2026): the button and the party, trip or choice it stands for.
+// Never what is typed: a box gives only its name, a new name typed in a search is left out, and a label with a number in it (an amount) too.
+function tapped(t) {
+  const b = t.closest('button,a,summary,select,input,textarea,label,[data-act],[data-n]'); if (!b) return 'nothing|';
+  const d = b.dataset, box = b.matches('input,select,textarea'), what = d.act || d.n || d.f || d.e || d.m || d.g || d.b || d.t || (b.getAttribute('href') || '').replace(/^https?:.*/, 'link') || b.id || b.tagName.toLowerCase();
+  if (box) return `box ${what}|`;
+  if (d.n === 'shnew') return 'shnew|';
+  const name = d.n === 'shpick' ? b.querySelector('b') : null, text = (b.getAttribute('aria-label') || b.textContent).trim().replace(/\s+/g, ' ');
+  return `${what}|${d.a || (d.no ? 'trip ' + tNo(d.no) : '') || d.id || (name ? name.textContent : '') || [d.v, /\d/.test(text) ? '' : text.slice(0, 30)].filter(Boolean).join(' · ')}`;
+}
+document.addEventListener('click', (ev) => { try { if (ev.isTrusted) api.usage.tap(`${tab}${openParty && tab === 'parties' ? ' ' + openParty : ''}|${tapped(ev.target).slice(0, 120)}`); } catch (e) { /* never in the way of the books */ } }, true);
 let UI = null; // the screens (js/new.js)
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); };
 const brokerRates = () => { const b = {}; for (const a of Object.values(D.accounts)) b[a.name] = n(a.brokerage); return b; };
