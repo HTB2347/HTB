@@ -450,13 +450,13 @@ window.LekkaNew = (X) => {
     return [...g].map(([acc, es]) => { const key = copyKey(d, acc), sig = mark(es); return { acc, es, key, sig, ok: ticks[key] === sig }; }).sort((a, b) => page1(a.acc) - page1(b.acc) || a.acc.localeCompare(b.acc));
   }
   // One entry the way he writes it in the paper ledger: buyer, place, item, weight x rate with the amount beside it, lorry.
-  // Jama is on the left page and karchu on the right, side by side. What is not known yet is left empty.
+  // Columns in his order: date, details, jama, karchu. What is not known yet is left empty.
   const short = (d) => d.replace(/-\d\d(\d\d)$/, '-$1');
   function ledgerEntry(e, d) {
     const amt = e.load && !(e.kg && e.rate) ? '' : X.dsAmt(e.amount), L = (t, a = '') => `<span class="lgm">${t}</span>${a}`;
     const rate = (r) => (r ? n(r) + '/-' : ''), side = e.side.toLowerCase();
     const calc = e.old ? '' : e.mode ? esc(e.mode) : e.qty != null ? `${n(e.qty)} ${esc(e.unit)} x ${rate(e.rate)}` : `<i class="lgw">${e.kg ? Math.round(n(e.kg)) : ''}</i> x ${rate(e.rate)}`;
-    const what = `${esc(e.what)} <b class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${side}</b>`, A = `<span class="lga ${e.side === 'Jama' ? 'dsj' : 'dsk'}">${amt}</span>`;
+    const what = `${esc(e.what)} <b class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${side}</b>`, A = `<span class="lga ${e.side === 'Jama' ? 'lgj dsj' : 'lgk dsk'}">${amt}</span>`;
     const body = `<span class="lgd">${esc(short(d))}</span>${e.party ? L(esc(e.party)) : ''}${e.to ? L(esc(e.to)) : ''}${calc ? L(what) + L(calc, A) : L(what, A)}${e.extra ? L(esc(e.extra)) : ''}${e.load && e.lorry ? L(esc(X.vehFmt(e.lorry))) : ''}`;
     return e.load ? `<button type="button" class="lge" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="lge">${body}</div>`;
   }
@@ -474,7 +474,7 @@ window.LekkaNew = (X) => {
       ${late.length ? `<div class="doubt">Still to write from other days:<div class="chips2">${late.map(([v, c]) => `<button type="button" data-act="dsday" data-v="${esc(v)}">${esc(v)}<small>${X.plural(c, 'party', 'parties')}</small></button>`).join('')}</div></div>` : ''}
       <p class="muted hint">${!G.length ? 'No ledger to update on this day.' : !left.length ? `All ${G.length} ledgers of this day are written.` : `${X.plural(left.length, 'ledger', 'ledgers')} to write${left.length < G.length ? `, ${G.length - left.length} done` : ''}. In folio order.`}</p>
       ${left.length > 1 ? `<div class="chips2">${left.map((g) => chip('copyto', g.key, name(g.acc), false)).join('')}</div>` : ''}
-      ${left.map((g) => `<h3 class="lgh" id="c-${esc(g.key)}">${name(g.acc)}</h3><div class="lgpair">${['Jama', 'Karchu'].map((side) => `<div class="lgpage"><div class="lge lghead"><span class="lgd">${esc(short(d))}</span><b class="lgs ${side === 'Jama' ? 'dsj' : 'dsk'}">${side}</b></div>${g.es.filter((e) => e.side === side).map((e) => ledgerEntry(e, d)).join('')}</div>`).join('')}</div>
+      ${left.map((g) => `<h3 class="lgh" id="c-${esc(g.key)}">${name(g.acc)}</h3><div class="lgpage"><div class="lge lghead"><span class="lgd">Date</span><span class="lgm">Details</span><span class="lga lgj dsj">Jama</span><span class="lga lgk dsk">Karchu</span></div>${g.es.map((e) => ledgerEntry(e, d)).join('')}</div>
         <p class="muted lgbal">Balance before: ${bal(upTo(g.acc, (v) => v < k))}<br>Balance after: <b>${bal(upTo(g.acc, (v) => v <= k))}</b></p>${tick(g, 'Written in my ledger')}`).join('')}
       ${left.length < G.length ? `<h3>Written</h3><div class="cdone">${G.filter((g) => g.ok).map((g) => tick(g, `✓ ${name(g.acc)}<small>tap to open again</small>`)).join('')}</div>` : ''}</div>`;
   }
