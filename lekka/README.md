@@ -25,6 +25,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Party names:** the name is stored inside every trip, payment and bill. "Edit name" on the party's page changes all of them in one database transaction (`saveName` in `js/app.js`). A name that another party already has is refused, because it would join the two ledgers.
 
+**Adjust balance:** on the party's page he types the balance of his paper ledger, and the difference is saved as one `money` entry of type `Adjusted` (`side` J or K). Only the ledgers, balances and statements count it (`isAdjust` in `js/calc.js`); bank, cash, profit, the day book, "Ledger to copy" and the day sheet mail do not. The reason typed is shown in the app only, not on the statement. A removed one stays in the database with `removed: true`.
+
 **Screens:** `js/new.js` draws Home, New lorry, Trips, Money, Parties, the Day book page and the Change log, and hands everything else to `js/app.js`, which does all the reading, balances and saving. `new.html` was the trial address of this look and now only leads to `index.html`; the look before it is in git (before PR 97). The Bills page shows Anjana's purchase bills only; a Hanuman bill is on its party's page and its trip. A payment taken back with Undo stays in the database with `removed: true` and no amount. Day book ticks are in `meta/daybook`. The font is Anek Telugu (SIL Open Font License), cut down to English and Telugu letters.
 
 No ledger data is ever committed here: this repository is public.

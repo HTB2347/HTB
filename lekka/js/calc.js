@@ -110,6 +110,10 @@ const HTC = (() => {
   const isTransfer = (m) => m.part === 'Transfer';
   const isSettlement = (m) => m.part === 'Settlement';
   const isOld = (m) => isTransfer(m) || isSettlement(m) || m.part === 'Old balance' || /^old balance$/i.test(String(m.note || '').trim());
+  // A correction typed on the party's page to make its balance the same as the paper ledger: { type: 'Adjusted', side: 'J' or 'K' }.
+  // It has a type of its own, so only the ledgers count it. Bank, cash, profit, the day book and "Ledger to copy" leave it out:
+  // the paper book is already right.
+  const isAdjust = (m) => m.type === 'Adjusted';
   // What an old balance is called: its own description when it has one, otherwise "Old balance".
   const oldName = (m) => { const t = String(m.note || '').trim(); return isSettlement(m) ? 'Settlement' + (t && !/^settlement$/i.test(t) ? ' – ' + t : '') : isTransfer(m) ? t || 'Transfer' : t && !/^old balance$/i.test(t) ? t : 'Old balance'; };
   const direct = (d) => String(d || '').startsWith(' – '); // broker sold straight to the place, no party in between
@@ -133,7 +137,8 @@ const HTC = (() => {
       const v = r2(n(g.qty) * n(g.rate));
       E.push({ acc: g.acc, firm: firmOf(g.date, g.firm), section: g.section || '', date: g.date, k: dkey(g.date), seq: g.side === 'K' ? seq + 0.5 : seq + 0.4, part: g.part + (g.side === 'J' ? ' – Jama' : ' – Karchu'), lorry: '', qty: n(g.qty), unit: g.unit, rate: n(g.rate), extra: 0, jama: g.side === 'J' ? v : 0, karchu: g.side === 'K' ? v : 0, note: g.note || '' });
     }
-    for (const m of Object.values(D.money || {})) {
+    for (const [id, m] of Object.entries(D.money || {})) {
+      if (isAdjust(m)) { const v = n(m.amount), J = m.side === 'J'; E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: 'Adjustment' + (J ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: J ? v : 0, karchu: J ? 0 : v, note: m.note || '', adj: id }); }
       if (m.type !== 'Paid' && m.type !== 'Received') continue;
       E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.split ? `${m.part.replace(/ \(.*\)$/, '')} (${m.mode === 'bank' ? 'bank' : 'cash'})` : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '' });
     }
@@ -229,5 +234,5 @@ const HTC = (() => {
     const sets = [...lines.map((x) => [x]), ...[...new Set(lines.map((x) => x.acc))].map((a) => lines.filter((x) => x.acc === a)), lines];
     return bills.filter((b) => !b.ok).map((b) => sets.map((s) => billCompare([b], s, isBroker)).reduce((m, c) => (c.score < m.score || (c.score === m.score && Math.abs(c.bkg - c.kg) < Math.abs(m.bkg - m.kg)) ? c : m))).filter((c) => c.bad);
   }
-  return { ofFirm, sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { ofFirm, sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, isAdjust, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
