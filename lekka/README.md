@@ -17,6 +17,10 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Bill check:** a sale bill attaches to a trip by date, vehicle and firm. On Anjana trips its buyer, weight and amount are then compared (`billDiffs` in `js/calc.js`), and a difference shows on Home. "It's OK" is saved as `ok` on the trip's `sale_bills` entry. If a bill's date or vehicle is corrected in the bill app, it comes off its trip and waits on Home (`holdSale`) until he picks the trip. "Make trip" on a waiting bill fills New lorry from it (`fromBill` in `js/new.js`).
 
+**Parties of the Bills app:** `js/match.js` compares them with the names in the books. One the books do not have is added to `accounts` (id `bill-<name>`, with `bill`, `address`, `gstin`) and listed under "New from Bills" in Parties until it has an entry. Parties on our own bills with no GST number, a wrong one (the check letter is worked out) or no town wait on Home; what is typed there is kept in `meta/billparties`, and the Bills app is not changed. Two names behind one broker whose bills name the same buyer and town are also asked on Home, and joined in every trip and payment only when he says so.
+
+**Ledger to copy (temporary):** the day's entries party by party in folio order, with the balance before and after, for writing the paper ledger. Ticks are in `meta/daybook` (keys starting with `L`). `js/new.js` says what to delete when it is no longer needed.
+
 **Split payments:** one amount paid part cash, part bank, part transfer is saved as one `money` entry per part, with the same `split` id. Bank and cash parts count in the totals; the transfer part only moves the party's balance.
 
 **Party names:** the name is stored inside every trip, payment and bill. "Edit name" on the party's page changes all of them in one database transaction (`saveName` in `js/app.js`). A name that another party already has is refused, because it would join the two ledgers.
@@ -34,6 +38,7 @@ No ledger data is ever committed here: this repository is public.
 | `js/new.js` | the screens |
 | `js/app.js` | reading, saving, forms, Bills, Godown, Vehicles |
 | `js/calc.js` | balances, profit, stock |
+| `js/match.js` | the Bills app's parties against the names in the books |
 | `js/statement.js` | party statements (PDF) |
 | `firestore.rules` | who may read/write (template; real e-mails only in Firebase) |
 | `apps-script/` | Drive helper, nightly backup, day sheet e-mail, purchase bill photos |

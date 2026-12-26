@@ -305,6 +305,16 @@ const ST = (() => {
     if (!one) blocks.push({ t: 'row', h: `<tr class=gt><td></td><td class=r>Total – both firms</td><td class=r>${q2(T.bq)}</td><td class=r>${q2(T.gq)}</td><td class=r>${q2(T.dq)}</td><td class=r>${inr(T.ba)}</td><td class=r>${inr(T.da)}</td></tr>` });
     return { head, blocks, end: '', th, note: 'Bill weights are compared only; they never change the ledgers. Prepared from our books.' };
   }
+  // Every party in one table: bought, bills received, bills to come. rows and T as on the "All parties total" page (Anjana only).
+  function billTotals(rows, T, esc, today) {
+    const th = `<thead><tr><th style="width:5%" class=c>No.</th><th>Party</th><th style="width:9%" class=r>Bought<br>(Qtl)</th><th style="width:14%" class=r>Bought<br>(₹)</th><th style="width:9%" class=r>Billed<br>(Qtl)</th><th style="width:14%" class=r>Billed<br>(₹)</th><th style="width:10%" class=r>To come<br>(Qtl)</th><th style="width:14%" class=r>To come<br>(₹)</th></tr></thead>`;
+    const head = `<style>.stp td{padding:4px 3px}</style>` + LH() + `<div class=title>PURCHASE BILLS – ALL PARTIES TOTAL</div><div class=info><div><span class=lbl>Parties</span>: <b>${rows.length}</b><br><span class=lbl>As on</span>: <b>${esc(today)}</b></div><div><span class=lbl>Purchases</span>: <b>₹ ${inr(T.ba)}</b><br><span class=lbl>Bills to come</span>: <b>₹ ${inr(T.da)}</b></div></div>`;
+    const more = (v, t) => `<b>${t}</b>${v < 0 ? ' more' : ''}`;
+    const blocks = rows.map(({ a, P }, i) => ({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(a)}</td><td class=r>${q2(P.bq)}</td><td class=r>${inr(P.ba)}</td><td class=r>${q2(P.gq)}</td><td class=r>${inr(P.ga)}</td><td class=r>${more(P.dq, q2(Math.abs(P.dq)))}</td><td class=r>${more(P.da, inr(Math.abs(P.da)))}</td></tr>` }));
+    blocks.push({ t: 'row', h: `<tr class=gt><td></td><td class=r>Total</td><td class=r>${q2(T.bq)}</td><td class=r>${inr(T.ba)}</td><td class=r>${q2(T.gq)}</td><td class=r>${inr(T.ga)}</td><td class=r>${q2(T.dq)}</td><td class=r>${inr(T.da)}</td></tr>` });
+    return { head, blocks, end: '', th, note: 'Anjana purchases only. Bill weights are compared only; they never change the ledgers.', broker: true };
+  }
+  const billTotalsPdf = (rows, T, esc, today) => make(billTotals(rows, T, esc, today));
   const billsDuePdf = (rows, esc, today, view, firm) => make(billsDue(rows, esc, today, view, firm));
-  return { words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, secKey, isBroker, secOrder, fixedAddr };
+  return { words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, billTotalsPdf, secKey, secOf, isBroker, secOrder, fixedAddr };
 })();

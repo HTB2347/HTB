@@ -201,7 +201,7 @@ const downloads = {
 // Sale bills made in the Anjana Bills app (atc/): read only, from that app's own server.
 const anjanaBills = C.anjanaBills ? async () => {
   const r = await fetch(C.anjanaBills.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key: C.anjanaBills.key, action: 'load' }) });
-  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Bill app error'); return j.bills || [];
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Bill app error'); return { bills: j.bills || [], parties: j.parties || [] };
 } : null;
 let drive = null;
 if (C.driveScript) {
