@@ -769,10 +769,10 @@ function billedSet(exceptId) { const s = new Set(); for (const [id, b] of Object
 // The Bills page is Anjana's only. A Hanuman (old) bill is on its party's page and its trip.
 const firmBills = () => Object.entries(D.bills).filter(([, b]) => HTC.firmOfBill(b, D) === 'A');
 const firmLines = () => purchaseLines().filter((p) => p.firm === 'A');
-function billRows() {
+function billRows(filter = plfilter) {
   const groups = new Map(); for (const [id, b] of firmBills()) { const k = billParty(b) || b.supplier || 'No party'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push([id, b]); }
   for (const g of groups.values()) g.sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)));
-  const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
+  const f3 = filter.toLowerCase().replace(/\s+/g, '');
   return [...new Set(firmLines().map((p) => p.acc).concat([...groups.keys()]))].map((a) => ({ a, P: partyBills(a, 'A'), g: groups.get(a) || [] }))
     .filter((r) => !f3 || (r.a + r.g.map(([, b]) => b.no).join(' ')).toLowerCase().replace(/\s+/g, '').includes(f3))
     .sort((x, y) => (y.P.ok ? -1e15 : y.P.da) - (x.P.ok ? -1e15 : x.P.da) || x.a.localeCompare(y.a));
@@ -789,15 +789,21 @@ function billAskText(a, P) {
     'దయచేసి ఈ పేరు మీద బిల్లులు పంపండి:', 'ANJANA TRADING COMPANY', 'GSTIN: ' + HTC.ANJANA_GSTIN, '', 'ధన్యవాదాలు 🙏'].join('\n');
 }
 const phoneOnly = matchMedia('(max-width:899px)'); // he asked for no WhatsApp buttons on the Mac
-const billsDue = (P) => P.dq > 0.5 && P.da > 0;
-const askBill = (a, P) => (phoneOnly.matches && billsDue(P) ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billAskText(a, P))}" aria-label="Ask ${esc(a)} for bills on WhatsApp">Ask on WhatsApp</a>` : '');
-// All the mills with bills to come in one message (Saketh, 26 Dec 2026): each mill's weight and value, then the total.
-function askAllText(rows) {
-  const q = (v) => v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' క్వి', sum = (k) => rows.reduce((t, { P }) => t + P[k], 0);
-  return ['నమస్తే అండి,', 'అంజన ట్రేడింగ్ కంపెనీ నుండి.', '', 'ఈ మిల్లుల నుండి కొనుగోలు బిల్లులు ఇంకా రాలేదు:', '', ...rows.map(({ a, P }, i) => `${i + 1}. ${a}: ${q(P.dq)}, ${inr(P.da)}`), '', `మొత్తం: *${q(sum('dq'))}, ${inr(sum('da'))}*`, '',
-    'దయచేసి ఈ పేరు మీద బిల్లులు పంపండి:', 'ANJANA TRADING COMPANY', 'GSTIN: ' + HTC.ANJANA_GSTIN, '', 'ధన్యవాదాలు 🙏'].join('\n');
+const askBill = (a, P) => (phoneOnly.matches && P.dq > 0.5 && P.da > 0 ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billAskText(a, P))}" aria-label="Ask ${esc(a)} for bills on WhatsApp">Ask on WhatsApp</a>` : '');
+// Every party's Anjana purchases and bills in one list, most bought first (Saketh, 26 Dec 2026).
+function billTotals() {
+  const rows = billRows('').sort((x, y) => y.P.ba - x.P.ba || x.a.localeCompare(y.a)), T = { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 };
+  for (const { P } of rows) { for (const k of ['bq', 'ba', 'gq', 'ga']) T[k] += P[k]; T.dq += Math.max(P.dq, 0); T.da += Math.max(P.da, 0); }
+  return { rows, T };
 }
-const askAll = (rows) => { const L = rows.filter(({ P }) => billsDue(P)); return phoneOnly.matches && L.length > 1 ? `<a class="btn alt askall" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(askAllText(L))}">Ask for all ${L.length} mills' bills on WhatsApp</a>` : ''; };
+function viewBillTotals() {
+  const { rows, T } = billTotals(), cell = (l, a, q, cls = '') => `<span class="${cls}"><small>${l}</small><b>${a}</b><small>${q}</small></span>`;
+  const due = (P) => (!P.buys.length || P.ok || (!P.dq && !P.da) ? cell('To come', 'Nil', '', 'okc') : cell(P.dq < 0 || P.da < 0 ? 'Difference' : 'To come', inr(Math.abs(P.da)) + (P.da < 0 ? ' more' : ''), q1(Math.abs(P.dq)) + (P.dq < 0 ? ' more' : ''), 'cr2'));
+  const line = (name, P, last) => `${name}${cell('Bought', inr(P.ba), q1(P.bq))}${cell('Bills received', inr(P.ga), q1(P.gq))}${last}`;
+  return `<div class="pacts"><button type="button" data-act="billtotpdf" id="btpdfbtn">⬇ Totals PDF</button></div>
+    <div class="ptot all">${line(`<b class="pn">All ${plural(rows.length, 'party', 'parties')}</b>`, T, cell('To come', inr(T.da), q1(T.dq), 'cr2'))}</div>
+    ${rows.map(({ a, P }) => `<button type="button" class="ptot" data-act="gopbills" data-a="${esc(a)}">${line(`<b class="pn">${esc(a)} ›</b>`, P, due(P))}</button>`).join('') || '<p class="muted">No Anjana purchases yet.</p>'}`;
+}
 function viewBills() {
   if (B) {
     busy = true;
@@ -822,14 +828,14 @@ function viewBills() {
   }
   {
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
-    const head = `<div class="pacts"><button data-act="newbill">＋ Add bill</button>${downloads ? '<button class="alt" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF</button>' : ''}</div>`;
+    const head = `<div class="pacts"><button data-act="newbill">＋ Add bill</button>${downloads ? '<button class="alt" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF</button>' : ''}</div><a class="btn allpt" href="#billtotals">All parties total</a>`;
     const rows = billRows();
     const T = rows.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
     const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
     const nm = rows.filter((r) => r.P.ok).length, todo = rows.filter((r) => !r.P.ok && (r.P.dq > 0 || r.P.da > 0)).length;
     return `${head}<div class="card btot"><div class="b3 head"><span>Anjana${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
      <p class="muted sm" style="margin:-4px 4px 10px">${todo} ${todo === 1 ? 'party' : 'parties'} still to send bills · ${nm} matched. Bill weights are only compared here. They never change the ledger.</p>
-     ${askAll(rows)}<input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
+     <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b> · <span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
        const head = `<b>${esc(a)}${acc ? ' ›' : ''}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span><span class="due">${due}</span>`;
@@ -1635,6 +1641,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'partiespdf') await partiesPdf();
     else if (a === 'allpdf') { if (b.dataset.v === 'all') pfirm = ''; await allLedgersPdf(b); }
     else if (a === 'billreqpdf') await billPdf('brpdfbtn', b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, pfirm), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${pfirm ? ' - ' + FSHORT[pfirm] : ''} - ${TODAY}.pdf`]);
+    else if (a === 'billtotpdf') await billPdf('btpdfbtn', b.textContent, async () => { const { rows, T } = billTotals(); return [ST.billTotalsPdf(rows, T, esc, TODAY), `Purchase bills, all parties total - ${TODAY}.pdf`]; });
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, FNAME.A + ' only, ' + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), 'A'), `Purchase bills to come Anjana - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }
     else if (a === 'sbok') { b.disabled = true; await sbOk(b.dataset.no, JSON.parse(b.dataset.bills)); toast('Marked OK'); render(); }
@@ -1659,7 +1666,7 @@ UI = window.LekkaNew({
   firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
   cleanLoad, saveLoad, deleteTrip, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },
-  oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, twins, twinsHtml, toFill, toFillHtml, newFromBills, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
+  oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, twins, twinsHtml, toFill, toFillHtml, newFromBills, viewBillTotals, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
   get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },
   get mode() { return mode; }, set mode(v) { mode = v; }, get busy() { return busy; }, set busy(v) { busy = v; }, get tab() { return tab; }, get B() { return B; }, get GF() { return GF; }, get FO() { return FO; }, get SB() { return SB; }, get GD() { return GD; },
   get openParty() { return openParty; }, set openParty(v) { openParty = v; }, get openVeh() { return openVeh; }, set openVeh(v) { openVeh = v; }, get ltab() { return ltab; }, set ltab(v) { ltab = v; }, get psub() { return psub; }, set psub(v) { psub = v; },

@@ -525,6 +525,7 @@ window.LekkaNew = (X) => {
     if (tab === 'parties') return partiesHtml();
     if (tab === 'daysheet') return dayHtml();
     if (tab === 'copy') return copyHtml();
+    if (tab === 'billtotals') return `<div class="col">${X.viewBillTotals()}</div>`;
     if (tab === 'log') return logHtml();
     if (tab === 'more') return settingsHtml();
     if (tab === 'calls') return callsPage();
@@ -533,7 +534,7 @@ window.LekkaNew = (X) => {
     if (tab === 'dash' || tab === 'adash') return `<div class="wideold">${HTC.oneFirm ? X.viewDashPage() : X.viewFirmDash() + X.viewDash()}</div>`;
     return `<div class="${tab === 'vehicles' ? 'wideold' : 'col'}">${old()}</div>`;
   }
-  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', copy: 'Ledger to copy', dash: 'Profit', adash: 'Profit', bills: 'Purchase bills', godown: 'Godown', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', calls: 'Whom to call', triptable: 'All trips' };
+  const NAMES = { pending: 'Lekka', trips: 'Trips', add: 'New lorry', payments: 'Money', parties: 'Parties', daysheet: 'Day book page', copy: 'Ledger to copy', billtotals: 'All parties total', dash: 'Profit', adash: 'Profit', bills: 'Purchase bills', godown: 'Godown', vehicles: 'Vehicles', log: 'Change log', more: 'Settings', allpay: 'All payments', calls: 'Whom to call', triptable: 'All trips' };
   function after(tab) {
     const edit = tab === 'add' && X.F && X.F !== SL, inParty = tab === 'parties' && X.openParty && !wide.matches, sub = inParty || edit || X.openVeh || !['pending', 'trips', 'add', 'payments', 'parties'].includes(tab);
     document.documentElement.classList.toggle('ui-split', !!$('.split'));
@@ -625,5 +626,5 @@ window.LekkaNew = (X) => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && day() !== openedOn && !started() && !X.busy) location.reload(); }); // a new day: the app's own dates are set when it opens
   X.db.doc('meta/daybook').onSnapshot((s) => { ticks = (s.exists && s.data().ticks) || {}; if (X.tab === 'daysheet' || X.tab === 'copy') X.render(); }, () => {});
 
-  return { tabs: ['copy', 'allpay', 'triptable', 'calls'], page, after, pickers, openLoad, inMonth, back: () => ACT.hback() };
+  return { tabs: ['copy', 'billtotals', 'allpay', 'triptable', 'calls'], page, after, pickers, openLoad, inMonth, back: () => ACT.hback() };
 };
