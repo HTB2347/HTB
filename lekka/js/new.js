@@ -64,6 +64,34 @@ window.LekkaNew = (X) => {
   const freshUI = () => ({ more: false, typed: {}, date: false, auto: {}, sure: '' });
   const newSlip = () => { SL = { ...X.blankLoad(), date: day(), sales: [blankSale()], purchases: [] }; U = freshUI(); };
   const started = () => SL && (SL.lorry || SL.note || SL.purchases.length || SL.sales.some((x) => x.acc || x.kg || x.rate));
+  /* A trip from a sale bill waiting on Home: date, vehicle, buyer, item, weight and rate come from the bill; the mills are added by him.
+     The bill writes names its own way (VINAYAKA BROKERS, ALCOWAVE ETHANOL), so the name already used in the books is looked up. */
+  function billSale(b) {
+    const [buyer, cons = ''] = b.party.split(' → '), flat = (t) => squash(t).replace(/x/g, 'ksh'); // laxmi = lakshmi
+    const same = (a, b) => HTC.sameName(String(a).replace(/x/gi, 'ksh'), String(b).replace(/x/gi, 'ksh')) || (flat(b).length > 4 && flat(a).includes(flat(b)));
+    const past = X.ANB.map((o) => ({ o, L: Object.values(D.loads).find((L) => (L.sale_bills || []).some((x) => x.fid === o.fid)) })).filter((p) => p.L && p.L.sales.length === 1).map((p) => ({ o: p.o, x: p.L.sales[0] }));
+    const via = b.via ? X.brokers().find((a) => same(a, b.via)) || (past.filter((p) => squash(p.o.via) === squash(b.via) && X.brokers().includes(p.x.acc)).pop() || { x: {} }).x.acc : '';
+    const inTown = (t) => (b.town || '').split(/[\s,]+/).some((w) => w.length > 4 && String(t).split(/[\s,]+/).some((v) => v.length > 4 && same(v, w)));
+    let best = null;
+    for (const c of topBuyers()) {
+      const name = c.broker ? c.party : c.acc, who = name || c.to, before = past.some((p) => p.x.acc === c.acc && p.o.party === b.party && p.o.town === b.town && X.saleDet(p.x).join('|') === [c.party, c.to].join('|'));
+      if (!before && !same(who, buyer)) continue;
+      const s = (flat(who) === flat(buyer) ? 5 : 0) + (cons && same(c.to, cons) ? 4 : 0) + (inTown(who) ? 4 : 0) + (before ? 3 : 0) + (via && c.acc === via ? 1 : 0);
+      if (!best || s > best.s) best = { ...c, name, s };
+    }
+    const place = !cons ? (best && !best.name ? best.to : '') : best && same(best.to, cons) ? best.to : (topBuyers().find((c) => same(c.to, cons)) || { to: cons }).to;
+    const acc = via || (best && best.broker ? best.acc : ''), name = best ? best.name : buyer;
+    return acc ? { acc, detail: name, to: place } : { acc: X.canonAcc(name || buyer), detail: '', to: place };
+  }
+  const billItem = (t) => (/chee|chir|cher/i.test(t) ? 'Chiru' : /la+vu/i.test(t) ? 'Laavu nukalu' : /big/i.test(t) ? 'Big beyyam' : 'Nukalu');
+  function fromBill(fid) {
+    const b = X.SB.waiting.find((x) => x.fid === fid); if (!b) return note('This bill is already on a trip');
+    const keep = started() ? JSON.stringify([SL, U]) : '', who = billSale(b), goods = (b.items || []).filter((x) => x.kg || x.rate), items = goods.length ? goods : [{ name: '', kg: HTC.r2(n(b.qtl) * 100), rate: n(b.qtl) ? HTC.r2(n(b.amount) / n(b.qtl)) : 0 }];
+    newSlip(); SL.date = b.date; SL.lorry = b.vehicle; SL.item = billItem(items[0].name); U.item = true;
+    SL.sales = items.map((x) => ({ ...blankSale(), ...who, kg: String(x.kg || ''), rate: String(x.rate || '') }));
+    U.bill = { fid, no: b.no, via: b.via || '', mixed: new Set(items.map((x) => billItem(x.name))).size > 1 };
+    go('add'); if (keep) note('The lorry you were writing was replaced', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Your earlier lorry is back.'; });
+  }
   // The godown page opens this form for stock coming in or going out.
   function fromGodown() {
     const e = X.EN; if (!e || !e.gd) return; X.EN = null; newSlip(); SL.item = e.item; U.more = true;
@@ -100,7 +128,7 @@ window.LekkaNew = (X) => {
   function slipHtml() {
     const used = topLorries(), show = used.slice(0, 5); if (SL.lorry && !show.includes(SL.lorry)) show.unshift(SL.lorry);
     const mills = topMills().filter((m) => !SL.purchases.some((x) => x.acc === m)).slice(0, 8), usual = [day(), day(1)].includes(SL.date);
-    const form = `<p class="muted hint">Same order as your day book. Leave a weight blank if you don’t know it yet. Home will ask for it.</p>
+    const form = `${U.bill ? `<p class="frombill">Filled from bill <b>${esc(U.bill.no)}</b>${U.bill.via ? `, through ${esc(U.bill.via)}` : ''}. Check the buyer and add the mill. If the factory weight is still to come, clear the weight.${U.bill.mixed ? ' <b>This bill has two different items, but a trip has one. Check the item.</b>' : ''}</p>` : ''}<p class="muted hint">Same order as your day book. Leave a weight blank if you don’t know it yet. Home will ask for it.</p>
      <div class="chips2">${chip('date', day(), 'Today', SL.date === day())}${chip('date', day(1), 'Yesterday', SL.date === day(1))}${chip('odate', '', usual ? 'Other date' : esc(SL.date), !usual)}</div>${U.date || !usual ? `<input type="date" data-f="date" aria-label="Date" value="${esc(X.toIso(SL.date))}" style="margin-top:8px">` : ''}
      ${SL.sales.map(saleHtml).slice(0, 1).join('')}
      <p class="lb">Item</p><div class="chips2">${X.ITEMS.map((t) => chip('item', t, esc(t), SL.item === t)).join('')}</div>
@@ -149,16 +177,19 @@ window.LekkaNew = (X) => {
     for (const x of SL.sales.concat(SL.purchases)) { x.kg = num0(x.kg) || ''; x.rate = num0(x.rate) || ''; }
     saving = true; $$('[data-n=save]').forEach((b) => { b.disabled = true; });
     try {
+      const bill = U.bill; X.claim = bill ? bill.fid : '';
       X.F = SL; await X.saveLoad(join ? +join : null);
       if (X.F) return; // not saved: saveLoad has said why
       SL = null;
-      const no = join || Object.keys(D.loads).find((k) => !had.has(k));
-      note(join ? `Added to ${X.tRef(no, true)}` : `${X.tRef(no)} saved`, async () => {
+      const no = join || Object.keys(D.loads).find((k) => !had.has(k)), took = bill && await X.attachMade(no, bill.fid);
+      if (bill) X.render();
+      note((join ? `Added to ${X.tRef(no, true)}` : `${X.tRef(no)} saved`) + (took ? `, bill ${String(took.no).split('/').pop()} attached` : ''), async () => {
         if (was) { await X.db.doc('loads/' + no).set(was); D.loads[String(no)] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: the lines just added were taken back', '–', '–'); }
         else { X.F = { no }; await X.deleteTrip(); }
+        if (took) await X.waitAgain(took);
         [SL, U] = JSON.parse(keep); go('add'); return 'Taken back. The page is filled as before.';
       });
-    } finally { saving = false; $$('[data-n=save]').forEach((b) => { b.disabled = false; }); }
+    } finally { saving = false; X.claim = ''; $$('[data-n=save]').forEach((b) => { b.disabled = false; }); }
   }
 
   /* ---------- Whom to call: who owes us, how much and since when ---------- */
@@ -494,7 +525,7 @@ window.LekkaNew = (X) => {
     mills(at) { openSheet({ title: 'Bought from', items: [...new Set(topMills().concat(X.accNames()))].map((v) => ({ v, t: v, s: X.folioOf(v) ? 'Folio ' + X.folioOf(v) : '' })), fresh: 'New party', pick: (v) => { const acc = X.canonAcc(v); if (at === 'new') ACT.mill(acc); else { SL.purchases[+at].acc = acc; redraw(); } } }); },
     rmmill(i) { SL.purchases.splice(+i, 1); U.auto = {}; redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); U.auto = {}; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
     gd(v) { const [s, i] = v.split('.'), x = SL[s][+i]; if (x.gd) delete x.gd; else x.gd = true; redraw(); }, firm(v) { SL.firm = v; redraw(); }, more() { U.more = !U.more; redraw(); },
-    clear() { const keep = JSON.stringify([SL, U]); newSlip(); redraw(); note('Page cleared', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Filled as before.'; }); }, save: saveSlip,
+    clear() { const keep = JSON.stringify([SL, U]); newSlip(); redraw(); note('Page cleared', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Filled as before.'; }); }, save: saveSlip, billtrip: fromBill,
     async fill(v) {
       const p = HTC.pending(D)[+v], no = p && String(p.load), was = no && JSON.parse(JSON.stringify(D.loads[no])); if (!p || saving) return; saving = true;
       try { await X.fillPending(+v); } finally { saving = false; }
@@ -510,7 +541,7 @@ window.LekkaNew = (X) => {
   };
   document.addEventListener('click', async (ev) => {
     if (ev.target.id === 'sheet') return closeSheet();
-    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n] || (X.VIEW && ['pay', 'fill', 'tick', 'save', 'savemoney'].includes(b.dataset.n))) return;
+    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n] || (X.VIEW && ['pay', 'fill', 'tick', 'save', 'savemoney', 'billtrip'].includes(b.dataset.n))) return;
     try { await ACT[b.dataset.n](b.dataset.v, b); } catch (e) { note('Could not save: ' + (e.message || 'try again')); }
   });
   document.addEventListener('input', (ev) => {

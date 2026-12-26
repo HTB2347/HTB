@@ -148,3 +148,5 @@ button.sm::after,.btn.sm::after,.pye button::after,td button::after{content:"";p
 .csubs{flex:1 0 100%;min-width:0;max-width:100%;box-sizing:border-box;margin-top:8px;padding:4px 12px;background:var(--s2);border-radius:10px;font-size:14px}.csubs>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:4px 0}.csubs span+span{white-space:nowrap;font-variant-numeric:tabular-nums}
 h3>span{float:right;font-variant-numeric:tabular-nums}
 .proft{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px;margin-bottom:12px}.proft p{margin:2px 0 0}.linkbtn{background:none;color:var(--g);padding:0 2px;text-decoration:underline;text-underline-offset:3px;font-size:15px}
+.mktrip{width:100%;margin-top:12px}.mkor{margin:12px 0 0}
+.frombill{background:var(--waitbg);border-radius:14px;padding:12px 14px;margin:0 0 12px}

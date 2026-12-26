@@ -294,7 +294,7 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .sbdiff td{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .btn.sbopen{display:inline-flex;align-items:center;text-decoration:none;color:var(--g);background:var(--g2)}
 /* View-only account (js/app.js, VIEW): nothing that enters or changes an entry. Rows stay readable, they only stop opening the form. */
-.viewonly .addtab,.viewonly :is([data-act=fill],[data-act=editload],[data-act=newbill],[data-act=editbill],[data-act=lumpbill],[data-act=tripbill],[data-act=foedit],[data-act=nmedit],[data-act=bredit],[data-act=payedit],[data-act=gdadd],[data-act=gdnew],[data-act=gdedit],[data-act=sbattach],[data-act=sbignore],[data-act=sbok]):not(.rowbtn,.ln),.viewonly :is([data-n=pay],[data-n=fill],[data-n=tick]:not(.on),input[id^=pv],select[id^=sbsel]){display:none!important}
+.viewonly .addtab,.viewonly :is([data-act=fill],[data-act=editload],[data-act=newbill],[data-act=editbill],[data-act=lumpbill],[data-act=tripbill],[data-act=foedit],[data-act=nmedit],[data-act=bredit],[data-act=payedit],[data-act=gdadd],[data-act=gdnew],[data-act=gdedit],[data-act=sbattach],[data-act=sbignore],[data-act=sbok]):not(.rowbtn,.ln),.viewonly .mkor,.viewonly :is([data-n=billtrip],[data-n=pay],[data-n=fill],[data-n=tick]:not(.on),input[id^=pv],select[id^=sbsel]){display:none!important}
 .viewonly :is(.rowbtn,.ln):is([data-act=editbill],[data-act=payedit],[data-act=gdedit],[data-act=foedit]),.viewonly [data-n=tick]{pointer-events:none}
 .viewonly .rowbtn[data-act=foedit] .sm{display:none}
 .viewonly label:has(>.billup){display:none!important}
