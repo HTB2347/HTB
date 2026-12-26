@@ -7,15 +7,6 @@ const PM = (() => {
   const nice = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
   // One name simply longer than the other ("Alcowave" and "ALCOWAVE ETHANOL"), or spelt the same.
   const exact = (a, b) => { const [p, q] = [core(a), core(b)].sort((x, y) => x.length - y.length); return !!p && (p === q || (p.length >= 5 && q.startsWith(p))); };
-  // Last letter of a GST number is worked out from the other 14, so a wrongly typed one is caught.
-  function gstBad(g) {
-    const t = String(g || '').toUpperCase().replace(/\s/g, ''), A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    if (/^[A-Z]{5}\d{4}[A-Z]$/.test(t)) return 'This is a PAN, not a GST number';
-    if (t.length !== 15) return `A GST number has 15 letters and numbers, this has ${t.length}`;
-    if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(t)) return 'This GST number is not in the right form';
-    let s = 0; for (let i = 0; i < 14; i++) { const v = A.indexOf(t[i]) * (i % 2 ? 2 : 1); s += Math.floor(v / 36) + (v % 36); }
-    return A[(36 - (s % 36)) % 36] === t[14] ? '' : 'One letter or number in this GST number is wrong';
-  }
   // Every party of the Bills app once: the saved ones, and those on our own bills (billed: true).
   function billParties(raw, bills) {
     const m = new Map();
@@ -30,13 +21,6 @@ const PM = (() => {
   function fresh(parties, names, learned) {
     const own = new Set(names.filter((x) => parties.some((p) => exact(p.n, x))));
     return parties.filter((p) => !learned.has(p.k) && !names.some((x) => exact(p.n, x) || (!own.has(x) && HTC.sameName(p.n, x))));
-  }
-  // What is still to be filled for a party on our bills. X = what was typed in Lekka for it.
-  function missing(p, X = {}) {
-    const g = X.g || p.g, a = X.a || p.a, out = [];
-    if (!X.nogst) { if (!g) out.push('GST number'); else if (gstBad(g)) out.push('right GST number'); }
-    if (!a) out.push('town');
-    return out;
   }
   // One buyer written in two ways: trips through the same broker whose bills name the same buyer and town.
   // Bills on a trip with several buyers do not tell which line is whose, so they are left out.
@@ -69,5 +53,5 @@ const PM = (() => {
     if (x.acc !== t.acc || !isVariant(x, t.from, secOf)) return x;
     const [, to] = HTC.splitDet(x.detail); return { ...x, detail: t.keep.name + (to && !t.from.direct ? ' – ' + to : '') };
   }
-  return { slug, nice, exact, gstBad, billParties, fresh, missing, twins, joinLine };
+  return { slug, nice, exact, billParties, fresh, twins, joinLine };
 })();
