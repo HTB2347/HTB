@@ -123,7 +123,7 @@ let db = api.db, tab = 'pending', busy = false, openParty = null;
 // View only: for an account the database lets read but not write (see backend.js). It sees, searches and downloads everything.
 // The buttons that enter or change something are hidden in style.css (html.viewonly) and stopped here; the database refuses the save too.
 const VIEW = !!api.viewOnly;
-const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno']);
+const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'adjedit', 'adjsave', 'adjrm', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno']);
 if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.hash) history.replaceState(history.state, '', '#parties'); } // opens on the ledgers
 // Page opens: counted for every account in the background, not shown (Saketh, 25 Dec 2026).
 let lastPage = '';
@@ -976,7 +976,7 @@ function partiesShown(LG, folio) {
 
 /* ---------- Folio numbers: the page of each party in the paper ledger book ---------- */
 // A party with entries but no folio is a pending task on Home. A saved folio is changed on the party's own page.
-let FO = null; // the party being edited: { acc, val }, with br: true when it is the broker's brokerage, nm: true when it is the party's name, and not the folio
+let FO = null; // the party being edited: { acc, val }, with br: true when it is the broker's brokerage, nm: true when it is the party's name, adj: true when it is the balance (see adjForm), and not the folio
 const folioDocs = (acc) => Object.entries(D.accounts).filter(([, a]) => a.name === acc);
 const folioOf = (acc) => folioDocs(acc).map(([, a]) => String(a.folio ?? '').trim()).find(Boolean) || '';
 const noFolio = () => Object.keys(HTC.ledgers(D)).filter((acc) => acc && !folioOf(acc)).sort((a, b) => a.localeCompare(b));
@@ -1042,6 +1042,61 @@ async function saveName() {
     FO = null; render(); toast('Name changed to ' + name);
     await addLog(name, 'Party name', acc, name);
   } finally { if (FO) FO.saving = false; }
+}
+// Adjust balance: he types the balance of his paper ledger, and the difference goes into the party's ledger as one entry (HTC.isAdjust).
+// It corrects the balance that is on the screen: of one firm when a firm is chosen at the top, of one party behind a broker when its name is tapped.
+function adjNow() {
+  const { acc } = FO, all = (HTC.ledgers(D)[acc] || { rows: [] }).rows, broker = ST.isBroker(acc, D), keys = broker ? [...new Set(all.map((e) => ST.secKey(acc, D, e)))] : [];
+  const key = !broker ? '' : keys.length === 1 ? keys[0] : psub, rows = all.filter((e) => !key || ST.secKey(acc, D, e) === key), sum = (f) => HTC.r2(rows.reduce((t, e) => t + (!f || e.firm === f ? e.karchu - e.jama : 0), 0));
+  const has = (f) => rows.some((e) => e.firm === f), both = !HTC.oneFirm && !pfirm && has('A') && has('H');
+  const firm = HTC.oneFirm ? '' : pfirm || (both ? FO.firm || (Math.abs(sum('A')) < 0.5 && Math.abs(sum('H')) > 0.5 ? 'H' : 'A') : has('H') ? 'H' : 'A');
+  const now = sum(pfirm), blank = !/\d/.test(FO.val), right = (FO.side === 'Cr' ? -1 : 1) * Math.abs(amtIn(FO.val));
+  return { acc, key, many: keys.length > 1, both, firm, now, blank, right, diff: blank ? 0 : HTC.r2(right - now) };
+}
+function adjLive() {
+  const a = adjNow(); if (a.blank) return `<span class="muted">Balance in the app: ${balTxt(a.now)}</span>`;
+  if (Math.abs(a.diff) < 0.5) return '<b class="bdr">✓ Same as the app. Nothing to adjust.</b>';
+  return `Adds <b>${inr(Math.abs(a.diff))} ${a.diff > 0 ? 'karchu' : 'jama'}</b>${a.firm ? ` in ${PFIRM[a.firm]}` : ''}.<br>Balance now: ${balTxt(a.now)}<br><b>Balance after this: ${balTxt(a.right)}</b>`;
+}
+function adjForm() {
+  const a = adjNow(), seg = (act, cur, list) => `<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 8px">${list.map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" data-act="${act}" data-v="${k}">${t}</button>`).join('')}</div>`;
+  return `<label for="adjamt">Balance in your paper ledger ₹${a.key ? ` – ${esc(a.key)}` : ''}${pfirm ? ` – ${FSHORT[pfirm]} only` : ''}</label><input id="adjamt" data-fo="1" inputmode="decimal" value="${esc(FO.val)}" placeholder="0 if settled" autocomplete="off" enterkeyhint="done" style="margin-bottom:8px">
+   ${seg('adjside', FO.side, [['Dr', 'They owe us'], ['Cr', 'We owe them']])}${a.many && !a.key ? '<p class="muted" style="margin:0 0 8px">This is the whole account. To correct one party, tap its name below first.</p>' : ''}
+   ${a.both ? `<label>Put the difference in</label>${seg('adjfirm', a.firm, [['A', PFIRM.A], ['H', PFIRM.H]])}` : ''}
+   <label for="adjdate">Date</label><input type="date" id="adjdate" data-adj="date" value="${esc(toIso(FO.date))}">
+   <label for="adjnote">Reason (only in the app, not in the PDF)</label><input id="adjnote" data-adj="note" value="${esc(FO.note)}" autocomplete="off">
+   <p id="adjlive" role="status" style="margin:12px 0">${adjLive()}</p>
+   <div class="row"><button data-act="adjsave">Save adjustment</button><button class="ghost" data-act="focancel">Cancel</button></div>`;
+}
+async function saveAdjust() {
+  if (!FO || !FO.adj || FO.saving) return;
+  const a = adjNow(), { date } = FO, note = FO.note.trim();
+  if (a.blank) return toast('Type the balance in your paper ledger');
+  if (!date) return toast('Choose the date');
+  if (Math.abs(a.diff) < 0.5) return toast('Same as the app. Nothing to adjust.');
+  // The name as it is written in the trips or payments; "Other entries" is what has no party.
+  const section = !a.key || a.key === ST.secOf('') ? '' : [...detNames(a.acc), ...Object.values(D.money).concat(Object.values(D.goods)).filter((x) => x.acc === a.acc && x.section).map((x) => x.section)].find((p) => ST.secKey(a.acc, D, { section: p }) === a.key) || a.key;
+  FO.saving = true;
+  try {
+    const seq = Math.max(0, ...Object.values(D.money).map((m) => n(m.seq))) + 1, id = 'm' + String(seq).padStart(3, '0') + uid();
+    const doc = { date, type: 'Adjusted', part: 'Adjustment', side: a.diff > 0 ? 'K' : 'J', acc: a.acc, amount: Math.abs(a.diff), note, seq, ...(section ? { section } : {}), ...(a.firm ? { firm: a.firm } : {}) };
+    D.money[id] = doc; await db.doc('money/' + id).set(doc);
+    await addLog(a.acc + (section ? ' – ' + section : ''), `Balance adjusted, ${inr(doc.amount)} ${doc.side === 'K' ? 'karchu' : 'jama'}${a.firm ? ' – ' + PFIRM[a.firm] : ''}${note ? ' – ' + note : ''} (${date})`, balTxt(a.now), balTxt(a.right), 'money/' + id);
+    FO = null; render(); toast('Balance adjusted');
+  } finally { if (FO) FO.saving = false; }
+}
+function showAdjust(id) {
+  const m = D.money[id]; if (!m) return;
+  showCard('Adjustment', inr(m.amount), m.acc + (m.section ? ' – ' + m.section : ''), [['Date', m.date], ['Type', 'Adjustment (' + (m.side === 'J' ? 'Jama' : 'Karchu') + ')'], ['Firm', HTC.oneFirm ? '' : FNAME[HTC.firmOf(m.date, m.firm)]], ['Reason', m.note]],
+    '<p class="muted" style="margin:12px 0 0">Only the ledger balance changes. It is not bank or cash, and not in the day book.</p>',
+    [`<button class="ghost" data-act="adjrm" data-id="${esc(id)}">Remove adjustment</button>`, `data-act="logparty" data-a="${esc(m.acc)}">Open ledger ›`]);
+}
+// Nothing can be deleted in the database: it stays there marked removed, and is left out when the books are read.
+async function removeAdjust(id) {
+  const m = D.money[id]; if (!m) return;
+  await db.doc('money/' + id).set({ ...m, removed: true, removedOn: TODAY }); delete D.money[id];
+  document.querySelector('.loadview')?.remove(); render(); toast('Adjustment removed');
+  await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `Adjustment removed (${m.date})`, `${inr(m.amount)} ${m.side === 'J' ? 'jama' : 'karchu'}`, 'Removed');
 }
 function folioPendingHtml(list) {
   if (!list.length) return '';
@@ -1309,7 +1364,7 @@ function showCard(label, title, sub, rows, extra, buttons) {
   document.body.appendChild(el); el.scrollTop = 0; el.querySelector('button').focus();
 }
 function showPay(id) {
-  const m = D.money[id]; if (!m) return; const sp = splitParts(m), cat = catOf(m);
+  const m = D.money[id]; if (!m) return; if (HTC.isAdjust(m)) return showAdjust(id); const sp = splitParts(m), cat = catOf(m);
   showCard('Payment', inr(sp.length > 1 ? sp.reduce((t, x) => t + n(x.amount), 0) : m.amount), m.acc + (m.section ? ' – ' + m.section : ''), [
     ['Date', m.date], ['Type', m.type === 'Paid' ? 'Paid (Karchu)' : m.type === 'Received' ? 'Received (Jama)' : m.type], sp.length > 1 ? ['Split', splitText(sp)] : [cat === 'pay' ? 'Bank or cash' : 'Category', cat === 'pay' ? PMODE[modeOf(m)] : PCAT[cat]],
     ['Firm', HTC.oneFirm || m.type === 'OD withdrawn' ? '' : FNAME[HTC.firmOf(m.date, m.firm)]], ['Note', m.note && m.note !== m.part ? m.note : '']], sp.length > 1 ? sp.map((x) => { const k = Object.keys(D.money).find((y) => D.money[y] === x); return `<button class="ghost wide" style="margin-top:8px" data-act="payedit" data-id="${esc(k)}">✎ Edit the ${inr(x.amount)} part</button>`; }).join('') : '',
@@ -1499,7 +1554,7 @@ function render() {
   if (!db) return;
   if (loaded.size < 6) { $('#view').innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>'; return; }
   fillLists(); HTC.useGodown(D.loads, GD);
-  if (FO && (FO.br || FO.nm || tab !== 'pending') && !(tab === 'parties' && openParty === FO.acc)) FO = null;
+  if (FO && (FO.br || FO.nm || FO.adj || tab !== 'pending') && !(tab === 'parties' && openParty === FO.acc)) FO = null;
   if (tab !== 'godown') GF = null;
   if (tab !== 'pending') { PF = null; TW = ''; }
   if (tab !== 'add' && !(tab === 'bills' && B) && !FO && !GF && !PF) busy = false;
@@ -1518,11 +1573,12 @@ function setPath(obj, path, v) { const p = path.split('.'); let o = obj; for (le
 document.addEventListener('input', (ev) => {
   const t = ev.target;
   if (t.tagName === 'INPUT' && (t.dataset.f === 'lorry' || t.dataset.b === 'vehicle') && t.value !== t.value.toUpperCase()) { const p = t.selectionStart; t.value = t.value.toUpperCase(); try { t.setSelectionRange(p, p); } catch (e) {} }
-  if (t.id === 'pe-amt' || /^(amount|split_)/.test(t.dataset.m || '')) amtType(t);
+  if (t.id === 'pe-amt' || t.id === 'adjamt' || /^(amount|split_)/.test(t.dataset.m || '')) amtType(t);
   if (t.dataset.f && F) setPath(F, t.dataset.f, t.type === 'date' ? fromIso(t.value) : t.value);
   else if (t.dataset.m && M) { M[t.dataset.m] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#mreview'); if (rv) rv.innerHTML = ''; if ($('#msplit')) $('#msplit').innerHTML = splitLeftHtml(); } // changed after checking: check again, so the balance shown is never old
   else if (t.dataset.g && GF) { GF[t.dataset.g] = t.type === 'date' ? fromIso(t.value) : t.value; const rv = $('#gdreview'); if (rv) rv.innerHTML = ''; }
-  else if (t.dataset.fo && FO) FO.val = t.value;
+  else if (t.dataset.fo && FO) { FO.val = t.value; if (FO.adj && $('#adjlive')) $('#adjlive').innerHTML = adjLive(); }
+  else if (t.dataset.adj && FO) FO[t.dataset.adj] = t.type === 'date' ? fromIso(t.value) : t.value;
   else if (t.dataset.pf && PF) PF[t.dataset.pf] = t.value;
   else if (t.dataset.nb && NB) NB[t.dataset.nb] = t.value;
   else if (t.dataset.b && B) B[t.dataset.b] = t.type === 'date' ? fromIso(t.value) : t.value;
@@ -1610,6 +1666,12 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'brsave') await saveBrokerage();
     else if (a === 'nmedit') { FO = { acc: b.dataset.a, val: b.dataset.a, nm: true }; busy = true; render(); $('#nminp').focus(); }
     else if (a === 'nmsave') { b.disabled = true; try { await saveName(); } finally { b.disabled = false; } }
+    else if (a === 'adjedit') { FO = { acc: b.dataset.a, val: '', adj: true, side: '', firm: '', date: TODAY, note: '' }; FO.side = adjNow().now < -0.5 ? 'Cr' : 'Dr'; busy = true; render(); $('#adjamt').focus(); }
+    else if (a === 'adjside') { FO.side = b.dataset.v; render(); }
+    else if (a === 'adjfirm') { FO.firm = b.dataset.v; render(); }
+    else if (a === 'adjsave') { b.disabled = true; try { await saveAdjust(); } finally { b.disabled = false; } }
+    else if (a === 'adjopen') showAdjust(b.dataset.id);
+    else if (a === 'adjrm') { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; b.classList.replace('ghost', 'warn'); } else { b.disabled = true; await removeAdjust(b.dataset.id); } }
     else if (a === 'focancel') { FO = null; render(); }
     else if (a === 'fosave') await saveFolio();
     else if (a === 'pfedit') { const p = ANP.find((x) => x.k === b.dataset.k), X = BP.x[b.dataset.k] || {}; if (!p) return; PF = { k: p.k, a: X.a || p.a }; busy = true; render(); $('[data-pf]')?.focus(); }
@@ -1644,7 +1706,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'sbignore') { const w = SB.waiting[+b.dataset.i]; if (!w) return; SB.waiting = SB.waiting.filter((x) => x !== w); SB.ignored = (SB.ignored || []).concat(w.fid); await saveSB(); toast('Bill ' + w.no + ' ignored'); render(); }
   } catch (e) { toast('Could not save: ' + (e.message || 'try again')); b.disabled = false; }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp', 'brinp', 'nminp', 'pfa'].includes(ev.target.id)) { ev.preventDefault(); $({ brinp: '[data-act=brsave]', nminp: '[data-act=nmsave]', pfa: '[data-act=pfsave]' }[ev.target.id] || '[data-act=fosave]').click(); } });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ['foinp', 'brinp', 'nminp', 'adjamt', 'pfa'].includes(ev.target.id)) { ev.preventDefault(); $({ brinp: '[data-act=brsave]', nminp: '[data-act=nmsave]', adjamt: '[data-act=adjsave]', pfa: '[data-act=pfsave]' }[ev.target.id] || '[data-act=fosave]').click(); } });
 let swY = null;
 document.addEventListener('touchstart', (e) => { const lv = e.target.closest && e.target.closest('.loadview'); swY = lv && lv.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener('touchend', (e) => { if (swY == null) return; const dy = e.changedTouches[0].clientY - swY; swY = null; if (dy > 90) document.querySelector('.loadview')?.remove(); }, { passive: true });
@@ -1659,7 +1721,7 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 UI = window.LekkaNew({
   api, db, VIEW, STARTED, plural, D, $, esc, inr, num, toIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
   addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
-  firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm,
+  firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm, adjForm,
   cleanLoad, saveLoad, deleteTrip, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },
   oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, twins, twinsHtml, toFill, toFillHtml, newFromBills, viewBillTotals, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
