@@ -342,13 +342,28 @@ window.LekkaNew = (X) => {
       <button type="button" class="go" data-n="savemoney">Save payment</button><p class="muted hint" id="mfirm">${savingIn()}</p><button type="button" class="ghost wide" data-n="mmore">${moneyMore ? 'Hide options' : 'More options'}</button><div id="mreview" hidden></div>`;
     return split(form, `<h3>Latest payments<a href="#allpay">See all</a></h3><div class="lines">${latest.map(payLine).join('') || '<p class="muted">No payments yet.</p>'}</div>`);
   }
-  async function savePayment() {
+  // Save payment opens this page first: everything that will be written, to read once. Nothing is saved until Confirm.
+  function checkPayment() {
     if (saving) return; const M = X.M, w = X.moneyWho();
     if (M.kind !== 'OD withdrawn' && !w.acc) return note('Choose the party');
     if (M.broker && !w.section) return note('Choose the party behind ' + M.broker);
     if (!(X.amtIn(M.amount) > 0)) return note('Type the amount');
     if (!X.noWay() && !M.mode) return note('Bank or cash?');
-    const had = new Set(Object.keys(D.money)); saving = true;
+    const amt = X.amtIn(M.amount), parts = !X.noWay() && M.mode === 'split' ? X.splitIn().filter(([, v]) => v) : [];
+    if (M.mode === 'split' && !X.noWay() && HTC.r2(parts.reduce((t, [, v]) => t + v, 0)) !== HTC.r2(amt)) return note('Cash, bank and transfer must add up to ' + inr(amt));
+    const od = M.kind === 'OD withdrawn', row = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`, rs = (v) => '₹' + X.amtFmt(v);
+    const way = parts.length ? parts.map(([k, v]) => `${X.wayName(k)} ${rs(v)}`).join('<br>') : X.noWay() ? '' : X.wayName(M.mode);
+    const e = document.createElement('div'); e.id = 'sheet'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-label', 'Check this payment');
+    e.innerHTML = `<div class="box check" tabindex="-1"><div class="shead"><b>Check this payment</b><button type="button" class="ghost" data-n="shclose">Close</button></div>
+      <div class="cbody"><p class="camt ${X.MTYPES[M.kind][0] === 'Received' ? 'bdr' : 'bcr'}">${rs(amt)}</p><p class="amtwords">${X.amtWords(amt)}</p>
+      <dl>${row('Type', M.kind === 'Received' ? 'Received (jama)' : M.kind === 'Paid' ? 'Paid (karchu)' : esc(M.kind))}${od ? '' : row('Party', esc(w.section || w.acc))}${w.section ? row('Broker', esc(w.acc)) : ''}${way ? row(parts.length > 1 ? 'Split' : 'Bank or cash', way) : ''}${row('Date', esc(`${M.date}, ${new Date(X.toIso(M.date) + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long' })}`))}${HTC.oneFirm || od ? '' : row('For', X.moneyFirm() === 'A' ? 'Anjana' : 'Old Hanuman dues')}${M.note.trim() ? row('Note', esc(M.note.trim())) : ''}</dl>${moneyLive()}</div>
+      <button type="button" class="go" data-n="confirmpay">Confirm and save</button><button type="button" class="alt wide" data-n="shclose">Go back and change</button></div>`;
+    $('#note').hidden = true; closeSheet(); sheet = { check: true }; // an old message would cover the Confirm button
+    document.body.appendChild(e); $('.box', e).focus(); // not on Confirm, so a long press of Enter cannot save by itself
+  }
+  async function savePayment() {
+    if (saving || !(sheet && sheet.check)) return; const M = X.M, w = X.moneyWho();
+    closeSheet(); const had = new Set(Object.keys(D.money)); saving = true;
     try {
       await X.saveMoney(true);
       const ids = Object.keys(D.money).filter((k) => !had.has(k)); if (!ids.length) return; // saveMoney has said why
@@ -549,7 +564,7 @@ window.LekkaNew = (X) => {
     },
     side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { logRows = 1e6; redraw(); },
     pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.pfirm) X.M.firm = X.pfirm; if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
-    kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: savePayment,
+    kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: checkPayment, confirmpay: savePayment,
     payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
     payees() { openSheet({ title: 'Payment for', items: payees(), fresh: 'New party', pick: (v, fresh) => ACT.payee(fresh ? JSON.stringify(['', X.canonAcc(v)]) : v) }); },
     async tick(key, b) { const was = ticks[key], on = was === b.dataset.s; ticks[key] = on ? '' : b.dataset.s; redraw(); await X.db.doc('meta/daybook').merge({ ticks: { [key]: ticks[key] } }); },
@@ -557,7 +572,7 @@ window.LekkaNew = (X) => {
   };
   document.addEventListener('click', async (ev) => {
     if (ev.target.id === 'sheet') return closeSheet();
-    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n] || (X.VIEW && ['pay', 'fill', 'tick', 'save', 'savemoney', 'billtrip'].includes(b.dataset.n))) return;
+    const b = ev.target.closest('[data-n]'); if (!b || !ACT[b.dataset.n] || (X.VIEW && ['pay', 'fill', 'tick', 'save', 'savemoney', 'confirmpay', 'billtrip'].includes(b.dataset.n))) return;
     try { await ACT[b.dataset.n](b.dataset.v, b); } catch (e) { note('Could not save: ' + (e.message || 'try again')); }
   });
   document.addEventListener('input', (ev) => {
