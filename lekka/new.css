@@ -30,6 +30,7 @@ input::placeholder{color:var(--mute);opacity:1;font-size:16px}
 input.search{background:var(--bg);border-color:light-dark(#cdbfbd,#54403f)}
 input.pickbox{cursor:pointer;padding-right:40px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%239a7f7d' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center}
 input.money{font-size:28px;font-weight:700;min-height:62px}
+.amtwords{margin:8px 0 0;font-size:16px;font-weight:600;color:var(--mute)}.amtwords:empty{display:none}
 /* chips */
 .chips2{display:flex;flex-wrap:wrap;gap:8px}
 .chips2 button,.big2 button{background:var(--bg);color:var(--ink);border:1.5px solid light-dark(#d9cdcb,#4a3a3a);min-height:48px!important;padding:6px 14px;text-align:left}
