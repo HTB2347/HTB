@@ -97,12 +97,26 @@ window.LekkaNew = (X) => {
     const e = X.EN; if (!e || !e.gd) return; X.EN = null; newSlip(); SL.item = e.item; U.more = true;
     if (e.side === 'jama') { SL.sales = []; SL.purchases = [{ ...blankBuy(), gd: true }]; U.typed['purchases.0'] = true; } else SL.sales[0].gd = true;
   }
-  const fillRates = () => { for (const side of ['sales', 'purchases']) SL[side].forEach((x, i) => { const k = side + '.' + i, r = x.acc ? (side === 'sales' ? saleRate : buyRate)(x, SL.item) : 0; if (r && (x.rate === '' || U.auto[k] === String(x.rate))) { x.rate = String(r); U.auto[k] = String(r); } else if (!r && U.auto[k] && U.auto[k] === String(x.rate)) { x.rate = ''; delete U.auto[k]; } }); };
+  // The first jama rate he typed himself (not one filled in by the app). The jamas after it take the same rate until he types another.
+  const typedBuy = () => SL.purchases.findIndex((x, i) => String(x.rate).trim() && U.auto['purchases.' + i] !== String(x.rate));
+  const fillRates = () => { const first = typedBuy(); for (const side of ['sales', 'purchases']) SL[side].forEach((x, i) => { const k = side + '.' + i, r = !x.acc ? 0 : side === 'sales' ? saleRate(x, SL.item) : first >= 0 && i > first ? SL.purchases[first].rate : buyRate(x, SL.item); if (r && (x.rate === '' || U.auto[k] === String(x.rate))) { x.rate = String(r); U.auto[k] = String(r); } else if (!r && U.auto[k] && U.auto[k] === String(x.rate)) { x.rate = ''; delete U.auto[k]; } }); };
+  // A jama rate is being typed: the jamas below it change with it, without redrawing the box he is typing in.
+  function carryRate(i) {
+    delete U.auto['purchases.' + i]; const first = typedBuy(); if (first < 0) return;
+    SL.purchases.forEach((x, j) => { const k = 'purchases.' + j; if (j <= first || j === i || !x.acc || (x.rate !== '' && U.auto[k] !== String(x.rate))) return; x.rate = U.auto[k] = String(SL.purchases[first].rate); const box = $(`#purchases${j}rate`); if (box) box.value = x.rate; });
+  }
+  // A jama is taken off: the ones after it move up. If its rate was the one carried, the next jama keeps that rate as the first.
+  function dropBuy(i) {
+    const first = typedBuy(), rate = String((SL.purchases[i] || {}).rate), auto = {};
+    for (const [k, v] of Object.entries(U.auto)) { const [side, j] = k.split('.'); if (side !== 'purchases' || +j < i) auto[k] = v; else if (+j > i) auto[`purchases.${j - 1}`] = v; }
+    SL.purchases.splice(i, 1); U.auto = auto;
+    if (first === i && auto['purchases.' + i] === rate) delete auto['purchases.' + i];
+  }
   const nums = (side, x, i) => {
     const p = `${side}.${i}`, last = x.acc ? (side === 'sales' ? saleRate : buyRate)(x, SL.item) : 0;
     const kg = `<div><label for="${side}${i}kg">Weight, kg</label><input id="${side}${i}kg" inputmode="decimal" autocomplete="off" data-f="${p}.kg" value="${esc(x.kg)}" placeholder="Blank if not known"></div>`;
     const rate = `<div><label for="${side}${i}rate">Rate ₹/q${last ? `, last ₹${num(last)}` : ''}</label><input id="${side}${i}rate" inputmode="decimal" autocomplete="off" data-f="${p}.rate" value="${esc(x.rate)}"></div>`;
-    return `<div class="g2">${side === 'sales' ? kg + rate : rate + kg}</div>`;
+    return `<div class="g2">${kg + rate}</div>`;
   };
   const extras = (side, x, i) => (!U.more ? '' : `<div class="extra"><div class="chips2">${chip('gd', `${side}.${i}`, side === 'sales' ? 'From our godown' : 'Unloaded at our godown', x.gd)}</div>
     <div class="g2">${x.gd ? `<div><label>Bags</label><input inputmode="numeric" data-f="${side}.${i}.bags" value="${esc(x.bags || '')}"></div>` : ''}<div><label>Extra amount ₹</label><input inputmode="decimal" data-f="${side}.${i}.extra" value="${esc(x.extra || '')}" placeholder="on top of the bill"></div>
@@ -150,9 +164,11 @@ window.LekkaNew = (X) => {
     const fresh = [...new Set(c.sales.concat(c.purchases).map((x) => x.acc))].filter((a) => !known.has(X.accKey(a)));
     const waitS = c.sales.some((x) => !x.kg), waitP = c.purchases.some((x) => !x.kg), direct = !c.sales.concat(c.purchases).some((x) => x.gd);
     const small = c.sales.concat(c.purchases).find((x) => x.kg && x.kg < 200);
+    const weight = (kg, wait) => (kg ? num(kg) + ' kg' : '') + (wait ? ' <small>weight to come</small>' : '');
     const row = (a, b, cls = '') => `<div><span>${a}</span><b class="${cls}">${b}</b></div>`;
     const book = !wide.matches ? '' : `<div class="dspage mini">${c.sales.map((x) => { const [party, to] = X.saleDet(x); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Karchu', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('')}${c.purchases.map((x) => { const [party, to] = HTC.splitDet(x.detail); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Jama', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('') || (c.sales.length ? '' : '<div class="dse"><span class="dsm muted">Fills in as you type.</span></div>')}</div>`;
-    return `${book}<div class="sum">${row('Sale', c.sales.length ? inr(k.sv) + (waitS ? ' <small>weight to come</small>' : '') : '–')}${row('Purchase', c.purchases.length ? inr(k.pv) + (waitP ? ' <small>weight to come</small>' : '') : '–')}
+    return `${book}<div class="sum">${c.sales.length ? row('Total karchu weight', weight(k.sk, waitS)) : ''}${c.purchases.length ? row('Total jama weight', weight(k.pk, waitP)) : ''}
+      ${row('Sale', c.sales.length ? inr(k.sv) : '–')}${row('Purchase', c.purchases.length ? inr(k.pv) : '–')}
       ${direct && k.sk && k.pk && !waitS && !waitP && k.gap ? row('Weight difference', `${k.gap > 0 ? '+' : '−'}${num(Math.abs(k.gap))} kg`, Math.abs(k.gap) > 300 ? 'bcr' : '') : ''}
       ${c.sales.length && c.purchases.length && !waitS && !waitP ? row('Profit after kirayi and brokerage', inr(k.profit), k.profit < 0 ? 'bcr' : 'bdr') : ''}
       ${HTC.oneFirm ? '' : row('Firm', esc(X.FSHORT[HTC.firmOfLoad(c)]))}</div>
@@ -523,7 +539,7 @@ window.LekkaNew = (X) => {
     lorries() { openSheet({ title: 'Vehicle', hint: 'Number, or its last four digits', items: topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })), fresh: 'New vehicle', pick: (v) => { SL.lorry = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); redraw(); } }); },
     mill(v) { SL.purchases.push(blankBuy(v)); redraw(); $(`#purchases${SL.purchases.length - 1}kg`)?.focus({ preventScroll: true }); },
     mills(at) { openSheet({ title: 'Bought from', items: [...new Set(topMills().concat(X.accNames()))].map((v) => ({ v, t: v, s: X.folioOf(v) ? 'Folio ' + X.folioOf(v) : '' })), fresh: 'New party', pick: (v) => { const acc = X.canonAcc(v); if (at === 'new') ACT.mill(acc); else { SL.purchases[+at].acc = acc; redraw(); } } }); },
-    rmmill(i) { SL.purchases.splice(+i, 1); U.auto = {}; redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); U.auto = {}; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
+    rmmill(i) { dropBuy(+i); redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); for (const k of Object.keys(U.auto)) if (k.startsWith('sales.')) delete U.auto[k]; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
     gd(v) { const [s, i] = v.split('.'), x = SL[s][+i]; if (x.gd) delete x.gd; else x.gd = true; redraw(); }, firm(v) { SL.firm = v; redraw(); }, more() { U.more = !U.more; redraw(); },
     clear() { const keep = JSON.stringify([SL, U]); newSlip(); redraw(); note('Page cleared', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Filled as before.'; }); }, save: saveSlip, billtrip: fromBill,
     async fill(v) {
@@ -546,7 +562,7 @@ window.LekkaNew = (X) => {
   });
   document.addEventListener('input', (ev) => {
     const t = ev.target; if (t.id === 'shq') return sheetList();
-    if (X.F === SL && t.dataset.f) { U.sure = ''; refresh(); }
+    if (X.F === SL && t.dataset.f) { U.sure = ''; const jama = t.dataset.f.match(/^purchases\.(\d+)\.rate$/); if (jama) carryRate(+jama[1]); refresh(); }
     if (t.dataset.m && X.tab === 'payments') { X.busy = true; if ($('#mlive')) $('#mlive').innerHTML = moneyLive(); if ($('#mfirm')) $('#mfirm').textContent = savingIn(); }
   });
   document.addEventListener('change', (ev) => { const t = ev.target; if ((t.dataset.f === 'date' && X.F === SL) || (t.dataset.m === 'date' && X.tab === 'payments')) X.render(); });
