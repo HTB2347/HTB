@@ -789,7 +789,15 @@ function billAskText(a, P) {
     'దయచేసి ఈ పేరు మీద బిల్లులు పంపండి:', 'ANJANA TRADING COMPANY', 'GSTIN: ' + HTC.ANJANA_GSTIN, '', 'ధన్యవాదాలు 🙏'].join('\n');
 }
 const phoneOnly = matchMedia('(max-width:899px)'); // he asked for no WhatsApp buttons on the Mac
-const askBill = (a, P) => (phoneOnly.matches && P.dq > 0.5 && P.da > 0 ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billAskText(a, P))}" aria-label="Ask ${esc(a)} for bills on WhatsApp">Ask on WhatsApp</a>` : '');
+const billsDue = (P) => P.dq > 0.5 && P.da > 0;
+const askBill = (a, P) => (phoneOnly.matches && billsDue(P) ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(billAskText(a, P))}" aria-label="Ask ${esc(a)} for bills on WhatsApp">Ask on WhatsApp</a>` : '');
+// All the mills with bills to come in one message (Saketh, 26 Dec 2026): each mill's weight and value, then the total.
+function askAllText(rows) {
+  const q = (v) => v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' క్వి', sum = (k) => rows.reduce((t, { P }) => t + P[k], 0);
+  return ['నమస్తే అండి,', 'అంజన ట్రేడింగ్ కంపెనీ నుండి.', '', 'ఈ మిల్లుల నుండి కొనుగోలు బిల్లులు ఇంకా రాలేదు:', '', ...rows.map(({ a, P }, i) => `${i + 1}. ${a}: ${q(P.dq)}, ${inr(P.da)}`), '', `మొత్తం: *${q(sum('dq'))}, ${inr(sum('da'))}*`, '',
+    'దయచేసి ఈ పేరు మీద బిల్లులు పంపండి:', 'ANJANA TRADING COMPANY', 'GSTIN: ' + HTC.ANJANA_GSTIN, '', 'ధన్యవాదాలు 🙏'].join('\n');
+}
+const askAll = (rows) => { const L = rows.filter(({ P }) => billsDue(P)); return phoneOnly.matches && L.length > 1 ? `<a class="btn alt askall" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(askAllText(L))}">Ask for all ${L.length} mills' bills on WhatsApp</a>` : ''; };
 function viewBills() {
   if (B) {
     busy = true;
@@ -821,7 +829,7 @@ function viewBills() {
     const nm = rows.filter((r) => r.P.ok).length, todo = rows.filter((r) => !r.P.ok && (r.P.dq > 0 || r.P.da > 0)).length;
     return `${head}<div class="card btot"><div class="b3 head"><span>Anjana${f3 ? ' (filtered)' : ''}</span><span class="n">Qty</span><span class="n">Amount</span></div>${r3('Bought (books)', q1(T.bq), inr(T.ba))}${r3('Bills received', q1(T.gq), inr(T.ga))}${r3('Bills to come', q1(T.dq), inr(T.da), T.dq || T.da ? 'due' : 'okrow')}</div>
      <p class="muted sm" style="margin:-4px 4px 10px">${todo} ${todo === 1 ? 'party' : 'parties'} still to send bills · ${nm} matched. Bill weights are only compared here. They never change the ledger.</p>
-     <input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
+     ${askAll(rows)}<input placeholder="Filter by party or bill no." data-act="plfilter" value="${esc(plfilter)}" style="margin-bottom:8px">
      ${rows.map(({ a, P, g }) => { const acc = D.accounts && Object.values(D.accounts).some((x) => x.name === a), more = P.dq < 0 || P.da < 0;
        const due = !P.buys.length ? '' : P.ok ? '<b class="okc">Matched</b>' : `<b class="${more ? '' : 'cr2'}">${inr(Math.abs(P.da))}${P.da < 0 ? ' more' : ''}</b> · <span class="${more ? 'muted' : 'cr2'}">${q1(Math.abs(P.dq))}${P.dq < 0 ? ' more billed' : more ? '' : ' to come'}</span>`;
        const head = `<b>${esc(a)}${acc ? ' ›' : ''}</b><span class="muted">Bought ${q1(P.bq)} · Billed ${q1(P.gq)}</span><span class="due">${due}</span>`;

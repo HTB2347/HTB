@@ -157,3 +157,4 @@ h3>span{float:right;font-variant-numeric:tabular-nums}
 .bhead .btn.sm{text-decoration:none;display:inline-flex;align-items:center;flex:none}@media(max-width:899px){.bhead{flex-wrap:wrap}.bhead>.bname{flex:1 0 100%}}
 .copy .dspage{margin:0 0 16px;scroll-margin-top:90px}.copy .dspage .tick{margin-bottom:0;border-bottom:0}.copy .cdate{line-height:var(--dl);text-align:center;font-weight:600}.copy .doubt .chips2{margin-top:8px}.copy>.chips2{margin-bottom:16px}
 .cdone{max-width:640px}.cdone .tick{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;background:none;color:var(--ok);border-bottom:1px solid var(--line);border-radius:0;padding:10px 0;text-align:left}.cdone small{color:var(--mute);font-weight:400}
+.askall{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:0 0 12px}
