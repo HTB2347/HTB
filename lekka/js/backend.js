@@ -135,14 +135,23 @@ const photos = {
 // One small document per account, month and device: usage/<yyyy-mm>_<uid>_<device> = { who, month, pages: { parties: 4 } }.
 // The running count is kept on the device and the whole of it is sent, so nothing has to be read first.
 const usage = {
-  count(page) {
+  count(page) { this.add(page, 'lekka-opens-', ''); },
+  // How many times the app was opened each day: usage/<yyyy-mm>_<uid>_<device>_days = { who, month, pages: { 26: 3 } }, by day of the month.
+  // Coming back after a minute away counts as opening it again; a refresh or a quick look at another app does not.
+  opened() {
+    try { if (Date.now() - Number(localStorage.getItem('lekka-seen') || 0) > 60000) this.add(String(new Date().getDate()), 'lekka-days-', '_days'); } catch (e) { /* not counted */ }
+    this.seen();
+  },
+  seen() { try { localStorage.setItem('lekka-seen', Date.now()); } catch (e) { /* not counted */ } },
+  timers: {},
+  add(name, store, end) {
     try {
-      const u = auth.currentUser, d = new Date(), month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, key = 'lekka-opens-' + u.uid;
+      const u = auth.currentUser, d = new Date(), month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, key = store + u.uid;
       let c = JSON.parse(localStorage.getItem(key) || 'null');
       if (!c || c.month !== month) c = { month, dev: (c && c.dev) || Math.random().toString(36).slice(2, 10), pages: {} };
-      c.pages[page] = (c.pages[page] || 0) + 1; localStorage.setItem(key, JSON.stringify(c));
-      clearTimeout(this.t); // quick taps are saved together
-      this.t = setTimeout(() => setDoc(doc(fs, `usage/${month}_${u.uid}_${c.dev}`), { who: u.email, month, pages: c.pages }).catch(() => {}), 1500);
+      c.pages[name] = (c.pages[name] || 0) + 1; localStorage.setItem(key, JSON.stringify(c));
+      clearTimeout(this.timers[store]); // quick taps are saved together
+      this.timers[store] = setTimeout(() => setDoc(doc(fs, `usage/${month}_${u.uid}_${c.dev}${end}`), { who: u.email, month, pages: c.pages }).catch(() => {}), 1500);
     } catch (e) { /* counting must never get in the way of the books */ }
   },
 };
@@ -242,6 +251,8 @@ onAuthStateChanged(auth, async (user) => {
   started = true;
   document.documentElement.classList.remove('locked');
   view.innerHTML = '<div class="card"><p class="muted">Opening your books…</p></div>';
+  usage.opened();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') usage.opened(); else usage.seen(); });
   window.startLekka({
     db, photos, downloads, viewOnly, usage, drive: viewOnly ? null : drive, anjanaBills: viewOnly ? null : anjanaBills, email: user.email,
     online: () => navigator.onLine,
