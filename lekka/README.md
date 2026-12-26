@@ -19,7 +19,7 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Parties of the Bills app:** `js/match.js` compares them with the names in the books. One the books do not have is added to `accounts` (id `bill-<name>`, with `bill`, `address`, `gstin`) and listed under "New from Bills" in Parties until it has an entry. Parties on our own bills with no town wait (GST numbers are not asked for) on Home; what is typed there is kept in `meta/billparties`, and the Bills app is not changed. Two names behind one broker whose bills name the same buyer and town are also asked on Home, and joined in every trip and payment only when he says so.
 
-**Ledger to copy (temporary):** the day's entries party by party in folio order, with the balance before and after, for writing the paper ledger. Ticks are in `meta/daybook` (keys starting with `L`). `js/new.js` says what to delete when it is no longer needed.
+**Ledger to copy (temporary):** the day's entries party by party in folio order, laid out like his paper ledger (date, particulars, one amount column for jama and karchu), with the balance before and after, for writing the paper ledger. Ticks are in `meta/daybook` (keys starting with `L`). `js/new.js` says what to delete when it is no longer needed.
 
 **Split payments:** one amount paid part cash, part bank, part transfer is saved as one `money` entry per part, with the same `split` id. Bank and cash parts count in the totals; the transfer part only moves the party's balance.
 
