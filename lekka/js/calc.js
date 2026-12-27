@@ -140,7 +140,7 @@ const HTC = (() => {
     for (const [id, m] of Object.entries(D.money || {})) {
       if (isAdjust(m)) { const v = n(m.amount), J = m.side === 'J'; E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: 'Adjustment' + (J ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: J ? v : 0, karchu: J ? 0 : v, note: m.note || '', adj: id }); }
       if (m.type !== 'Paid' && m.type !== 'Received') continue;
-      E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.split ? `${m.part.replace(/ \(.*\)$/, '')} (${m.mode === 'bank' ? 'bank' : 'cash'})` : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '' });
+      E.push({ acc: m.acc, firm: firmOf(m.date, m.firm), section: m.section || '', date: m.date, k: dkey(m.date), seq: 1000 + n(m.seq), part: (isOld(m) ? oldName(m) : m.split ? `${m.part.replace(/ \(.*\)$/, '')} (${m.mode === 'bank' ? 'bank' : 'cash'})` : m.part) + (m.type === 'Received' ? ' – Jama' : ' – Karchu'), lorry: '', qty: 0, rate: 0, extra: 0, jama: m.type === 'Received' ? n(m.amount) : 0, karchu: m.type === 'Paid' ? n(m.amount) : 0, note: isOld(m) ? '' : m.note || '', pay: id });
     }
     const by = {};
     for (const e of E) (by[e.acc] = by[e.acc] || []).push(e);
