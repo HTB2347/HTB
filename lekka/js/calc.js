@@ -176,7 +176,7 @@ const HTC = (() => {
         if (!n(x.rate)) P.push({ kind: 'Sale rate pending', load: L.no, field: 'sales.' + i + '.rate', date: L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, ${n(x.kg).toLocaleString('en-IN')} kg` });
       });
       (L.purchases || []).forEach((x, i) => {
-        if (!n(x.kg)) P.push({ kind: 'Purchase weight pending', load: L.no, field: 'purchases.' + i + '.kg', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, bought @ ₹${n(x.rate).toLocaleString('en-IN')}/q` });
+        if (!n(x.kg)) P.push({ kind: 'Purchase weight pending', load: L.no, field: 'purchases.' + i + '.kg', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, bought${x.detail ? ' from ' + x.detail : ''} @ ₹${n(x.rate).toLocaleString('en-IN')}/q` });
         if (!n(x.rate)) P.push({ kind: 'Purchase rate pending', load: L.no, field: 'purchases.' + i + '.rate', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, ${n(x.kg).toLocaleString('en-IN')} kg` });
       });
     }

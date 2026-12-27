@@ -48,14 +48,20 @@ window.LekkaNew = (X) => {
   const age = (i, len) => 1 / (1 + (len - 1 - i) / 12); // a lorry from last week counts more than one from last month
   function ranked(add) { const m = new Map(), Ls = X.loadsSorted(); Ls.forEach((L, i) => add(L, (key, val) => { const e = m.get(key) || { val, s: 0 }; e.s += age(i, Ls.length); m.set(key, e); })); return [...m.values()].sort((a, b) => b.s - a.s).map((e) => e.val); }
   const topBuyers = () => ranked((L, put) => { for (const x of L.sales || []) { const [party, to] = X.saleDet(x); put(x.acc + '|' + (x.detail || ''), { acc: x.acc, party, to, broker: X.brokers().includes(x.acc) }); } });
-  const topMills = () => ranked((L, put) => { for (const x of L.purchases || []) put(x.acc, x.acc); });
+  const isBroker = (acc) => X.brokers().includes(acc);
+  const topMills = () => ranked((L, put) => { for (const x of L.purchases || []) if (!isBroker(x.acc)) put(x.acc, x.acc); });
+  // The same with the broker, for the buttons: [account, mill]. The account is the broker when the rice came through one, and the mill is behind it.
+  const topBuys = () => ranked((L, put) => { for (const x of L.purchases || []) { const v = [x.acc, isBroker(x.acc) ? x.detail || '' : '']; put(v.join('|'), v); } });
+  // Every mill in the books, for the box behind a broker.
+  const millNames = () => [...new Set(topMills().concat(topBuys().map(([, m]) => m), X.accNames().filter((a) => !isBroker(a))))].filter(Boolean);
   const topLorries = () => ranked((L, put) => { if (L.lorry) put(L.lorry, L.lorry); });
   // The rate this buyer or mill had last time for the item. 0 when there was none.
   function lastRate(side, test, item) { const Ls = X.loadsSorted(); for (let i = Ls.length - 1; i >= 0; i--) if (Ls[i].item === item) for (const x of Ls[i][side] || []) if (n(x.rate) && test(x)) return n(x.rate); return 0; }
   // What this buyer took last time, so the item is right before it is tapped.
   function lastItem(x) { const L = X.loadsSorted().reverse().find((T) => (T.sales || []).some((s) => { const [p, t] = X.saleDet(s); return s.acc === x.acc && p === (x.detail || '') && t === (x.to || ''); })); return L && L.item; }
   const saleRate = (x, item) => lastRate('sales', (s) => { const [p, t] = X.saleDet(s); return s.acc === x.acc && (X.brokers().includes(s.acc) ? p === (x.detail || '') : true) && t === (x.to || ''); }, item);
-  const buyRate = (x, item) => lastRate('purchases', (p) => p.acc === x.acc, item);
+  // Through a broker, the rate of that mill; the broker's last rate while the mill is new or not chosen.
+  const buyRate = (x, item) => (x.detail && isBroker(x.acc) && lastRate('purchases', (p) => p.acc === x.acc && p.detail === x.detail, item)) || lastRate('purchases', (p) => p.acc === x.acc, item);
 
   /* ---------- New lorry ---------- */
   let SL = null, U = null, saving = false; // SL = the lorry being written, U = how its form is opened
@@ -134,14 +140,15 @@ window.LekkaNew = (X) => {
   }
   function millHtml(x, i) {
     const isB = X.brokers().includes(x.acc);
-    return `<div class="mill"><div class="mt"><b>${SL.purchases.length > 1 ? `<small>Jama ${i + 1}</small>` : ''}${x.acc ? esc(x.acc) : 'Which mill?'}</b><button type="button" class="link bad" data-n="rmmill" data-v="${i}">Remove</button></div>
+    return `<div class="mill"><div class="mt"><b>${SL.purchases.length > 1 ? `<small>Jama ${i + 1}</small>` : ''}${isB ? `<small>${esc(x.acc)}</small>${esc(x.detail || 'Which mill?')}` : x.acc ? esc(x.acc) : 'Which mill?'}</b><button type="button" class="link bad" data-n="rmmill" data-v="${i}">Remove</button></div>
      ${U.typed['purchases.' + i] && !x.acc ? `<button type="button" class="alt wide" data-n="mills" data-v="${i}">Choose the mill</button>` : ''}
-     ${isB || x.detail ? `<label>Party behind them</label><input list="dets" data-f="purchases.${i}.detail" data-br="${esc(x.acc)}" value="${esc(x.detail)}">` : ''}
-     ${nums('purchases', x, i)}${extras('purchases', x, i)}</div>`;
+     ${isB || x.detail ? `<label>${isB ? 'Mill behind the broker' : 'Party behind them'}</label><input list="${isB ? 'mills' : 'dets'}" data-f="purchases.${i}.detail" data-br="${esc(x.acc)}" value="${esc(x.detail)}">` : ''}
+     ${nums('purchases', x, i)}
+     <button type="button" class="link" data-n="via" data-v="${i}">${isB ? `Through ${esc(x.acc)}, brokerage ₹${HTC.brokRate({ ...x, brok: String(x.brok ?? '').trim() }, X.brokerRates())}/q. Change` : 'Bought through a broker?'}</button>${X.NB && X.NB.on === 'purchases.' + i ? X.newBrokerHtml(X.NB.on) : ''}${extras('purchases', x, i)}</div>`;
   }
   function slipHtml() {
     const used = topLorries(), show = used.slice(0, 5); if (SL.lorry && !show.includes(SL.lorry)) show.unshift(SL.lorry);
-    const mills = topMills().filter((m) => !SL.purchases.some((x) => x.acc === m)).slice(0, 8), usual = [day(), day(1)].includes(SL.date);
+    const mills = topBuys().filter(([a, m]) => !SL.purchases.some((x) => x.acc === a && (!isBroker(a) || x.detail === m))).slice(0, 8), usual = [day(), day(1)].includes(SL.date);
     const form = `${U.bill ? `<p class="frombill">Filled from bill <b>${esc(U.bill.no)}</b>${U.bill.via ? `, through ${esc(U.bill.via)}` : ''}. Check the buyer and add the mill. If the factory weight is still to come, clear the weight.${U.bill.mixed ? ' <b>This bill has two different items, but a trip has one. Check the item.</b>' : ''}</p>` : ''}<p class="muted hint">Same order as your day book. Leave a weight blank if you don’t know it yet. Home will ask for it.</p>
      <div class="chips2">${chip('date', day(), 'Today', SL.date === day())}${chip('date', day(1), 'Yesterday', SL.date === day(1))}${chip('odate', '', usual ? 'Other date' : esc(SL.date), !usual)}</div>${U.date || !usual ? `<input type="date" data-f="date" aria-label="Date" value="${esc(X.toIso(SL.date))}" style="margin-top:8px">` : ''}
      ${SL.sales.map(saleHtml).slice(0, 1).join('')}
@@ -151,7 +158,7 @@ window.LekkaNew = (X) => {
      ${U.more ? `<button type="button" class="link" data-n="addsale">${SL.sales.length ? 'Add another buyer on this lorry' : 'Add a buyer'}</button>` : ''}
      <p class="lb">Vehicle</p><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
      <p class="lb">Jama <small>${SL.purchases.length ? `${SL.purchases.length} on this lorry` : 'bought from. One lorry can have many, tap each mill'}</small></p>${SL.purchases.map(millHtml).join('')}${SL.purchases.length ? '<p class="addj">+ Add another jama</p>' : ''}
-     <div class="chips2">${mills.map((m) => chip('mill', m, esc(m), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
+     <div class="chips2">${mills.map((m) => chip('buy', JSON.stringify(m), m[1] ? `<small>${esc(m[0])}</small>${esc(m[1])}` : esc(m[0]) + (isBroker(m[0]) ? '<small>broker</small>' : ''), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
     const foot = `<div id="live">${liveHtml()}</div><div id="dosave">${saveHtml()}</div>
      <button type="button" class="ghost wide" data-n="more">${U.more ? 'Hide extra, godown, firm and note' : 'Extra amount, godown, firm, note'}</button>
      ${U.more ? `<div class="morebox">${HTC.oneFirm ? '' : `<label>Firm (GST)</label><div class="chips2">${['A', 'H'].map((f) => chip('firm', f, esc(X.FNAME[f]), HTC.firmOfLoad(SL) === f)).join('')}</div>${X.gstWarn(HTC.firmOfLoad(SL), SL.date)}`}<label>Note</label><input data-f="note" value="${esc(SL.note)}"></div>` : ''}
@@ -302,16 +309,19 @@ window.LekkaNew = (X) => {
   const freshMoney = (kind) => { X.M = { ...X.blankMoney(), date: day(), mode: '', kind: kind || 'Received' }; moneyMore = false; };
   let moneyMore = false;
   const moneyName = (m) => m.section || m.acc;
+  // A broker we do not sell through may be paid with no mill chosen (M.whole), for example one amount for many mills.
+  const own = (b) => !Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === b));
   // Everyone a payment can be for: each party, and behind a broker each of the parties the broker sells to.
   function payees() {
     const out = [], B = X.brokers();
     for (const a of X.accNames()) { if (!B.includes(a)) { out.push({ v: JSON.stringify(['', a]), t: a, s: '' }); continue; }
       const names = X.detNames(a, 0); if (Object.values(D.loads).some((L) => (L.sales || []).some((x) => x.acc === a && String(x.detail || '').startsWith(' – ')))) names.push('Direct sales');
+      if (own(a)) out.push({ v: JSON.stringify([a, '']), t: a, s: 'broker, no mill chosen' });
       for (const p of names) out.push({ v: JSON.stringify([a, p]), t: p, s: 'through ' + a }); }
     return out;
   }
   function recentPayees() {
-    const out = []; for (const m of Object.values(D.money).sort((a, b) => (b.type === X.M.kind) - (a.type === X.M.kind) || n(b.seq) - n(a.seq))) { if (m.type === 'OD withdrawn' || HTC.isAdjust(m)) continue; const isB = X.brokers().includes(m.acc), v = JSON.stringify(isB ? [m.acc, m.section || ''] : ['', m.acc]); if (isB && !m.section) continue; if (!out.some((o) => o.v === v)) out.push({ v, t: isB ? m.section : m.acc, s: isB ? m.acc : '' }); if (out.length === 6) break; }
+    const out = []; for (const m of Object.values(D.money).sort((a, b) => (b.type === X.M.kind) - (a.type === X.M.kind) || n(b.seq) - n(a.seq))) { if (m.type === 'OD withdrawn' || HTC.isAdjust(m)) continue; const isB = X.brokers().includes(m.acc), v = JSON.stringify(isB ? [m.acc, m.section || ''] : ['', m.acc]); if (isB && !m.section && !own(m.acc)) continue; if (!out.some((o) => o.v === v)) out.push({ v, t: m.section && isB ? m.section : m.acc, s: isB ? (m.section ? m.acc : 'broker') : '' }); if (out.length === 6) break; }
     return out;
   }
   function payLine([id, m]) {
@@ -327,8 +337,8 @@ window.LekkaNew = (X) => {
   const savingIn = () => (HTC.oneFirm || X.M.kind === 'OD withdrawn' ? '' : `Saving in ${X.moneyFirm() === 'A' ? 'Anjana' : 'old Hanuman dues'}`);
   function moneyHtml() {
     if (!X.M) freshMoney();
-    const M = X.M, plain = ['Received', 'Paid'].includes(M.kind), who = M.broker ? M.party : M.acc, cur = JSON.stringify(M.broker ? [M.broker, M.party] : ['', M.acc]), rec = recentPayees(), od = M.kind === 'OD withdrawn';
-    if (who && !rec.some((r) => r.v === cur)) rec.unshift({ v: cur, t: who, s: M.broker });
+    const M = X.M, plain = ['Received', 'Paid'].includes(M.kind), who = M.broker ? M.party || (M.whole ? M.broker : '') : M.acc, cur = JSON.stringify(M.broker ? [M.broker, M.party] : ['', M.acc]), rec = recentPayees(), od = M.kind === 'OD withdrawn';
+    if (who && !rec.some((r) => r.v === cur)) rec.unshift({ v: cur, t: who, s: M.broker && !M.party ? 'broker' : M.broker });
     const latest = Object.entries(D.money).filter(([, m]) => !HTC.isAdjust(m)).sort((a, b) => HTC.dkey(b[1].date).localeCompare(HTC.dkey(a[1].date)) || n(b[1].seq) - n(a[1].seq)).slice(0, 15);
     const form = `<div class="g2 big2">${chip('kind', 'Received', 'Received<small>jama</small>', M.kind === 'Received')}${chip('kind', 'Paid', 'Paid<small>karchu</small>', M.kind === 'Paid')}</div>
       ${moneyMore || !plain ? `<label>Kind of entry</label><select data-m="kind" aria-label="Kind of entry">${Object.keys(X.MTYPES).map((k) => `<option ${k === M.kind ? 'selected' : ''}>${k}</option>`).join('')}</select>` : ''}
@@ -346,7 +356,7 @@ window.LekkaNew = (X) => {
   function checkPayment() {
     if (saving) return; const M = X.M, w = X.moneyWho();
     if (M.kind !== 'OD withdrawn' && !w.acc) return note('Choose the party');
-    if (M.broker && !w.section) return note('Choose the party behind ' + M.broker);
+    if (M.broker && !w.section && !M.whole) return note('Choose the party behind ' + M.broker);
     if (!(X.amtIn(M.amount) > 0)) return note('Type the amount');
     if (!X.noWay() && !M.mode) return note('Bank or cash?');
     const amt = X.amtIn(M.amount), parts = !X.noWay() && M.mode === 'split' ? X.splitIn().filter(([, v]) => v) : [];
@@ -561,8 +571,8 @@ window.LekkaNew = (X) => {
     for (const i of $$('input[data-f=lorry]')) if (!i.dataset.n && !i.closest('.split')) { i.readOnly = true; i.classList.add('pickbox'); i.dataset.n = 'pickbox'; i.dataset.list = 'lorries'; } }
   function pickbox(inp) {
     const l = inp.dataset.list, br = inp.dataset.br || '', isAcc = l === 'accs', set = (v) => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); if (X.tab === 'add' && X.F === SL) { U.auto = U.auto || {}; X.render(); } };
-    const names = l === 'lorries' ? topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })) : (isAcc ? X.accNames() : X.detNames(br, l === 'tos' ? 1 : 0)).map((v) => ({ v, t: v, s: '' }));
-    openSheet({ title: l === 'lorries' ? 'Vehicle' : l === 'tos' ? 'Delivered to' : isAcc ? 'Party' : 'Party behind the broker', items: (inp.value ? [{ v: '', t: 'Leave it blank', s: '' }] : []).concat(names), fresh: l === 'lorries' ? 'New vehicle' : 'New name', pick: (v) => set(l === 'lorries' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v) });
+    const names = l === 'lorries' ? topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })) : (isAcc ? X.accNames() : l === 'mills' ? millNames() : X.detNames(br, l === 'tos' ? 1 : 0)).map((v) => ({ v, t: v, s: '' }));
+    openSheet({ title: l === 'lorries' ? 'Vehicle' : l === 'tos' ? 'Delivered to' : isAcc ? 'Party' : l === 'mills' ? 'Mill behind the broker' : 'Party behind the broker', items: (inp.value ? [{ v: '', t: 'Leave it blank', s: '' }] : []).concat(names), fresh: l === 'lorries' ? 'New vehicle' : 'New name', pick: (v) => set(l === 'lorries' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v) });
   }
   function searchAll() {
     const LG = HTC.ledgers(D), bal = (b) => (Math.abs(b) > 0.5 ? `${owes(b)} ${inr(Math.abs(b))}` : 'Settled');
@@ -594,9 +604,16 @@ window.LekkaNew = (X) => {
     brk(v) { const [i, b] = v.split('|'), x = SL.sales[+i], had = X.brokers().includes(x.acc); delete x.brok; if (b) { if (!had) x.detail = x.acc; x.acc = b; } else if (had) { x.acc = x.detail; x.detail = ''; } redraw(); },
     item(v) { SL.item = v; U.item = true; redraw(); }, lorry(v) { SL.lorry = SL.lorry === v ? '' : v; redraw(); },
     lorries() { openSheet({ title: 'Vehicle', hint: 'Number, or its last four digits', items: topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })), fresh: 'New vehicle', pick: (v) => { SL.lorry = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); redraw(); } }); },
+    buy(v) { const [acc, mill] = JSON.parse(v); ACT.mill(acc); if (mill) { SL.purchases[SL.purchases.length - 1].detail = mill; redraw(); } },
     mill(v) { SL.purchases.push(blankBuy(v)); redraw(); $(`#purchases${SL.purchases.length - 1}kg`)?.focus({ preventScroll: true }); },
-    mills(at) { openSheet({ title: 'Bought from', items: [...new Set(topMills().concat(X.accNames()))].map((v) => ({ v, t: v, s: X.folioOf(v) ? 'Folio ' + X.folioOf(v) : '' })), fresh: 'New party', pick: (v) => { const acc = X.canonAcc(v); if (at === 'new') ACT.mill(acc); else { SL.purchases[+at].acc = acc; redraw(); } } }); },
-    rmmill(i) { dropBuy(+i); redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); for (const k of Object.keys(U.auto)) if (k.startsWith('sales.')) delete U.auto[k]; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
+    mills(at) { openSheet({ title: 'Bought from', items: [...new Set(topMills().concat(X.accNames()))].map((v) => ({ v, t: v, s: [isBroker(v) ? 'Broker' : '', X.folioOf(v) ? 'Folio ' + X.folioOf(v) : ''].filter(Boolean).join(' · ') })), fresh: 'New party', pick: (v) => { const acc = X.canonAcc(v); if (at === 'new') ACT.mill(acc); else { SL.purchases[+at].acc = acc; redraw(); } } }); },
+    // The broker a jama came through. It is then in the broker's ledger, under the mill, with no account for the mill itself (Saketh, 27 Dec 2026).
+    via(i) {
+      const x = SL.purchases[+i], used = topBuys().map(([a]) => a).filter(isBroker);
+      openSheet({ title: 'Bought through', items: [...(isBroker(x.acc) ? [{ v: '', t: 'No broker', s: 'straight from the mill' }] : []), ...[...new Set(used.concat(X.brokers()))].map((v) => ({ v, t: v, s: `₹${n(X.brokerRates()[v])}/q` })), { v: null, t: 'New broker', s: 'type the name and the brokerage' }],
+        pick: (v) => { if (v !== null) { X.setLineBroker('purchases', x, v); return redraw(); } X.newBroker('purchases.' + i); redraw(); $('#nbname')?.focus(); } });
+    },
+    rmmill(i) { X.NB = null; dropBuy(+i); redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); for (const k of Object.keys(U.auto)) if (k.startsWith('sales.')) delete U.auto[k]; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
     gd(v) { const [s, i] = v.split('.'), x = SL[s][+i]; if (x.gd) delete x.gd; else x.gd = true; redraw(); }, firm(v) { SL.firm = v; redraw(); }, more() { U.more = !U.more; redraw(); },
     clear() { const keep = JSON.stringify([SL, U]); newSlip(); redraw(); note('Page cleared', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Filled as before.'; }); }, save: saveSlip, billtrip: fromBill,
     async fill(v) {
@@ -605,9 +622,9 @@ window.LekkaNew = (X) => {
       if (was && JSON.stringify(was) !== JSON.stringify(D.loads[no])) note('Saved', async () => { await X.db.doc('loads/' + no).set(was); D.loads[no] = was; await X.addLog(`Load #${no} ${was.lorry || ''}`.trim(), 'Undo: ' + p.kind.replace(' pending', '') + ' taken back', '–', 'Pending again'); X.render(); return 'Taken back.'; });
     },
     side(v) { X.pside = v; if (X.tab === 'parties') redraw(); else X.pfirm = '', go('parties'); }, sub(v) { const [a, k] = JSON.parse(v); X.openParty = a; X.psub = k; X.ltab = 'entries'; redraw(); scrollTo(0, 0); }, psub(v) { X.psub = v; redraw(); }, ltab(v) { X.ltab = v; redraw(); }, allrows() { logRows = 1e6; redraw(); },
-    pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.pfirm) X.M.firm = X.pfirm; if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; } else X.M.acc = acc; go('payments'); },
+    pay(kind) { const acc = X.openParty; freshMoney(kind); if (X.pfirm) X.M.firm = X.pfirm; if (X.brokers().includes(acc)) { X.M.broker = acc; X.M.party = X.psub ? X.detNames(acc, 0).find((p) => ST.secKey(acc, D, { section: p }) === X.psub) || title(X.psub) : ''; const N = X.detNames(acc, 0); if (X.psub === 'OTHER ENTRIES') X.M.party = ''; else if (!X.psub && N.length === 1 && own(acc)) X.M.party = N[0]; X.M.whole = !X.M.party && own(acc); } else X.M.acc = acc; go('payments'); },
     kind(v) { X.M.kind = v; redraw(); }, way(v) { X.M.mode = v; redraw(); }, mdate(v) { X.M.date = v; redraw(); }, mfirm(v) { X.M.firm = v; redraw(); }, mmore() { moneyMore = !moneyMore; redraw(); }, savemoney: checkPayment, confirmpay: savePayment,
-    payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
+    payee(v) { const [b, p] = JSON.parse(v); X.M.broker = b; X.M.whole = !!b && !p; if (b) { X.M.party = p; X.M.acc = ''; } else { X.M.acc = p; X.M.party = ''; } redraw(); },
     payees() { openSheet({ title: 'Payment for', items: payees(), fresh: 'New party', pick: (v, fresh) => ACT.payee(fresh ? JSON.stringify(['', X.canonAcc(v)]) : v) }); },
     copyto(key) { document.getElementById('c-' + key)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
     async tick(key, b) { const was = ticks[key], on = was === b.dataset.s; ticks[key] = on ? '' : b.dataset.s; redraw(); await X.db.doc('meta/daybook').merge({ ticks: { [key]: ticks[key] } }); },
