@@ -98,7 +98,7 @@ const ST = (() => {
   function secKey(acc, D, e) {
     if (!e.load) return secOf(e.section);
     const L = D.loads[String(e.load)] || {}; const ls = (e.jama ? L.purchases : L.sales) || [];
-    const line = ls.find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || ls.find((l) => l.acc === acc) || {};
+    const line = ls.find((l) => l.acc === acc && (l.detail || '') && e.part.includes(l.detail)) || ls.find((l) => l.acc === acc && !l.detail) || ls.find((l) => l.acc === acc) || {};
     return secOf(line.detail);
   }
   const fixedAddr = (acc) => ADDR[acc] || '';
@@ -157,7 +157,7 @@ const ST = (() => {
       const summ = []; let FG = 0;
       fk.forEach((k, si) => {
         const L = ofFirm(k, f), nv = L.filter((r) => r.e.lorry).length; let bal = 0;
-        blocks.push({ t: 'div', h: `<div class=sec>${si + 1}. ${esc(fk.length === 1 && k === 'OTHER ENTRIES' ? 'ALL ENTRIES' : k)}<span>${nv} vehicle${nv === 1 ? '' : 's'}</span></div>` });
+        blocks.push({ t: 'div', h: `<div class=sec>${si + 1}. ${esc(k)}<span>${nv} vehicle${nv === 1 ? '' : 's'}</span></div>` });
         L.forEach((r, i) => { bal += r.e.karchu - r.e.jama; blocks.push({ t: 'row', h: tr(i + 1, r.e, r.part, bal) }); });
         blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Total – ${nm2(k)}</td><td></td><td></td><td class=r>${bs(bal)}</td></tr>` });
         summ.push([k, nv, bal]); FG += bal;
@@ -250,7 +250,7 @@ const ST = (() => {
       const gq = fg.reduce((t, [, b]) => t + HTC.n(b.qtl), 0), ga = fg.reduce((t, [, b]) => t + HTC.n(b.amount), 0);
       blocks.push({ t: 'div', h: `<div class=fban><b>${secName(L, NM, twoFirms)}</b><span>${ONE ? '' : `${when} · `}bills in this name</span></div>`, newTable: true });
       blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6><b>Our purchases from you</b></td></tr>` });
-      fb.forEach((p, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(p.date)}</td><td>${esc(p.item || '')}${HTC.extraTxt(p, true) ? `<br><span style="color:#777">${esc(HTC.extraTxt(p, true))}</span>` : ''}</td><td class=vc>${esc(veh(p.lorry))}</td><td class=r>${q2(HTC.n(p.kg) / 100)}</td><td class=r>${p.rate ? rate(p) : ''}</td><td class=r>${inr(HTC.lineValue(p))}</td></tr>` }));
+      fb.forEach((p, i) => blocks.push({ t: 'row', h: `<tr><td class=c>${i + 1}</td><td>${esc(p.date)}</td><td>${esc(p.item || '')}${p.mill ? `<br><span style="color:#777">${esc(p.mill)}</span>` : ''}${HTC.extraTxt(p, true) ? `<br><span style="color:#777">${esc(HTC.extraTxt(p, true))}</span>` : ''}</td><td class=vc>${esc(veh(p.lorry))}</td><td class=r>${q2(HTC.n(p.kg) / 100)}</td><td class=r>${p.rate ? rate(p) : ''}</td><td class=r>${inr(HTC.lineValue(p))}</td></tr>` }));
       blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=3 class=r>Total purchases – ${nm}</td><td class=r>${q2(bq)}</td><td></td><td class=r>${inr(ba)}</td></tr>` });
       blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6><b>Bills we have from you</b></td></tr>` });
       if (!fg.length) blocks.push({ t: 'row', h: `<tr><td></td><td colspan=6 style="color:#777">No bills received yet.</td></tr>` });
