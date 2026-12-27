@@ -157,7 +157,7 @@ const ST = (() => {
       const summ = []; let FG = 0;
       fk.forEach((k, si) => {
         const L = ofFirm(k, f), nv = L.filter((r) => r.e.lorry).length; let bal = 0;
-        blocks.push({ t: 'div', h: `<div class=sec>${si + 1}. ${esc(k)}<span>${nv} vehicle${nv === 1 ? '' : 's'}</span></div>` });
+        blocks.push({ t: 'div', h: `<div class=sec>${si + 1}. ${esc(fk.length === 1 && k === 'OTHER ENTRIES' ? 'ALL ENTRIES' : k)}<span>${nv} vehicle${nv === 1 ? '' : 's'}</span></div>` });
         L.forEach((r, i) => { bal += r.e.karchu - r.e.jama; blocks.push({ t: 'row', h: tr(i + 1, r.e, r.part, bal) }); });
         blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Total – ${nm2(k)}</td><td></td><td></td><td class=r>${bs(bal)}</td></tr>` });
         summ.push([k, nv, bal]); FG += bal;

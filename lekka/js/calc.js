@@ -17,7 +17,8 @@ const HTC = (() => {
   const NOKIRAYI = ['Laavu nukalu', 'Big beyyam'];
   const perTon = (kg) => (kg >= 5500 ? 800 : 500); // kirayi estimate, ₹ per tonne: lorry or small vehicle
   // Brokerage of one line, ₹ per quintal: its own `brok` when one was typed on the trip (0 counts), otherwise the broker's usual rate.
-  const brokRate = (x, brokerRate) => (x.brok != null && x.brok !== '' ? n(x.brok) : n(brokerRate[x.acc]));
+  // The broker is `via` on a purchase (the mill is `acc`, and is the one we pay), or the account itself on a sale through a broker.
+  const brokRate = (x, brokerRate) => (x.brok != null && x.brok !== '' ? n(x.brok) : n(brokerRate[x.via || x.acc]));
   function lineValue(l) { return r2(n(l.kg) * n(l.rate) / 100 + n(l.extra)); }
   // The extra amount on a trip line (hamali, loading, mamulu…), on top of weight × rate: "hamali +₹500", '' when there is none.
   // Purchase lines from before `extraFor` was asked are mamulu/hamali.

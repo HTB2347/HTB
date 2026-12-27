@@ -21,6 +21,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Ledger to copy (temporary):** the day's entries party by party in folio order, laid out like his paper ledger (date, details, jama, karchu), with the balance before and after, for writing the paper ledger. Ticks are in `meta/daybook` (keys starting with `L`). `js/new.js` says what to delete when it is no longer needed.
 
+**Buying through a broker:** we pay the mill, so the purchase line's account is the mill, and the broker is written beside it as `via` (with `brok` when that trip has its own brokerage). The brokerage lowers the profit and is totalled on the broker's page; it is not in any balance. Purchases saved before 27 Dec 2026 may have the broker as the account and the mill in `detail`; choosing the broker again in Edit trip moves such a line to the mill's account. A sale through a broker is still in the broker's account.
+
 **Split payments:** one amount paid part cash, part bank, part transfer is saved as one `money` entry per part, with the same `split` id. Bank and cash parts count in the totals; the transfer part only moves the party's balance.
 
 **Party names:** the name is stored inside every trip, payment and bill. "Edit name" on the party's page changes all of them in one database transaction (`saveName` in `js/app.js`). A name that another party already has is refused, because it would join the two ledgers.
