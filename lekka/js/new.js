@@ -39,7 +39,7 @@ window.LekkaNew = (X) => {
     const q = $('#shq').value.trim(), k = squash(q), hit = sheet.items.filter((i) => !k || squash(i.t + i.s).includes(k)), same = sheet.items.some((i) => squash(i.t) === k);
     sheet.shown = hit;
     $('#shl').innerHTML = hit.slice(0, 80).map((i, j) => `<button type="button" class="item" data-n="shpick" data-v="${j}"><span><b>${esc(i.t)}</b>${i.s ? `<small>${esc(i.s)}</small>` : ''}</span></button>`).join('')
-      + (sheet.fresh && k && !same ? `<button type="button" class="item new" data-n="shnew"><span><b>Use “${esc(q)}”</b><small>${esc(sheet.fresh)}</small></span></button>` : '')
+      + (sheet.fresh && k && !same && !/^\d*ton$/.test(k) ? `<button type="button" class="item new" data-n="shnew"><span><b>Use “${esc(q)}”</b><small>${esc(sheet.fresh)}</small></span></button>` : '')
       + (!hit.length && !sheet.fresh ? '<p class="muted">Nothing matches that.</p>' : '');
   }
   const closeSheet = () => { $('#sheet')?.remove(); sheet = null; };
@@ -55,6 +55,8 @@ window.LekkaNew = (X) => {
   // Every mill in the books, for the box behind a broker.
   const millNames = () => [...new Set(topMills().concat(topBuys().map(([, m]) => m), X.accNames().filter((a) => !isBroker(a))))].filter(Boolean);
   const topLorries = () => ranked((L, put) => { if (L.lorry) put(L.lorry, L.lorry); });
+  // All lorries for the search sheet, one size after another. Typing "20 ton" there shows only those.
+  const lorryItems = () => X.vehGroups(topLorries()).flatMap(([s, l]) => l.map((v) => ({ v, t: X.vehFmt(v), s: X.sizeName(s) })));
   // The rate this buyer or mill had last time for the item. 0 when there was none.
   function lastRate(side, test, item) { const Ls = X.loadsSorted(); for (let i = Ls.length - 1; i >= 0; i--) if (Ls[i].item === item) for (const x of Ls[i][side] || []) if (n(x.rate) && test(x)) return n(x.rate); return 0; }
   // What this buyer took last time, so the item is right before it is tapped.
@@ -147,7 +149,7 @@ window.LekkaNew = (X) => {
      <button type="button" class="link" data-n="via" data-v="${i}">${isB ? `Through ${esc(x.acc)}, brokerage ₹${HTC.brokRate({ ...x, brok: String(x.brok ?? '').trim() }, X.brokerRates())}/q. Change` : 'Bought through a broker?'}</button>${X.NB && X.NB.on === 'purchases.' + i ? X.newBrokerHtml(X.NB.on) : ''}${extras('purchases', x, i)}</div>`;
   }
   function slipHtml() {
-    const used = topLorries(), show = used.slice(0, 5); if (SL.lorry && !show.includes(SL.lorry)) show.unshift(SL.lorry);
+    const used = topLorries(), show = (U.size ? used.filter((v) => X.vehSize(v) === U.size) : used).slice(0, U.size ? 8 : 5); if (SL.lorry && !show.includes(SL.lorry)) show.unshift(SL.lorry);
     const mills = topBuys().filter(([a, m]) => !SL.purchases.some((x) => x.acc === a && (!isBroker(a) || x.detail === m))).slice(0, 8), usual = [day(), day(1)].includes(SL.date);
     const form = `${U.bill ? `<p class="frombill">Filled from bill <b>${esc(U.bill.no)}</b>${U.bill.via ? `, through ${esc(U.bill.via)}` : ''}. Check the buyer and add the mill. If the factory weight is still to come, clear the weight.${U.bill.mixed ? ' <b>This bill has two different items, but a trip has one. Check the item.</b>' : ''}</p>` : ''}<p class="muted hint">Same order as your day book. Leave a weight blank if you don’t know it yet. Home will ask for it.</p>
      <div class="chips2">${chip('date', day(), 'Today', SL.date === day())}${chip('date', day(1), 'Yesterday', SL.date === day(1))}${chip('odate', '', usual ? 'Other date' : esc(SL.date), !usual)}</div>${U.date || !usual ? `<input type="date" data-f="date" aria-label="Date" value="${esc(X.toIso(SL.date))}" style="margin-top:8px">` : ''}
@@ -156,7 +158,7 @@ window.LekkaNew = (X) => {
      ${SL.sales.length ? `<div style="margin-top:12px">${nums('sales', SL.sales[0], 0)}</div>${extras('sales', SL.sales[0], 0)}` : ''}
      ${SL.sales.slice(1).map((x, j) => saleHtml(x, j + 1) + nums('sales', x, j + 1) + extras('sales', x, j + 1)).join('')}
      ${U.more ? `<button type="button" class="link" data-n="addsale">${SL.sales.length ? 'Add another buyer on this lorry' : 'Add a buyer'}</button>` : ''}
-     <p class="lb">Vehicle</p><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
+     <p class="lb">Vehicle</p><div class="chips2 sizes" role="group" aria-label="Vehicle size">${X.VSIZES.map((s) => chip('vsize', s, X.sizeName(s), U.size === s)).join('')}</div><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
      <p class="lb">Jama <small>${SL.purchases.length ? `${SL.purchases.length} on this lorry` : 'bought from. One lorry can have many, tap each mill'}</small></p>${SL.purchases.map(millHtml).join('')}${SL.purchases.length ? '<p class="addj">+ Add another jama</p>' : ''}
      <div class="chips2">${mills.map((m) => chip('buy', JSON.stringify(m), m[1] ? `<small>${esc(m[0])}</small>${esc(m[1])}` : esc(m[0]) + (isBroker(m[0]) ? '<small>broker</small>' : ''), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
     const foot = `<div id="live">${liveHtml()}</div><div id="dosave">${saveHtml()}</div>
@@ -573,7 +575,7 @@ window.LekkaNew = (X) => {
     for (const i of $$('input[data-f=lorry]')) if (!i.dataset.n && !i.closest('.split')) { i.readOnly = true; i.classList.add('pickbox'); i.dataset.n = 'pickbox'; i.dataset.list = 'lorries'; } }
   function pickbox(inp) {
     const l = inp.dataset.list, br = inp.dataset.br || '', isAcc = l === 'accs', set = (v) => { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); if (X.tab === 'add' && X.F === SL) { U.auto = U.auto || {}; X.render(); } };
-    const names = l === 'lorries' ? topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })) : (isAcc ? X.accNames() : l === 'mills' ? millNames() : X.detNames(br, l === 'tos' ? 1 : 0)).map((v) => ({ v, t: v, s: '' }));
+    const names = l === 'lorries' ? lorryItems() : (isAcc ? X.accNames() : l === 'mills' ? millNames() : X.detNames(br, l === 'tos' ? 1 : 0)).map((v) => ({ v, t: v, s: '' }));
     openSheet({ title: l === 'lorries' ? 'Vehicle' : l === 'tos' ? 'Delivered to' : isAcc ? 'Party' : l === 'mills' ? 'Mill behind the broker' : 'Party behind the broker', items: (inp.value ? [{ v: '', t: 'Leave it blank', s: '' }] : []).concat(names), fresh: l === 'lorries' ? 'New vehicle' : 'New name', pick: (v) => set(l === 'lorries' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v) });
   }
   function searchAll() {
@@ -605,7 +607,8 @@ window.LekkaNew = (X) => {
     untype(i) { delete U.typed['sales.' + i]; redraw(); },
     brk(v) { const [i, b] = v.split('|'), x = SL.sales[+i], had = X.brokers().includes(x.acc); delete x.brok; if (b) { if (!had) x.detail = x.acc; x.acc = b; } else if (had) { x.acc = x.detail; x.detail = ''; } redraw(); },
     item(v) { SL.item = v; U.item = true; redraw(); }, lorry(v) { SL.lorry = SL.lorry === v ? '' : v; redraw(); },
-    lorries() { openSheet({ title: 'Vehicle', hint: 'Number, or its last four digits', items: topLorries().map((v) => ({ v, t: X.vehFmt(v), s: '' })), fresh: 'New vehicle', pick: (v) => { SL.lorry = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); redraw(); } }); },
+    vsize(v) { U.size = U.size === +v ? 0 : +v; redraw(); },
+    lorries() { openSheet({ title: 'Vehicle', hint: 'Number, or its last four digits', items: lorryItems(), fresh: 'New vehicle', pick: (v) => { SL.lorry = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); redraw(); } }); },
     buy(v) { const [acc, mill] = JSON.parse(v); ACT.mill(acc); if (mill) { SL.purchases[SL.purchases.length - 1].detail = mill; redraw(); } },
     mill(v) { SL.purchases.push(blankBuy(v)); redraw(); $(`#purchases${SL.purchases.length - 1}kg`)?.focus({ preventScroll: true }); },
     mills(at) { openSheet({ title: 'Bought from', items: [...new Set(topMills().concat(X.accNames()))].map((v) => ({ v, t: v, s: [isBroker(v) ? 'Broker' : '', X.folioOf(v) ? 'Folio ' + X.folioOf(v) : ''].filter(Boolean).join(' · ') })), fresh: 'New party', pick: (v) => { const acc = X.canonAcc(v); if (at === 'new') ACT.mill(acc); else { SL.purchases[+at].acc = acc; redraw(); } } }); },
