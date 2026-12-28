@@ -1148,6 +1148,12 @@ function vehAuto(v) {
 }
 const vehSize = (v) => (VSIZES.includes(VS[v]) ? VS[v] : vehAuto(v));
 const sizeName = (s) => (s ? s + ' ton' : 'Size not chosen');
+// A lorry for each size, in the line style of the other icons: longer, with more wheels, as the tons go up.
+function sizeIcon(s) {
+  const at = { 5: [24, 13, [6, 18]], 20: [34, 23, [6, 12, 28]], 25: [44, 33, [6, 12, 18, 38]] }[s]; if (!at) return '';
+  const [w, b, wheels] = at;
+  return `<svg class="szi" width="${w}" height="24" viewBox="0 0 ${w} 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M${wheels[0] - 2} 17H2V6h${b}v11H${wheels[wheels.length - 2] + 2}M${b + 2} 10h4l3 3v4h-1M${b + 2} 17h1"/>${wheels.map((x) => `<circle cx="${x}" cy="18" r="2"/>`).join('')}</svg>`;
+}
 // Lorry numbers in groups, in the order of VSIZES and then those with no size: [[5, [...]], …]. Empty groups are left out.
 function vehGroups(list) { const S = new Map(list.map((v) => [v, vehSize(v)])); return [...VSIZES, 0].map((s) => [s, list.filter((v) => S.get(v) === s)]).filter(([, l]) => l.length); }
 async function setVehSize(v, s) {
@@ -1165,7 +1171,7 @@ function viewVehicles() {
     const items = [...new Set(Ls.map((L) => L.item))].join(', ');
     return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="vback">← Vehicles</button></div>
      <div class="card"><h2>${esc(vehFmt(openVeh))}</h2><p class="muted">${tripsTxt(Ls)} · ${esc(Ls[0].date)} to ${esc(Ls[Ls.length - 1].date)} · ${esc(items)}</p>
-     ${Ls[0].lorry ? `<p class="lb">Size${VIEW ? `: ${sizeName(vehSize(openVeh))}` : ''}</p>${VIEW ? '' : `<div class="chips2">${VSIZES.map((s) => `<button type="button" class="${vehSize(openVeh) === s ? 'on' : ''}" aria-pressed="${vehSize(openVeh) === s}" data-act="vsize" data-v="${s}">${sizeName(s)}</button>`).join('')}</div>`}` : ''}
+     ${Ls[0].lorry ? `<p class="lb">Size${VIEW ? `: ${sizeName(vehSize(openVeh))}` : ''}</p>${VIEW ? '' : `<div class="chips2 sizes">${VSIZES.map((s) => `<button type="button" class="${vehSize(openVeh) === s ? 'on' : ''}" aria-pressed="${vehSize(openVeh) === s}" data-act="vsize" data-v="${s}">${sizeIcon(s)}${sizeName(s)}</button>`).join('')}</div>`}` : ''}
      <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.filter(HTC.isTrip).length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div></div>
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th>Trip #</th><th>Date</th><th>Item</th><th>Sold to</th><th>Bought from</th><th class="n">Sold kg</th><th class="n">Bought kg</th><th class="n">Kg gap</th></tr></thead><tbody>
      ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = HTC.loadCalc(L, {}).gap; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
@@ -1180,7 +1186,7 @@ function viewVehicles() {
   const at = new Map(shown.map((x) => [x.k, x]));
   return `<p class="muted" style="margin:0 0 10px">${all.length} vehicles · ${tripsTxt(loadsSorted())}. Tap a vehicle to see every trip it made.</p>
     <input placeholder="Search vehicle no., e.g. 4947" data-act="vfilter" value="${esc(vfilter)}" style="margin-bottom:8px">
-    ${vehGroups(shown.map((x) => x.k)).map(([size, l]) => `<h3>${sizeName(size)}<span class="muted">${plural(l.length, 'vehicle', 'vehicles')}</span></h3><div class="card list">${l.map((v) => row(at.get(v))).join('')}</div>`).join('') || '<div class="card"><p class="muted">No vehicle matches.</p></div>'}`;
+    ${vehGroups(shown.map((x) => x.k)).map(([size, l]) => `<h3><span class="szh">${sizeIcon(size)}${sizeName(size)}</span><span class="muted">${plural(l.length, 'vehicle', 'vehicles')}</span></h3><div class="card list">${l.map((v) => row(at.get(v))).join('')}</div>`).join('') || '<div class="card"><p class="muted">No vehicle matches.</p></div>'}`;
 }
 
 /* ---------- Home charts ---------- */
@@ -1752,7 +1758,7 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 // new.js draws them with the books, the forms and the saving code of this file, so there is one place that saves.
 UI = window.LekkaNew({
   api, db, VIEW, STARTED, plural, D, $, esc, inr, num, toIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
-  addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, VSIZES, vehGroups, vehSize, sizeName, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
+  addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, VSIZES, vehGroups, vehSize, sizeName, sizeIcon, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
   firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm, adjForm,
   cleanLoad, setLineBroker, saveLoad, deleteTrip, newBroker(on) { NB = { on, name: '', rate: '' }; }, get NB() { return NB; }, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },

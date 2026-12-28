@@ -158,7 +158,7 @@ window.LekkaNew = (X) => {
      ${SL.sales.length ? `<div style="margin-top:12px">${nums('sales', SL.sales[0], 0)}</div>${extras('sales', SL.sales[0], 0)}` : ''}
      ${SL.sales.slice(1).map((x, j) => saleHtml(x, j + 1) + nums('sales', x, j + 1) + extras('sales', x, j + 1)).join('')}
      ${U.more ? `<button type="button" class="link" data-n="addsale">${SL.sales.length ? 'Add another buyer on this lorry' : 'Add a buyer'}</button>` : ''}
-     <p class="lb">Vehicle</p><div class="chips2 sizes" role="group" aria-label="Vehicle size">${X.VSIZES.map((s) => chip('vsize', s, X.sizeName(s), U.size === s)).join('')}</div><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
+     <p class="lb">Vehicle</p><div class="chips2 sizes" role="group" aria-label="Vehicle size">${X.VSIZES.map((s) => chip('vsize', s, X.sizeIcon(s) + X.sizeName(s), U.size === s)).join('')}</div><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
      <p class="lb">Jama <small>${SL.purchases.length ? `${SL.purchases.length} on this lorry` : 'bought from. One lorry can have many, tap each mill'}</small></p>${SL.purchases.map(millHtml).join('')}${SL.purchases.length ? '<p class="addj">+ Add another jama</p>' : ''}
      <div class="chips2">${mills.map((m) => chip('buy', JSON.stringify(m), m[1] ? `<small>${esc(m[0])}</small>${esc(m[1])}` : esc(m[0]) + (isBroker(m[0]) ? '<small>broker</small>' : ''), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
     const foot = `<div id="live">${liveHtml()}</div><div id="dosave">${saveHtml()}</div>

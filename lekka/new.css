@@ -167,5 +167,7 @@ h3>span{float:right;font-variant-numeric:tabular-nums}
 .ptot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;width:100%;padding:12px 0;background:none;color:inherit;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font-weight:400}.ptot .pn{grid-column:1/-1;font-size:17px;font-weight:600}.ptot small{display:block;color:var(--mute);font-size:14px;font-weight:400}.ptot span b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}.ptot.all{background:var(--waitbg);border-radius:14px;padding:12px 14px;border:0;margin:0 0 6px}
 @media(min-width:900px){.ptot{grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));align-items:center}.ptot .pn{grid-column:auto}}
 .ptot span,.ptot small,.ptot b{line-height:1.4}
-/* New lorry: 5, 20, 25 ton above the lorry numbers */
-.sizes{margin-bottom:8px}.sizes button{flex:1;text-align:center}
+/* 5, 20, 25 ton: a lorry icon over the size on the buttons, beside it on the headings */
+.sizes{margin-bottom:8px}.sizes button{flex:1;text-align:center}.sizes .szi{display:block;margin:0 auto 2px}
+.szh{display:inline-flex;align-items:center;gap:10px}
+h3:has(.szh){align-items:center}
