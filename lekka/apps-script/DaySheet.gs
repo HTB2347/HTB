@@ -49,7 +49,9 @@ const DS = (() => {
         const [party, to] = direct ? ['', detail] : isBroker(acc) ? splitDet(detail) : ['', detail.trim()];
         add(L.date, Object.assign(trip(x), { acc, party, to, side: 'Karchu', extra: extraTxt(x) }));
       }
-      for (const x of L.purchases || []) {
+      const buys = (L.purchases || []).slice(), g = L.gd_load; if (g) buys.splice(g.at == null ? buys.length : n(g.at), 0, null); // null = our godown
+      for (const x of buys) {
+        if (!x) { add(L.date, Object.assign(trip({ kg: g.kg, rate: g.rate }), { acc: 'Our godown', gd: true, party: '', to: '', side: 'Jama', extra: '' })); continue; }
         const [party, to] = splitDet(x.detail);
         add(x.date || L.date, Object.assign(trip(x), { acc: nm(x.acc), party, to, side: 'Jama', extra: extraTxt(x, true) }));
       }
@@ -74,9 +76,9 @@ const DS = (() => {
   const cell = (html, side, more) => `<td valign="bottom" align="${side === 'Jama' ? 'left' : 'right'}" style="width:24%;padding:10px 8px;white-space:nowrap;font-weight:bold;color:${side === 'Jama' ? GREEN : RED};${more || ''}">${html}</td>`;
   function row(e) {
     const rate = e.rate ? inr(e.rate) : wait('rate pending');
-    const calc = e.old ? '' : e.mode || (e.qty != null ? `${inr(e.qty)} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : wait('weight pending')} × ${rate}`);
+    const calc = e.gd && !e.rate ? (e.kg ? num(e.kg) + ' kg, from stock' : wait('weight pending')) : e.old ? '' : e.mode || (e.qty != null ? `${inr(e.qty)} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : wait('weight pending')} × ${rate}`);
     const lines = [
-      `<b>${esc(e.folio) || wait('?')}/ ${esc(e.acc)}</b>`,
+      e.gd ? `<b>${esc(e.acc)}</b>` : `<b>${esc(e.folio) || wait('?')}/ ${esc(e.acc)}</b>`,
       esc(e.party),
       e.to ? '→ ' + esc(e.to) : '',
       `${esc(e.what)} – <b style="color:${e.side === 'Jama' ? GREEN : RED}">${e.side}</b>`,
@@ -103,7 +105,7 @@ ${E.map(row).join('\n') || none}
   }
   function text(E, day, weekday) {
     return [`Day sheet, ${weekday} ${day}`, ''].concat(
-      E.map((e) => `${e.folio || '?'}/ ${[e.acc, e.party, e.to && '→ ' + e.to].filter(Boolean).join(', ')}: ${e.what}, ${e.side} ${waiting(e) ? '(weight or rate pending)' : num(e.amount)}${e.mode ? ' ' + e.mode : ''}`),
+      E.map((e) => `${e.gd ? '' : (e.folio || '?') + '/ '}${[e.acc, e.party, e.to && '→ ' + e.to].filter(Boolean).join(', ')}: ${e.what}, ${e.side} ${e.gd && !e.rate && e.kg ? num(e.kg) + ' kg from stock' : waiting(e) ? '(weight or rate pending)' : num(e.amount)}${e.mode ? ' ' + e.mode : ''}`),
       E.length ? '' : ['Nothing written on this day.', ''],
       `Total: Jama ${num(total(E, 'Jama'))}, Karchu ${num(total(E, 'Karchu'))}`).join('\n');
   }
