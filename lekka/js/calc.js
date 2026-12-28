@@ -24,6 +24,8 @@ const HTC = (() => {
   const extraTxt = (x, purchase) => (n(x.extra) ? `${x.extraFor || (purchase ? 'mamulu/hamali' : 'Extra')} ${n(x.extra) < 0 ? '−' : '+'}₹${Math.abs(n(x.extra)).toLocaleString('en-IN')}` : '');
   const lineNote = (x, purchase) => [n(x.kg) ? '' : 'Weight pending', extraTxt(x, purchase)].filter(Boolean).join(' · ');
   // ---- Godown. A purchase line with `gd` was unloaded into the godown, a sale line with `gd` was loaded out of it.
+  // `gd_load` on a trip, { kg, bags }, is the part of the lorry loaded from our godown, written as a jama next to the mills (Saketh 29-12).
+  // It has no rate and no party: the buyer's karchu holds the whole weight, and nobody is owed for it.
   // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, bags, rate, note } }.
   // G also holds the godown's expenses: { side: 'exp', date, kind, amount, note }.
   // All movements, oldest first; on one day the unloads come before the loads.
@@ -31,6 +33,10 @@ const HTC = (() => {
     const M = [];
     for (const L of Object.values(loads || {})) for (const [side, lines] of [['in', L.purchases], ['out', L.sales]]) for (const x of lines || []) {
       if (x.gd) M.push({ side, date: (side === 'in' && x.date) || L.date, item: L.item, kg: n(x.kg), bags: n(x.bags), value: n(x.rate) ? lineValue(x) : 0, acc: x.acc, detail: x.detail || '', lorry: L.lorry || '', load: L.no, line: x });
+    }
+    for (const L of Object.values(loads || {})) if (L.gd_load) {
+      const S = L.sales || [], one = S.length === 1;
+      M.push({ side: 'out', date: L.date, item: L.item, kg: n(L.gd_load.kg), bags: n(L.gd_load.bags), value: 0, acc: [...new Set(S.map((x) => x.acc))].join(' + '), detail: (one && S[0].detail) || '', lorry: L.lorry || '', load: L.no, line: L.gd_load });
     }
     for (const [id, e] of Object.entries(G || {})) if (e && !e.removed && e.side !== 'exp') M.push({ side: e.side, date: e.date, item: e.item, kg: n(e.kg), bags: n(e.bags), value: r2(n(e.kg) * n(e.rate) / 100), note: e.note || '', id });
     return M.filter((m) => !item || m.item === item).sort((a, b) => dkey(a.date).localeCompare(dkey(b.date)) || (a.side === b.side ? n(a.load) - n(b.load) : a.side === 'in' ? -1 : 1));
@@ -81,7 +87,7 @@ const HTC = (() => {
   function useGodown(loads, G) { gdCost = new WeakMap(); const S = godownStock(loads, G, (x, c) => gdCost.set(x, c)); gdNow = {}; for (const s of S) gdNow[s.item] = s.cost; return S; }
   const inward = (L) => !(L.sales || []).length && (L.purchases || []).some((x) => x.gd); // only brought stock to the godown: no profit or loss yet
   // Counted as a trip? Not when every line is our godown's (only unloaded into it or loaded out of it, Saketh 25-12). A direct sale or purchase on it makes it a trip.
-  const isTrip = (L) => { const a = (L.sales || []).concat(L.purchases || []); return !a.length || a.some((x) => !x.gd); };
+  const isTrip = (L) => { const a = (L.sales || []).concat(L.purchases || []); return L.gd_load ? (L.purchases || []).some((x) => !x.gd) : !a.length || a.some((x) => !x.gd); };
   function loadCalc(L, brokerRate) {
     const sk = (L.sales || []).reduce((s, x) => s + n(x.kg), 0);
     const pk = (L.purchases || []).reduce((s, x) => s + n(x.kg), 0);
@@ -91,7 +97,12 @@ const HTC = (() => {
     const buy = (L.purchases || []).reduce((s, x) => s + lineValue(x), 0), gdIn = (L.purchases || []).reduce((s, x) => s + (x.gd ? lineValue(x) : 0), 0);
     let gdOut = 0, noCost = false;
     for (const x of L.sales || []) if (x.gd) { const c = gdCost.has(x) ? gdCost.get(x) : gdNow[L.item]; if (c == null) { noCost = true; gdOut += lineValue(x); } else gdOut += r2(n(x.kg) * c); }
-    const pv = buy - gdIn + gdOut, direct = (lines) => (lines || []).reduce((s, x) => s + (x.gd ? 0 : n(x.kg)), 0);
+    const direct = (lines) => (lines || []).reduce((s, x) => s + (x.gd ? 0 : n(x.kg)), 0), gk = L.gd_load ? n(L.gd_load.kg) : 0; // gk = kg loaded from the godown as a jama
+    if (L.gd_load) {
+      const c = gdCost.has(L.gd_load) ? gdCost.get(L.gd_load) : gdNow[L.item], ds = direct(L.sales);
+      if (c == null) { noCost = true; gdOut += ds ? r2((L.sales || []).reduce((s, x) => s + (x.gd ? 0 : lineValue(x)), 0) * gk / ds) : 0; } else gdOut += r2(gk * c);
+    }
+    const pv = buy - gdIn + gdOut;
     let kirayi;
     if (NOKIRAYI.includes(L.item)) kirayi = 0;
     else if (L.kirayi_override != null && L.kirayi_override !== '') kirayi = n(L.kirayi_override);
@@ -101,7 +112,7 @@ const HTC = (() => {
     for (const x of L.purchases || []) brok += n(x.kg) / 100 * brokRate(x, brokerRate);
     brok = Math.round(brok);
     const margin = Math.round(sv) - Math.round(pv);
-    return { sk, pk, sv: Math.round(sv), pv: Math.round(pv), buy: Math.round(buy), gdIn: Math.round(gdIn), gdOut: Math.round(gdOut), noCost, gap: direct(L.sales) - direct(L.purchases), margin, kirayi, brok, profit: margin - kirayi - brok };
+    return { sk, pk, gk, sv: Math.round(sv), pv: Math.round(pv), buy: Math.round(buy), gdIn: Math.round(gdIn), gdOut: Math.round(gdOut), noCost, gap: direct(L.sales) - direct(L.purchases) - gk, margin, kirayi, brok, profit: margin - kirayi - brok };
   }
   // An old balance written into the books: it moves the party's balance but no money was paid or received.
   // Chosen as the type on the Payment form, or an older entry whose note is just "Old balance".
@@ -180,6 +191,7 @@ const HTC = (() => {
         if (!n(x.rate)) P.push({ kind: 'Purchase rate pending', load: L.no, field: 'purchases.' + i + '.rate', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, ${n(x.kg).toLocaleString('en-IN')} kg` });
       });
     }
+    for (const L of loads) if (L.gd_load && !n(L.gd_load.kg)) P.push({ kind: 'Godown weight pending', load: L.no, field: 'gd_load.kg', date: L.date, lorry: L.lorry, party: 'Our godown', detail: `${L.item}, loaded from our godown` });
     // Bills don't have to be matched to trips (Saketh 19-12), so an unmatched bill is not a pending item.
     return P;
   }

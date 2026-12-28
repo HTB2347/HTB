@@ -22,11 +22,13 @@ function showUpd(at) { if (at) lastData = at; const t = new Date(Math.max(new Da
 
 let lastTab = '';
 const waitW = (L) => (L.sales || []).some((x) => !n(x.kg));
+// Any weight still to come: sold, bought or loaded from our godown.
+const noKg = (L) => (L.sales || []).concat(L.purchases || [], L.gd_load || []).some((x) => !n(x.kg));
 // "12 trips · 3 godown entries": stock moved in or out of our godown is listed with the trips but not counted as one.
 const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 const tripsTxt = (Ls) => { const t = Ls.filter(HTC.isTrip).length, g = Ls.length - t; return [t || !g ? plural(t, 'trip', 'trips') : '', g ? plural(g, 'godown entry', 'godown entries') : ''].filter(Boolean).join(' · '); };
 function tripRow(L, br) {
-  const c = HTC.loadCalc(L, br); const wp = (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
+  const c = HTC.loadCalc(L, br); const wp = noKg(L);
   const party = (L.sales || []).map((x) => x.acc.replace(/ Brokers$/, '') + saleTxt(x, ' · ')).join(' + ') || (HTC.inward(L) ? L.purchases.map((x) => x.acc).join(' + ') + ' → Godown' : 'No sale line');
   const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', '); // ATC/23DEC26/001 shows as 001 here
   return `<button class="rowbtn trow2" data-act="openload" data-no="${esc(L.no)}"><span class="tno"><small>${HTC.isTrip(L) ? 'TRIP' : 'GDN'}</small>${esc(tNo(L.no))}</span><span class="sp"><b class="one">${esc(party)}</b><span class="muted one">${fTag(HTC.firmOfLoad(L), L.date)}${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)} · ${wp ? 'weight to come' : num(HTC.inward(L) ? c.pk : c.sk) + ' kg'}</span></span>${wp ? '<span class="n"><span class="cr2">Weight<br>pending</span></span>' : `<span class="n">${HTC.inward(L) ? '<span class="muted">In<br>godown</span>' : `<b class="${c.profit < 0 ? 'dr' : 'bdr'}">${inr(c.profit)}</b>`}${bills ? `<span class="muted sm">Bill ${esc(bills)}</span>` : ''}</span>`}</button>`;
@@ -454,11 +456,11 @@ async function fillPending(i) {
   if (p.field !== 'lorry') { v = Number(v.replace(/,/g, '')); if (!(v > 0)) return toast('Enter a number'); } else v = v.toUpperCase().replace(/\s+/g, '');
   const L = JSON.parse(JSON.stringify(D.loads[String(p.load)]));
   const path = p.field.split('.');
-  if (path.length === 1) L[path[0]] = v; else L[path[0]][+path[1]][path[2]] = v;
+  if (path.length === 1) L[path[0]] = v; else if (path.length === 2) L[path[0]][path[1]] = v; else L[path[0]][+path[1]][path[2]] = v;
   if (path[2] === 'kg' && path[0] === 'sales' && /weight pending/i.test(L.note || '')) L.note = '';
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
-  const what = p.field === 'lorry' ? 'Vehicle' : (path[0] === 'sales' ? 'Sale ' : 'Purchase ') + (path[2] === 'kg' ? 'weight' : 'rate') + ' – ' + p.party;
-  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), what, '0 (pending)', p.field === 'lorry' ? v : (path[2] === 'kg' ? num(v) + ' kg' : '₹' + num(v) + '/q'));
+  const what = p.field === 'lorry' ? 'Vehicle' : path.length === 2 ? 'Weight from our godown' : (path[0] === 'sales' ? 'Sale ' : 'Purchase ') + (path[2] === 'kg' ? 'weight' : 'rate') + ' – ' + p.party;
+  await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), what, '0 (pending)', p.field === 'lorry' ? v : (path[path.length - 1] === 'kg' ? num(v) + ' kg' : '₹' + num(v) + '/q'));
   toast('Saved'); render();
 }
 
@@ -493,7 +495,7 @@ function lineHtml(side, x, i) {
    ${bk ? '' : `<label>Party</label><input list="accs" data-f="${pre}.acc" value="${esc(x.acc)}" placeholder="e.g. Murali Krishna RI TLD">`}
    ${bk || x.detail ? `<label>${bk ? (side === 'purchases' ? 'Mill behind the broker' : 'Party behind the broker (blank if direct)') : 'Party behind them (optional)'}</label><input list="${side === 'purchases' ? 'mills' : 'dets'}" data-f="${pre}.detail" data-br="${esc(bk)}" value="${esc(x.detail)}" placeholder="${side === 'purchases' ? 'the mill' : 'e.g. Vaibhava Lakshmi Poultry, Bayyanagudem'}">` : ''}
    ${side === 'sales' ? `<label>Delivered to (optional)</label><input list="tos" data-f="${pre}.to" data-br="${esc(bk)}" value="${esc(x.to)}" placeholder="where the lorry was unloaded">` : ''}
-   ${gdSeg(side === 'sales', x.gd, 'lgd', `data-side="${side}" data-i="${i}"`)}${x.gd ? `<label>Bags</label><input inputmode="numeric" data-f="${pre}.bags" value="${esc(x.bags || '')}" placeholder="number of bags">` : ''}
+   ${side === 'sales' && F.gd_load && !x.gd ? '' : gdSeg(side === 'sales', x.gd, 'lgd', `data-side="${side}" data-i="${i}"`)}${x.gd ? `<label>Bags</label><input inputmode="numeric" data-f="${pre}.bags" value="${esc(x.bags || '')}" placeholder="number of bags">` : ''}
    <div class="grid"><div><label>Weight kg (book)</label><input inputmode="decimal" data-f="${pre}.kg" value="${esc(x.kg)}" placeholder="leave blank if not known"></div>
    <div><label>Rate ₹/q</label><input inputmode="decimal" data-f="${pre}.rate" value="${esc(x.rate)}"></div>
    ${bk ? `<div><label>Brokerage ₹/q (this trip)</label><input inputmode="decimal" data-f="${pre}.brok" value="${esc(x.brok)}" placeholder="usual: ${n(brokerRates()[bk])}"></div>` : ''}
@@ -511,6 +513,8 @@ function loadFormHtml() {
    <div id="firmbox">${loadFirmHtml(L)}</div>
    ${L.sales.map((x, i) => lineHtml('sales', x, i)).join('')}<button class="alt" data-act="addline" data-side="sales">＋ Add sale line</button>
    ${L.purchases.map((x, i) => lineHtml('purchases', x, i)).join('')}<button class="alt" data-act="addline" data-side="purchases">＋ Add purchase line</button>
+   ${L.gd_load ? `<div class="line"><div class="row"><b>From our godown (jama)</b><span class="sp"></span><button class="ghost" data-act="rmgdload" aria-label="Remove our godown">✕</button></div>
+   <div class="grid"><div><label>Weight kg</label><input inputmode="decimal" data-f="gd_load.kg" value="${esc(L.gd_load.kg || '')}" placeholder="leave blank if not known"></div><div><label>Bags</label><input inputmode="numeric" data-f="gd_load.bags" value="${esc(L.gd_load.bags || '')}" placeholder="number of bags"></div></div></div>` : L.sales.some((x) => x.gd) ? '' : '<button class="alt" data-act="addgdload">＋ Add from our godown</button>'}
    <label>Note</label><input data-f="note" value="${esc(L.note)}">
    <div class="row" style="margin-top:12px"><button data-act="reviewload">Check & save</button>${L.no ? '<button class="ghost" data-act="cancel">Cancel</button><span class="sp"></span><button class="ghost" style="color:var(--bad)" data-act="deltrip">Delete trip</button>' : ''}</div>
    <div id="review"></div></div>`;
@@ -520,8 +524,13 @@ function cleanLoad(L) {
   c.lorry = String(c.lorry || '').toUpperCase().replace(/\s+/g, '');
   c.sales = c.sales.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: joinDet(x.detail, x.to, brokers().includes(canonAcc(x.acc))), kg: n(x.kg), rate: n(x.rate), ...ownExtra(x), ...ownBrok(x), ...(x.gd ? { gd: true, bags: gNum(x.bags) } : {}) }));
   c.purchases = c.purchases.filter((x) => x.acc.trim()).map((x) => ({ acc: canonAcc(x.acc), detail: x.detail.trim(), kg: n(x.kg), rate: n(x.rate), extra: 0, date: x.date || '', ...ownExtra(x), ...ownBrok(x), ...(x.gd ? { gd: true, bags: gNum(x.bags) } : {}) }));
+  if (c.gd_load) c.gd_load = { kg: gNum(c.gd_load.kg), bags: gNum(c.gd_load.bags) };
   return c;
 }
+// The part of a lorry loaded from our godown, in words: "10,000 kg · 200 bags".
+const gdLoadTxt = (g) => (n(g.kg) ? num(g.kg) + ' kg' : 'weight pending') + (n(g.bags) ? ` · ${num(g.bags)} bags` : '');
+// Lowest selling rate for a lorry with godown rice on it, checked against its cheapest sale.
+const gdLoadFloor = (c) => { const S = c.sales.filter((x) => x.rate), x = S.length ? S.reduce((a, b) => (b.rate < a.rate ? b : a)) : c.sales[0]; return c.gd_load && x ? floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate) : ''; };
 function summaryHtml(c) {
   const k = HTC.loadCalc(c, brokerRates());
   const known = new Set(accNames());
@@ -529,24 +538,25 @@ function summaryHtml(c) {
   return `<div class="doubt" style="margin-top:12px"><b>Check before saving</b><br>${esc(c.date)} · ${esc(c.lorry || 'vehicle pending')} · ${esc(c.item)}${HTC.oneFirm ? '' : ` · <b>${FNAME[HTC.firmOfLoad(c)]}</b>`}<br>
    ${c.sales.map((x) => `Karchu: ${esc(x.acc)}${esc(saleTxt(x, ' – '))} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${esc(extraAdd(x))} = ${inr(HTC.lineValue(x))}${brokTxt(x)}${x.gd ? ' · <b>from godown</b>' : ''}`).join('<br>')}<br>
    ${c.purchases.map((x) => `Jama: ${esc(x.acc)}${x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} @ ₹${num(x.rate)}${esc(extraAdd(x, true))} = ${inr(HTC.lineValue(x))}${brokTxt(x)}${x.gd ? ' · <b>into godown</b>' : ''}`).join('<br>')}<br>
-   Margin ${inr(k.margin)} · kirayi ${inr(k.kirayi)} · brokerage ${inr(k.brok)} · profit <b>${inr(k.profit)}</b>${c.sales.filter((x) => x.gd).map((x) => floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate)).join('')}${gdLoadHtml(c)}
+   ${c.gd_load ? `Jama: <b>Our godown</b> · ${gdLoadTxt(c.gd_load)}, from stock<br>` : ''}Margin ${inr(k.margin)} · kirayi ${inr(k.kirayi)} · brokerage ${inr(k.brok)} · profit <b>${inr(k.profit)}</b>${c.sales.filter((x) => x.gd).map((x) => floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate)).join('')}${gdLoadFloor(c)}${gdLoadHtml(c)}
    ${newA.length ? `<br><b>New account(s) will be opened:</b> ${newA.map(esc).join(', ')}` : ''}</div>
    ${(() => { const m = !c.no && sameDay(c.date, c.lorry); return m ? `<div class="doubt" style="margin-top:8px">${esc(tRef(m.no))} already has lorry ${esc(m.lorry)} on ${esc(m.date)}.</div><div class="row" style="margin-top:8px"><button class="warn" data-act="saveload" data-join="${esc(m.no)}">Add to ${esc(tRef(m.no, true))}</button><button class="ghost" data-act="saveload">Save as new trip</button></div>` : `<div class="row" style="margin-top:8px"><button class="warn" data-act="saveload">Confirm & save</button></div>`; })()}`;
 }
-async function joinLines(no, sales, purchases, how) {
+async function joinLines(no, sales, purchases, how, gdl) { // gdl = the part from our godown, added to what the trip already has from there
   const L = JSON.parse(JSON.stringify(D.loads[String(no)]));
   L.sales = (L.sales || []).concat(sales); L.purchases = (L.purchases || []).concat(purchases);
+  if (gdl) { const g = L.gd_load; L.gd_load = g ? { kg: n(g.kg) && gdl.kg ? HTC.r2(n(g.kg) + gdl.kg) : 0, bags: n(g.bags) + gdl.bags } : gdl; }
   await ensureAccounts(sales.concat(purchases).map((x) => x.acc));
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
-  await addLog(`Load #${L.no} ${L.lorry}`.trim(), how, '–', sales.map((x) => `sold ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${extraAdd(x)}${x.gd ? ' from godown' : ''}`).concat(purchases.map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${extraAdd(x, true)}${x.gd ? ' into godown' : ''}`)).join(', '));
+  await addLog(`Load #${L.no} ${L.lorry}`.trim(), how, '–', sales.map((x) => `sold ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${extraAdd(x)}${x.gd ? ' from godown' : ''}`).concat(purchases.map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : 'weight pending'} @${x.rate}${extraAdd(x, true)}${x.gd ? ' into godown' : ''}`), gdl ? `from our godown ${gdLoadTxt(gdl)}` : []).join(', '));
   return L;
 }
-const loadDesc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat(L.firm ? FNAME[L.firm] : [], (L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${extraAdd(x)}${brokTxt(x)}${x.gd ? ' from godown' : ''}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${extraAdd(x, true)}${brokTxt(x)}${x.gd ? ' into godown' : ''}`)).join(', ');
+const loadDesc = (L) => [L.date, L.lorry || 'no vehicle', L.item].concat(L.firm ? FNAME[L.firm] : [], (L.sales || []).map((x) => `sold ${x.acc}${saleTxt(x, ' – ')} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${extraAdd(x)}${brokTxt(x)}${x.gd ? ' from godown' : ''}`), (L.purchases || []).map((x) => `bought ${x.acc}${x.detail ? ' – ' + x.detail : ''} ${x.kg ? num(x.kg) + 'kg' : '–'} @${x.rate}${extraAdd(x, true)}${brokTxt(x)}${x.gd ? ' into godown' : ''}`), L.gd_load ? `from our godown ${gdLoadTxt(L.gd_load)}` : []).join(', ');
 // Delete trip: shows the trip as it is saved (not what is typed in the form) and what changes, then asks once more.
 function deleteTripHtml(L) {
   const pb = Object.values(D.bills).filter((b) => (b.links || []).some((l) => String(l.load) === String(L.no))).map((b) => b.no), sb = (L.sale_bills || []).map((b) => b.no);
   const lines = (side, word) => (L[side] || []).map((x) => `${word}: ${esc(x.acc)}${side === 'sales' ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} · ${x.kg ? num(x.kg) + ' kg' : 'weight pending'} = ${inr(HTC.lineValue(x))}<br>`).join('');
-  return `<div class="doubt" style="margin-top:12px"><b style="color:var(--bad)">Delete ${esc(tRef(L.no, true))}?</b><br>${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br>${lines('sales', 'Karchu')}${lines('purchases', 'Jama')}
+  return `<div class="doubt" style="margin-top:12px"><b style="color:var(--bad)">Delete ${esc(tRef(L.no, true))}?</b><br>${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}<br>${lines('sales', 'Karchu')}${lines('purchases', 'Jama')}${L.gd_load ? `Jama: Our godown · ${gdLoadTxt(L.gd_load)}, goes back to the stock<br>` : ''}
    These amounts come off the party balances and the profit. Payments do not change.${pb.length ? `<br>Purchase bill ${pb.map(esc).join(', ')} stays in Bills.` : ''}${sb.length ? `<br>Our sale bill ${sb.map(esc).join(', ')} will wait on Home for another trip.` : ''}</div>
    <div class="row" style="margin-top:8px"><button class="warn" style="background:var(--bad);color:var(--paper)" data-act="deltrip2">Yes, delete ${esc(tRef(L.no, true))}</button><button class="ghost" data-act="deltripno">No, keep it</button></div>`;
 }
@@ -569,8 +579,10 @@ async function saveLoad(joinNo) {
   // Purchase lines whose account or mill changed (a broker was added): their bills must follow to the new one.
   const moved = F.purchases.map((x) => ({ was: x.was, wasMill: x.wasMill || '', acc: canonAcc(x.acc), mill: x.detail.trim() })).filter((m) => m.was && m.acc && (m.was !== m.acc || m.wasMill !== m.mill));
   const c = cleanLoad(F);
-  if (!c.sales.length && !c.purchases.length) return toast('Add at least one line');
-  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)'); toast(`Added to ${tRef(joinNo, true)}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
+  const into = joinNo ? D.loads[String(joinNo)] : null;
+  if (c.gd_load && !c.sales.length && !(into && (into.sales || []).length)) return toast('Choose who the godown stock was sold to');
+  if (!c.sales.length && !c.purchases.length && !c.gd_load) return toast('Add at least one line');
+  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)', c.gd_load); toast(`Added to ${tRef(joinNo, true)}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
   const isNew = !c.no;
   const old = isNew ? null : D.loads[String(c.no)];
   if (!isNew && !old) return toast('This trip was deleted on another phone');
@@ -710,12 +722,12 @@ function loadBody(L) {
   const row = (l, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span class="muted">${l}</span><b class="n">${v}</b></div>`;
   const sl = (L.sales || []).map((x) => `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? '<br><span class="muted">' + saleDet(x).map((t, k) => t && (k ? 'Delivered to: ' : '') + esc(t)).filter(Boolean).join('<br>') + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}${x.gd ? '<br><b>Loaded from our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') : ''}</div>`).join('') || '<p class="muted">No sale line.</p>';
   const sbs = (L.sale_bills || []).map((b) => `<div class="line" style="border-style:solid"><span class="okc" style="font-weight:800">✓ Our bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl · ${inr(b.amount)}</span><br><span class="muted">${esc(b.party)}</span>${/^https:\/\/drive\.google\.com\//.test(b.url || '') ? `<br><a href="${esc(b.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;margin-top:6px;padding:6px 12px;min-height:32px;border-radius:10px;font-weight:600;font-size:15px;text-decoration:none;color:var(--g);background:var(--g2)">🧾 Open bill (Drive)</a>` : ''}</div>`).join('') || '';
-  const pl = (L.purchases || []).map((x) => { const b = billOf(x); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets && !VIEW ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : partyBills(x.acc).ok ? '' : `<button class="alt" style="margin-top:6px;padding:6px 12px;min-height:36px" data-act="tripbill" data-k="${esc([L.no, x.acc, x.detail || ''].join('|'))}">Attach purchase bill</button>`}</div>`; }).join('') || '<p class="muted">No purchase line.</p>';
+  const pl = (L.purchases || []).map((x) => { const b = billOf(x); return `<div class="line"><b>${esc(x.acc)}</b>${x.detail ? ' – ' + esc(x.detail) : ''}${x.date && x.date !== L.date ? '<br><span class="muted">Ledger date ' + esc(x.date) + '</span>' : ''}<br>${x.kg ? num(x.kg) + ' kg' : '<span class="cr">weight pending</span>'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, true))} = <b>${inr(HTC.lineValue(x))}</b>${brokTxt(x)}<br>${x.gd ? '<b>Unloaded into our godown</b>' + (n(x.bags) ? ' · ' + num(x.bags) + ' bags' : '') + '<br>' : ''}${b ? `<span class="okc" style="font-weight:800">✓ Bill ${esc(b.no)}</span> <span class="muted">${esc(b.date)} · ${esc(b.qtl)} Qtl</span>${b.image ? ` <button class="alt" style="padding:6px 10px;min-height:32px" data-act="viewbill" data-img="${esc(b.image)}">View bill</button>` : (assets && !VIEW ? ` <label class="btn ghost" style="display:inline-flex;align-items:center;margin:4px 0 0;padding:6px 10px;min-height:32px;color:var(--g);font-size:14px;border:1px solid var(--line);background:transparent">📷 No photo – add<input type="file" accept="image/*" class="billup" data-id="${esc(b._id)}" hidden></label>` : ' <span class="muted">(no photo)</span>')}` : partyBills(x.acc).ok ? '' : `<button class="alt" style="margin-top:6px;padding:6px 12px;min-height:36px" data-act="tripbill" data-k="${esc([L.no, x.acc, x.detail || ''].join('|'))}">Attach purchase bill</button>`}</div>`; }).join('') + (L.gd_load ? `<div class="line"><b>Our godown</b><br>${n(L.gd_load.kg) ? '' : '<span class="cr">'}${gdLoadTxt(L.gd_load)}${n(L.gd_load.kg) ? '' : '</span>'}, from stock</div>` : '') || '<p class="muted">No purchase line.</p>';
   return `<div style="max-width:720px;margin:0 auto"><div class="row" style="margin-bottom:10px"><button class="ghost" data-act="closeload">← Back</button><span class="sp"></span><button data-act="editload" data-no="${esc(L.no)}">✎ Edit trip</button></div>
    <div class="card"><h2>${esc(tRef(L.no))}</h2>${HTC.oneFirm ? '' : `<p style="margin:2px 0"><b>${FNAME[HTC.firmOfLoad(L)]}</b></p>`}<p class="muted">${esc(L.date)} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(L.item)}</p>${L.note ? `<div class="doubt">${esc(L.note)}</div>` : ''}</div>
    <div class="card"><h3>Sold to (karchu)</h3>${sl}${sbs ? `<h3 style="margin-top:12px">Our sale bill</h3>${sbs}` : ''}</div>
    <div class="card"><h3>Bought from (jama)</h3>${pl}</div>
-   <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${row('Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.buy))}${c.gdIn ? row('Kept in godown (not a cost of this trip)', '−' + inr(c.gdIn)) : ''}${c.gdOut ? row('Cost of godown stock sold', c.noCost ? '<span class="cr">not known: enter the purchase</span>' : inr(c.gdOut)) : ''}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
+   <div class="card"><h3>Trip summary</h3>${row('Sold kg', num(c.sk))}${row('Bought kg', num(c.pk))}${L.gd_load ? row('From our godown kg', num(c.gk)) : ''}${row(L.gd_load ? 'Kg gap (sold − bought − godown)' : 'Kg gap (sold − bought)', `<span class="${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</span>`)}${row('Sale value', inr(c.sv))}${row('Purchase value', inr(c.buy))}${c.gdIn ? row('Kept in godown (not a cost of this trip)', '−' + inr(c.gdIn)) : ''}${c.gdOut ? row('Cost of godown stock sold', c.noCost ? '<span class="cr">not known: enter the purchase</span>' : inr(c.gdOut)) : ''}${row('Margin', inr(c.margin))}${row('Kirayi (estimate)', c.kirayi ? inr(c.kirayi) : '–')}${row('Brokerage', c.brok ? inr(c.brok) : '–')}${row('Profit', `<span class="${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</span>`)}${row('Profit per quintal', c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–')}</div></div>`;
 }
 function showLoad(no) {
   const L = D.loads[String(no)]; if (!L) return;
@@ -1174,7 +1186,7 @@ function viewVehicles() {
      ${Ls[0].lorry ? `<p class="lb">Size${VIEW ? `: ${sizeName(vehSize(openVeh))}` : ''}</p>${VIEW ? '' : `<div class="chips2 sizes">${VSIZES.map((s) => `<button type="button" class="${vehSize(openVeh) === s ? 'on' : ''}" aria-pressed="${vehSize(openVeh) === s}" data-act="vsize" data-v="${s}">${sizeIcon(s)}${sizeName(s)}</button>`).join('')}</div>`}` : ''}
      <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.filter(HTC.isTrip).length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div></div>
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th>Trip #</th><th>Date</th><th>Item</th><th>Sold to</th><th>Bought from</th><th class="n">Sold kg</th><th class="n">Bought kg</th><th class="n">Kg gap</th></tr></thead><tbody>
-     ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = HTC.loadCalc(L, {}).gap; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
+     ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = HTC.loadCalc(L, {}).gap; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).concat(L.gd_load ? `Our godown (${gdLoadTxt(L.gd_load)})` : []).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
      <tr style="font-weight:800"><td></td><td></td><td></td><td></td><td></td><td>Total</td><td class="n">${num(ts)}</td><td class="n">${num(tp)}</td><td class="n">${num(Ls.reduce((t, L) => t + HTC.loadCalc(L, {}).gap, 0))}</td></tr>
      </tbody></table></div>`;
   }
@@ -1195,7 +1207,7 @@ const wavg = (lines) => { let kg = 0, v = 0, cnt = 0, plain = 0; for (const x of
 const shortDate = (d) => String(d || '').slice(0, 5);
 function dashCharts(C) {
   // 1. profit per trip (oldest to newest, last N trips)
-  const waitW = (L) => (L.sales || []).some((x) => !n(x.kg)) || (L.purchases || []).some((x) => !n(x.kg));
+  const waitW = noKg;
   const byNo = C.filter(([L]) => !waitW(L) && HTC.isTrip(L)).sort((a, b) => n(a[0].no) - n(b[0].no)), skipped = C.filter(([L]) => waitW(L) && HTC.isTrip(L)).length; // godown entries are not trips
   const last = ptrips ? byNo.slice(-ptrips) : byNo;
   const pts = last.map(([L, c]) => ({ label: tHash(L.no), v: c.profit, no: L.no,
@@ -1263,7 +1275,7 @@ function tripsTable() {
   return `    <div class="card"><p class="muted">Kg gap = sold − bought. ${(() => { const s = dashRows(C).map(([L]) => L); return s.length === C.length ? tripsTxt(s) : 'Showing ' + tripsTxt(s) + ' of ' + tripsTxt(C.map(([L]) => L)); })()}</p>
     <div class="grid" style="margin-bottom:8px"><div><label for="dsort">Sort by</label><select id="dsort" data-act="dsort">${DSORTS.map(([v, l]) => `<option value="${v}" ${v === dsort ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div><label for="dfilter">Filter</label><input id="dfilter" data-act="dfilter" value="${esc(dfilter)}" placeholder="Party, lorry, item or date"></div></div><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Date</th><th>Lorry</th><th>Item</th><th>Sold to</th><th class="n">Sold kg</th><th>Bought from</th><th class="n">Bought kg</th><th class="n">Kg gap</th><th class="n">Sale ₹</th><th class="n">Purchase ₹</th><th class="n">Margin ₹</th><th class="n">Kirayi ₹</th><th class="n">Brokerage ₹</th><th class="n">Profit ₹</th><th class="n">Profit ₹/q</th></tr></thead><tbody>
-    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + esc(extraAdd(x, true)) + ')').join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(HTC.inward(L) ? c.buy : c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td>${(L.sales || []).some((x) => !n(x.kg)) ? '<td class="n muted" colspan="2">weight pending</td>' : `<td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td>`}</tr>`).join('')}
+    ${dashRows(C).map(([L, c]) => `<tr><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.lorry || '–')}</td><td>${esc(L.item)}</td><td>${esc((L.sales || []).map((x) => x.acc).join(' + '))}</td><td class="n">${num(c.sk)}</td><td>${(L.purchases || []).map((x) => esc(x.acc) + ' (' + (x.kg ? num(x.kg) + ' kg' : 'kg –') + ' @ ₹' + num(x.rate) + '/q' + esc(extraAdd(x, true)) + ')').concat(L.gd_load ? `Our godown (${gdLoadTxt(L.gd_load)})` : []).join('<br>')}</td><td class="n">${num(c.pk)}</td><td class="n ${c.gap > 0 ? 'okc' : c.gap < 0 ? 'dr' : ''}">${num(c.gap)}</td><td class="n">${inr(c.sv)}</td><td class="n">${inr(HTC.inward(L) ? c.buy : c.pv)}</td><td class="n">${inr(c.margin)}</td><td class="n">${c.kirayi ? inr(c.kirayi) : '–'}</td><td class="n">${c.brok ? inr(c.brok) : '–'}</td>${(L.sales || []).some((x) => !n(x.kg)) ? '<td class="n muted" colspan="2">weight pending</td>' : `<td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${inr(c.profit)}</td><td class="n ${c.profit < 0 ? 'dr' : 'okc'}">${c.sk ? (c.profit < 0 ? '−₹' : '₹') + Math.abs(c.profit / (c.sk / 100)).toFixed(2) : '–'}</td>`}</tr>`).join('')}
     </tbody></table></div></div>`;
 }
 
@@ -1456,7 +1468,7 @@ function gdChange(loads, G, items) {
   return items.map((i) => `<br>${esc(i)} in godown: ${kgq(kg(was, i))} now, <b>${kgq(kg(now, i))}</b> after`).join('') + now.filter((s) => s.low && items.includes(s.item)).map((s) => `<br><b class="dr">${gdLow(s)} Check the weight, or an unload is not entered yet.</b>`).join('');
 }
 const gdLow = (s) => `${esc(s.item)} goes below zero on ${esc(s.low.date)} (${kgq(s.low.close)}).`;
-const hasGd = (L) => !!L && (L.sales || []).concat(L.purchases || []).some((x) => x.gd);
+const hasGd = (L) => !!L && (!!L.gd_load || (L.sales || []).concat(L.purchases || []).some((x) => x.gd));
 function gdLoadHtml(L) { // L = the trip as it will be saved
   const old = L.no ? D.loads[String(L.no)] : null; if (!hasGd(L) && !hasGd(old)) return '';
   return gdChange({ ...D.loads, [L.no || 'new']: L }, GD, [...new Set([L].concat(old || []).filter(hasGd).map((x) => x.item))]);
@@ -1531,11 +1543,14 @@ async function downloadGodown() {
 // folio/ broker, party, delivered to, item with Jama or Karchu, weight and rate, lorry number.
 // Details in the middle; the final amount goes in the left column for Jama and the right column for Karchu.
 let dsDate = '';
+// The godown's jama on the day book page: its weight, with no amount, because nobody is owed for it.
+const gdDayEntry = (L) => ({ acc: 'Our godown', gd: true, what: L.item, side: 'Jama', amount: 0, kg: n(L.gd_load.kg), rate: 0, lorry: L.lorry, load: L.no });
 function dayEntries() {
   const by = {}, add = (date, e) => { if (date) (by[date] = by[date] || []).push(e); };
   for (const L of loadsSorted()) {
     for (const x of L.sales || []) { const [party, to] = saleDet(x); add(L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
     for (const x of L.purchases || []) { const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    if (L.gd_load) add(L.date, gdDayEntry(L));
   }
   for (const g of Object.values(D.goods)) { const [party, to] = splitDet(g.section); add(g.date, { acc: g.acc, party, to, what: g.part, side: g.side === 'J' ? 'Jama' : 'Karchu', amount: HTC.r2(n(g.qty) * n(g.rate)), qty: n(g.qty), unit: g.unit || '', rate: n(g.rate) }); }
   for (const m of Object.values(D.money).sort((a, b) => n(a.seq) - n(b.seq))) {
@@ -1548,9 +1563,9 @@ function dayEntries() {
 const dsAmt = (v) => (Math.round(n(v)) ? num(v) : '');
 function daySheetEntry(e, bare) { // bare === true: without the account name, for a page that is already that account's
   const rate = e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>';
-  const calc = e.old ? '' : e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
+  const calc = e.gd ? (e.kg ? num(e.kg) + ' kg, from stock' : '<span class="dswait">weight pending</span>') : e.old ? '' : e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
   const amt = e.load && !(e.kg && e.rate) ? '' : dsAmt(e.amount);
-  const body = `<span class="dsm">${bare === true ? '' : `<b>${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/ ${esc(e.acc)}</b>`}${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span></span>
+  const body = `<span class="dsm">${bare === true ? '' : `<b>${e.gd ? esc(e.acc) : `${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/ ${esc(e.acc)}`}</b>`}${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span></span>
     <span class="dsa dsj">${e.side === 'Jama' ? amt : ''}</span><span class="dsm">${calc}</span><span class="dsa dsk">${e.side === 'Karchu' ? amt : ''}</span>
     ${e.load ? `<span class="dsm">${e.extra ? `<span>${esc(e.extra)}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
   return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
@@ -1674,6 +1689,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'nbsave') { b.disabled = true; try { await saveBroker(); } finally { b.disabled = false; } }
     else if (a === 'addline') { F[b.dataset.side].push(b.dataset.side === 'sales' ? { acc: '', detail: '', kg: '', rate: '' } : { acc: '', detail: '', kg: '', rate: '', extra: '', date: '' }); render(); }
     else if (a === 'lpick') { setLineBroker(b.dataset.side, F[b.dataset.side][+b.dataset.i], b.dataset.v); render(); }
+    else if (a === 'addgdload') { F.gd_load = { kg: '', bags: '' }; render(); }
+    else if (a === 'rmgdload') { delete F.gd_load; render(); }
     else if (a === 'rmline') { NB = null; F[b.dataset.side].splice(+b.dataset.i, 1); render(); }
     else if (a === 'reviewload') { if (lineGap()) toast('Choose the party'); else if (brokBad()) toast('Brokerage must be a number'); else if (extraBad(F.sales.concat(F.purchases))) toast(extraBad(F.sales.concat(F.purchases))); else $('#review').innerHTML = summaryHtml(cleanLoad(F)); }
     else if (a === 'saveload') { b.disabled = true; await saveLoad(b.dataset.join ? +b.dataset.join : null); }
@@ -1760,7 +1777,7 @@ UI = window.LekkaNew({
   api, db, VIEW, STARTED, plural, D, $, esc, inr, num, toIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
   addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, VSIZES, vehGroups, vehSize, sizeName, sizeIcon, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
   firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm, adjForm,
-  cleanLoad, setLineBroker, saveLoad, deleteTrip, newBroker(on) { NB = { on, name: '', rate: '' }; }, get NB() { return NB; }, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
+  cleanLoad, setLineBroker, saveLoad, deleteTrip, newBroker(on) { NB = { on, name: '', rate: '' }; }, get NB() { return NB; }, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, gdLoadTxt, gdLoadFloor, gdDayEntry, noKg, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },
   oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, twins, twinsHtml, toFill, toFillHtml, newFromBills, viewBillTotals, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
   get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },

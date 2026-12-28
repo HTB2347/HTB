@@ -71,7 +71,7 @@ window.LekkaNew = (X) => {
   const blankBuy = (acc = '') => ({ acc, detail: '', kg: '', rate: '', extra: '', extraFor: '', date: '' });
   const freshUI = () => ({ more: false, typed: {}, date: false, auto: {}, sure: '' });
   const newSlip = () => { SL = { ...X.blankLoad(), date: day(), sales: [blankSale()], purchases: [] }; U = freshUI(); };
-  const started = () => SL && (SL.lorry || SL.note || SL.purchases.length || SL.sales.some((x) => x.acc || x.kg || x.rate));
+  const started = () => SL && (SL.lorry || SL.note || SL.gd_load || SL.purchases.length || SL.sales.some((x) => x.acc || x.kg || x.rate));
   /* A trip from a sale bill waiting on Home: date, vehicle, buyer, item, weight and rate come from the bill; the mills are added by him.
      The bill writes names its own way (VINAYAKA BROKERS, ALCOWAVE ETHANOL), so the name already used in the books is looked up. */
   function billSale(b) {
@@ -126,7 +126,7 @@ window.LekkaNew = (X) => {
     const rate = `<div><label for="${side}${i}rate">Rate ₹/q${last ? `, last ₹${num(last)}` : ''}</label><input id="${side}${i}rate" inputmode="decimal" autocomplete="off" data-f="${p}.rate" value="${esc(x.rate)}"></div>`;
     return `<div class="g2">${kg + rate}</div>`;
   };
-  const extras = (side, x, i) => (!U.more ? '' : `<div class="extra"><div class="chips2">${chip('gd', `${side}.${i}`, side === 'sales' ? 'From our godown' : 'Unloaded at our godown', x.gd)}</div>
+  const extras = (side, x, i) => (!U.more ? '' : `<div class="extra"><div class="chips2">${side === 'sales' && SL.gd_load && !x.gd ? '' : chip('gd', `${side}.${i}`, side === 'sales' ? 'From our godown' : 'Unloaded at our godown', x.gd)}</div>
     <div class="g2">${x.gd ? `<div><label>Bags</label><input inputmode="numeric" data-f="${side}.${i}.bags" value="${esc(x.bags || '')}"></div>` : ''}<div><label>Extra amount ₹</label><input inputmode="decimal" data-f="${side}.${i}.extra" value="${esc(x.extra || '')}" placeholder="on top of the bill"></div>
     <div><label>Extra is for</label><input data-f="${side}.${i}.extraFor" value="${esc(x.extraFor || '')}" placeholder="hamali, mamulu…"></div>${X.brokers().includes(x.acc) ? `<div><label>Brokerage ₹/q, this trip</label><input inputmode="decimal" data-f="${side}.${i}.brok" value="${esc(x.brok ?? '')}" placeholder="usual ₹${n(X.brokerRates()[x.acc])}"></div>` : ''}</div></div>`);
   const buyerLabel = (b) => `${b.broker ? `<small>${esc(b.acc)}</small>` : ''}${esc(b.party || (b.broker ? 'Direct' : b.acc))}${b.to ? `<small>to ${esc(b.to)}</small>` : ''}`;
@@ -148,9 +148,18 @@ window.LekkaNew = (X) => {
      ${nums('purchases', x, i)}
      <button type="button" class="link" data-n="via" data-v="${i}">${isB ? `Through ${esc(x.acc)}, brokerage ₹${HTC.brokRate({ ...x, brok: String(x.brok ?? '').trim() }, X.brokerRates())}/q. Change` : 'Bought through a broker?'}</button>${X.NB && X.NB.on === 'purchases.' + i ? X.newBrokerHtml(X.NB.on) : ''}${extras('purchases', x, i)}</div>`;
   }
+  // The part of the lorry loaded from our godown: a jama with a weight and bags, no rate and no party.
+  const inGodown = () => { const s = HTC.godownStock(D.loads, X.GD).find((g) => g.item === SL.item); return s ? s.kg : 0; };
+  function godownHtml() {
+    const g = SL.gd_load, k = SL.purchases.length; if (!g) return '';
+    return `<div class="mill"><div class="mt"><b>${k ? `<small>Jama ${k + 1}</small>` : ''}Our godown</b><button type="button" class="link bad" data-n="rmgodown">Remove</button></div>
+     <div class="g2"><div><label for="gdkg">Weight, kg</label><input id="gdkg" inputmode="decimal" autocomplete="off" data-f="gd_load.kg" value="${esc(g.kg || '')}" placeholder="Blank if not known"></div><div><label for="gdbags">Bags</label><input id="gdbags" inputmode="numeric" autocomplete="off" data-f="gd_load.bags" value="${esc(g.bags || '')}"></div></div>
+     <p class="muted hint">No rate needed. The cost is taken from what the godown stock was bought for.</p></div>`;
+  }
   function slipHtml() {
     const used = topLorries(), show = (U.size ? used.filter((v) => X.vehSize(v) === U.size) : used).slice(0, U.size ? 8 : 5); if (SL.lorry && !show.includes(SL.lorry)) show.unshift(SL.lorry);
     const mills = topBuys().filter(([a, m]) => !SL.purchases.some((x) => x.acc === a && (!isBroker(a) || x.detail === m))).slice(0, 8), usual = [day(), day(1)].includes(SL.date);
+    const jamas = SL.purchases.length + (SL.gd_load ? 1 : 0), gdChip = SL.gd_load || SL.sales.some((x) => x.gd) ? '' : chip('godown', '', `Our godown<small>${esc(X.kgq(inGodown()))} there</small>`, false);
     const form = `${U.bill ? `<p class="frombill">Filled from bill <b>${esc(U.bill.no)}</b>${U.bill.via ? `, through ${esc(U.bill.via)}` : ''}. Check the buyer and add the mill. If the factory weight is still to come, clear the weight.${U.bill.mixed ? ' <b>This bill has two different items, but a trip has one. Check the item.</b>' : ''}</p>` : ''}<p class="muted hint">Same order as your day book. Leave a weight blank if you don’t know it yet. Home will ask for it.</p>
      <div class="chips2">${chip('date', day(), 'Today', SL.date === day())}${chip('date', day(1), 'Yesterday', SL.date === day(1))}${chip('odate', '', usual ? 'Other date' : esc(SL.date), !usual)}</div>${U.date || !usual ? `<input type="date" data-f="date" aria-label="Date" value="${esc(X.toIso(SL.date))}" style="margin-top:8px">` : ''}
      ${SL.sales.map(saleHtml).slice(0, 1).join('')}
@@ -159,8 +168,8 @@ window.LekkaNew = (X) => {
      ${SL.sales.slice(1).map((x, j) => saleHtml(x, j + 1) + nums('sales', x, j + 1) + extras('sales', x, j + 1)).join('')}
      ${U.more ? `<button type="button" class="link" data-n="addsale">${SL.sales.length ? 'Add another buyer on this lorry' : 'Add a buyer'}</button>` : ''}
      <p class="lb">Vehicle</p><div class="chips2 sizes" role="group" aria-label="Vehicle size">${X.VSIZES.map((s) => chip('vsize', s, X.sizeIcon(s) + X.sizeName(s), U.size === s)).join('')}</div><div class="chips2">${show.map((v) => chip('lorry', v, esc(X.vehFmt(v)), SL.lorry === v)).join('')}${chip('lorries', '', 'Other', false)}</div>
-     <p class="lb">Jama <small>${SL.purchases.length ? `${SL.purchases.length} on this lorry` : 'bought from. One lorry can have many, tap each mill'}</small></p>${SL.purchases.map(millHtml).join('')}${SL.purchases.length ? '<p class="addj">+ Add another jama</p>' : ''}
-     <div class="chips2">${mills.map((m) => chip('buy', JSON.stringify(m), m[1] ? `<small>${esc(m[0])}</small>${esc(m[1])}` : esc(m[0]) + (isBroker(m[0]) ? '<small>broker</small>' : ''), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
+     <p class="lb">Jama <small>${jamas ? `${jamas} on this lorry` : 'bought from. One lorry can have many, tap each mill'}</small></p>${SL.purchases.map(millHtml).join('')}${godownHtml()}${jamas ? '<p class="addj">+ Add another jama</p>' : ''}
+     <div class="chips2">${gdChip}${mills.map((m) => chip('buy', JSON.stringify(m), m[1] ? `<small>${esc(m[0])}</small>${esc(m[1])}` : esc(m[0]) + (isBroker(m[0]) ? '<small>broker</small>' : ''), false)).join('')}${chip('mills', 'new', 'Other<small>search or new</small>', false)}</div>`;
     const foot = `<div id="live">${liveHtml()}</div><div id="dosave">${saveHtml()}</div>
      <button type="button" class="ghost wide" data-n="more">${U.more ? 'Hide extra, godown, firm and note' : 'Extra amount, godown, firm, note'}</button>
      ${U.more ? `<div class="morebox">${HTC.oneFirm ? '' : `<label>Firm (GST)</label><div class="chips2">${['A', 'H'].map((f) => chip('firm', f, esc(X.FNAME[f]), HTC.firmOfLoad(SL) === f)).join('')}</div>${X.gstWarn(HTC.firmOfLoad(SL), SL.date)}`}<label>Note</label><input data-f="note" value="${esc(SL.note)}"></div>` : ''}
@@ -171,19 +180,19 @@ window.LekkaNew = (X) => {
   function liveHtml() {
     const c = slipClean(), k = HTC.loadCalc(c, X.brokerRates()), known = new Set(X.accNames().map(X.accKey));
     const fresh = [...new Set(c.sales.concat(c.purchases).map((x) => x.acc))].filter((a) => !known.has(X.accKey(a)));
-    const waitS = c.sales.some((x) => !x.kg), waitP = c.purchases.some((x) => !x.kg), direct = !c.sales.concat(c.purchases).some((x) => x.gd);
-    const small = c.sales.concat(c.purchases).find((x) => x.kg && x.kg < 200);
+    const waitS = c.sales.some((x) => !x.kg), waitP = c.purchases.concat(c.gd_load || []).some((x) => !x.kg), hasP = c.purchases.length || c.gd_load, direct = !c.sales.concat(c.purchases).some((x) => x.gd);
+    const small = c.sales.concat(c.purchases, c.gd_load || []).find((x) => x.kg && x.kg < 200);
     const weight = (kg, wait) => (kg ? num(kg) + ' kg' : '') + (wait ? ' <small>weight to come</small>' : '');
     const row = (a, b, cls = '') => `<div><span>${a}</span><b class="${cls}">${b}</b></div>`;
-    const book = !wide.matches ? '' : `<div class="dspage mini">${c.sales.map((x) => { const [party, to] = X.saleDet(x); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Karchu', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('')}${c.purchases.map((x) => { const [party, to] = HTC.splitDet(x.detail); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Jama', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('') || (c.sales.length ? '' : '<div class="dse"><span class="dsm muted">Fills in as you type.</span></div>')}</div>`;
-    return `${book}<div class="sum">${c.sales.length ? row('Total karchu weight', weight(k.sk, waitS)) : ''}${c.purchases.length ? row('Total jama weight', weight(k.pk, waitP)) : ''}
-      ${row('Sale', c.sales.length ? inr(k.sv) : '–')}${row('Purchase', c.purchases.length ? inr(k.pv) : '–')}
-      ${direct && k.sk && k.pk && !waitS && !waitP && k.gap ? row('Weight difference', `${k.gap > 0 ? '+' : '−'}${num(Math.abs(k.gap))} kg`, Math.abs(k.gap) > 300 ? 'bcr' : '') : ''}
-      ${c.sales.length && c.purchases.length && !waitS && !waitP ? row('Profit after kirayi and brokerage', inr(k.profit), k.profit < 0 ? 'bcr' : 'bdr') : ''}
+    const book = !wide.matches ? '' : `<div class="dspage mini">${c.sales.map((x) => { const [party, to] = X.saleDet(x); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Karchu', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).join('')}${c.purchases.map((x) => { const [party, to] = HTC.splitDet(x.detail); return X.daySheetEntry({ acc: x.acc, party, to, what: c.item, side: 'Jama', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: x.kg, rate: x.rate, lorry: c.lorry, load: 'new' }); }).concat(c.gd_load ? X.daySheetEntry({ ...X.gdDayEntry(c), load: 'new' }) : []).join('') || (c.sales.length ? '' : '<div class="dse"><span class="dsm muted">Fills in as you type.</span></div>')}</div>`;
+    return `${book}<div class="sum">${c.sales.length ? row('Total karchu weight', weight(k.sk, waitS)) : ''}${hasP ? row('Total jama weight', weight(k.pk + k.gk, waitP)) : ''}
+      ${row('Sale', c.sales.length ? inr(k.sv) : '–')}${row(c.gd_load ? 'Purchase, with godown cost' : 'Purchase', hasP ? inr(k.pv) : '–')}
+      ${direct && k.sk && (k.pk || k.gk) && !waitS && !waitP && k.gap ? row('Weight difference', `${k.gap > 0 ? '+' : '−'}${num(Math.abs(k.gap))} kg`, Math.abs(k.gap) > 300 ? 'bcr' : '') : ''}
+      ${c.sales.length && hasP && !waitS && !waitP ? row('Profit after kirayi and brokerage', inr(k.profit), k.profit < 0 ? 'bcr' : 'bdr') : ''}
       ${HTC.oneFirm ? '' : row('Firm', esc(X.FSHORT[HTC.firmOfLoad(c)]))}</div>
       ${small ? `<p class="warnline">${num(small.kg)} kg looks too small. Weights are in kg, not tonnes.</p>` : ''}
       ${fresh.length ? `<p class="warnline">New name in the books: ${fresh.map(esc).join(', ')}</p>` : ''}
-      ${c.sales.filter((x) => x.gd).map((x) => `<div class="doubt">${X.floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate)}</div>`).join('')}${X.gdLoadHtml(c)}`;
+      ${c.sales.filter((x) => x.gd).map((x) => `<div class="doubt">${X.floorHtml(c.item, c.sales.reduce((t, s) => t + s.kg, 0), x.acc, x.rate)}</div>`).join('')}${c.gd_load && c.sales.length ? `<div class="doubt">${X.gdLoadFloor(c).replace(/^<br>/, '')}</div>` : ''}${X.gdLoadHtml(c)}`;
   }
   function saveHtml() {
     const m = X.sameDay(SL.date, SL.lorry);
@@ -194,9 +203,9 @@ window.LekkaNew = (X) => {
     if (saving) return;
     const c = slipClean();
     if (SL.sales.concat(SL.purchases).some((x) => !String(x.acc).trim() && (num0(x.kg) || num0(x.rate) || num0(x.extra)))) return note(SL.sales.some((x) => !x.acc && (num0(x.kg) || num0(x.rate))) ? 'Choose who it was sold to' : 'Choose the mill');
-    if (!c.sales.length && !c.purchases.length) return note('Choose the buyer or a mill first');
+    if (!c.sales.length && !c.purchases.length && !c.gd_load) return note('Choose the buyer or a mill first');
     // Half a lorry is allowed (the mills are often written later), but not by mistake.
-    const gdOnly = c.sales.concat(c.purchases).every((x) => x.gd), half = join || gdOnly || c.sales.some((x) => x.gd) ? '' : !c.sales.length ? 'No buyer chosen. Tap Save again to save only the jama.' : !c.purchases.length ? 'No mill chosen. Tap Save again to save only the karchu.' : '';
+    const gdOnly = c.sales.concat(c.purchases).every((x) => x.gd), half = join || gdOnly || c.gd_load || c.sales.some((x) => x.gd) ? '' : !c.sales.length ? 'No buyer chosen. Tap Save again to save only the jama.' : !c.purchases.length ? 'No mill chosen. Tap Save again to save only the karchu.' : '';
     if (half && U.sure !== half) { U.sure = half; return note(half); }
     const keep = JSON.stringify([SL, U]), was = join ? JSON.parse(JSON.stringify(D.loads[String(join)])) : null, had = new Set(Object.keys(D.loads));
     for (const x of SL.sales.concat(SL.purchases)) { x.kg = num0(x.kg) || ''; x.rate = num0(x.rate) || ''; }
@@ -262,15 +271,15 @@ window.LekkaNew = (X) => {
   /* ---------- Home ---------- */
   function buyerName(L) { const x = (L.sales || [])[0]; if (!x) return HTC.inward(L) ? L.purchases.map((p) => p.acc).join(' + ') + ' → Godown' : (L.purchases || []).map((p) => p.acc).join(' + ') || 'Empty entry'; return L.sales.map((s) => X.saleDet(s)[0] || s.acc).join(' + '); }
   function tripLine(L, br, sel) {
-    const c = HTC.loadCalc(L, br), wait = (L.sales || []).concat(L.purchases || []).some((x) => !n(x.kg)), gd = HTC.inward(L), kg = gd ? c.pk : c.sk, x = (L.sales || [])[0], [party, to] = x ? X.saleDet(x) : ['', ''];
+    const c = HTC.loadCalc(L, br), wait = X.noKg(L), gd = HTC.inward(L), kg = gd ? c.pk : c.sk, x = (L.sales || [])[0], [party, to] = x ? X.saleDet(x) : ['', ''];
     const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', ');
     return `<button type="button" class="ln ${sel ? 'sel' : ''}" data-act="openload" data-no="${esc(L.no)}"><span><b>${esc(buyerName(L))}</b><small>${esc([X.tRef(L.no), nice(L.date), X.vehFmt(L.lorry) || 'no vehicle yet'].join(' · '))}</small><small>${esc([L.item, kg ? num(kg) + ' kg' : 'weight to come', party ? x.acc : '', to ? 'to ' + to : ''].filter(Boolean).join(' · '))}</small></span><span class="amt ${wait ? 'cr2' : gd ? '' : c.profit < 0 ? 'bcr' : 'bdr'}">${wait ? 'Weight' : gd ? 'In godown' : inr(c.profit)}<small>${wait ? 'to come' : gd ? 'no sale yet' : 'profit'}${bills ? ' · bill ' + esc(bills) : ''}</small></span></button>`;
   }
   function askHtml(p, i) { // one missing weight, rate or vehicle
-    const kg = p.field.endsWith('kg'), sale = p.field.startsWith('sales'), L = D.loads[String(p.load)] || {}, x = p.field === 'lorry' ? null : (L[p.field.split('.')[0]] || [])[+p.field.split('.')[1]] || {};
+    const kg = p.field.endsWith('kg'), sale = p.field.startsWith('sales'), L = D.loads[String(p.load)] || {}, x = p.field === 'lorry' ? null : p.field === 'gd_load.kg' ? { acc: 'Our godown' } : (L[p.field.split('.')[0]] || [])[+p.field.split('.')[1]] || {};
     const who = x ? (sale ? X.saleDet(x)[0] || x.acc : x.acc) : '', q = p.field === 'lorry' ? 'Which vehicle was it?' : kg ? `${who}: what was the weight?` : `${who}: what was the rate?`;
-    const buys = kg && sale ? L.purchases || [] : [], other = buys.reduce((t, y) => t + n(y.kg), 0), some = buys.some((y) => !n(y.kg));
-    return `<div class="ask"><b>${esc(q)}</b><small>${esc([X.tRef(p.load), nice(p.date), X.vehFmt(p.lorry), p.field === 'lorry' ? p.party : p.detail].filter(Boolean).join(' · '))}</small>${other ? `<p class="buyt"><span>Total purchase weight${buys.length > 1 ? ` <small>${buys.length} mills${some ? ', some still to come' : ''}</small>` : ''}</span><b>${num(other)} kg</b></p>` : ''}
+    const buys = kg && sale ? (L.purchases || []).concat(L.gd_load || []) : [], other = buys.reduce((t, y) => t + n(y.kg), 0), some = buys.some((y) => !n(y.kg));
+    return `<div class="ask"><b>${esc(q)}</b><small>${esc([X.tRef(p.load), nice(p.date), X.vehFmt(p.lorry), p.field === 'lorry' ? p.party : p.detail].filter(Boolean).join(' · '))}</small>${other ? `<p class="buyt"><span>Total purchase weight${buys.length > 1 ? ` <small>${buys.length} ${L.gd_load ? 'jamas' : 'mills'}${some ? ', some still to come' : ''}</small>` : ''}</span><b>${num(other)} kg</b></p>` : ''}
       <div class="row1"><input id="pv${i}" aria-label="${esc(q)}" ${p.field === 'lorry' ? 'autocapitalize="characters" placeholder="Vehicle number"' : `inputmode="decimal" placeholder="${kg ? 'Weight in kg' : 'Rate ₹ per quintal'}"`}><button type="button" data-n="fill" data-v="${i}">Save</button></div></div>`;
   }
   function homeHtml() {
@@ -458,8 +467,8 @@ window.LekkaNew = (X) => {
   /* ---------- Ledger to copy: the day's entries party by party, for writing the paper ledger ---------- */
   // Asked for as a temporary page (Saketh, 26 Dec 2026), until the paper ledger stops. To take it off: this block, `copy` in REPORTS, NAMES, page() and tabs, and its line in index.html.
   const copyKey = (d, acc) => 'L' + d.replace(/-/g, '') + '_' + X.accKey(acc);
-  function copyGroups(d, E = X.dayEntries()) {
-    const g = new Map(); for (const e of E[d] || []) { if (!g.has(e.acc)) g.set(e.acc, []); g.get(e.acc).push(e); }
+  function copyGroups(d, E = X.dayEntries()) { // our godown (e.gd) has no ledger page
+    const g = new Map(); for (const e of E[d] || []) { if (e.gd) continue; if (!g.has(e.acc)) g.set(e.acc, []); g.get(e.acc).push(e); }
     const page1 = (a) => parseInt((X.folioOf(a).match(/\d+/) || ['99999'])[0], 10);
     return [...g].map(([acc, es]) => { const key = copyKey(d, acc), sig = mark(es); return { acc, es, key, sig, ok: ticks[key] === sig }; }).sort((a, b) => page1(a.acc) - page1(b.acc) || a.acc.localeCompare(b.acc));
   }
@@ -618,6 +627,7 @@ window.LekkaNew = (X) => {
       openSheet({ title: 'Bought through', items: [...(isBroker(x.acc) ? [{ v: '', t: 'No broker', s: 'straight from the mill' }] : []), ...[...new Set(used.concat(X.brokers()))].map((v) => ({ v, t: v, s: `₹${n(X.brokerRates()[v])}/q` })), { v: null, t: 'New broker', s: 'type the name and the brokerage' }],
         pick: (v) => { if (v !== null) { X.setLineBroker('purchases', x, v); return redraw(); } X.newBroker('purchases.' + i); redraw(); $('#nbname')?.focus(); } });
     },
+    godown() { SL.gd_load = { kg: '', bags: '' }; redraw(); $('#gdkg')?.focus({ preventScroll: true }); }, rmgodown() { delete SL.gd_load; redraw(); },
     rmmill(i) { X.NB = null; dropBuy(+i); redraw(); }, rmsale(i) { SL.sales.splice(+i, 1); for (const k of Object.keys(U.auto)) if (k.startsWith('sales.')) delete U.auto[k]; delete U.typed['sales.' + i]; redraw(); }, addsale() { SL.sales.push(blankSale()); redraw(); },
     gd(v) { const [s, i] = v.split('.'), x = SL[s][+i]; if (x.gd) delete x.gd; else x.gd = true; redraw(); }, firm(v) { SL.firm = v; redraw(); }, more() { U.more = !U.more; redraw(); },
     clear() { const keep = JSON.stringify([SL, U]); newSlip(); redraw(); note('Page cleared', async () => { [SL, U] = JSON.parse(keep); go('add'); return 'Filled as before.'; }); }, save: saveSlip, billtrip: fromBill,
