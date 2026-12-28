@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2026-12-26T18:00:00Z';
+const APP_RELEASED = '2026-12-28T08:00:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -1136,6 +1136,32 @@ function vehicleMap() {
   for (const L of loadsSorted()) { const k = L.lorry || '(no vehicle)'; if (!m.has(k)) m.set(k, []); m.get(k).push(L); }
   return m;
 }
+/* Vehicles by size (Saketh, 28 Dec 2026): 5, 20 and 25 ton. A size he chose (meta/vehicles, { size: { <lorry no.>: 5 } }) wins.
+   Otherwise it comes from the middle weight of the lorry's trips, so one half load or one very heavy load does not move it.
+   Between the sizes (7 to 15 tons), or with no weight yet, the size is 0 and he chooses it himself. */
+const VSIZES = [5, 20, 25];
+let VS = {};
+function vehAuto(v) {
+  const W = Object.values(D.loads).filter((L) => L.lorry === v).map((L) => Math.max(kgOf(L.sales), kgOf(L.purchases))).filter(Boolean).sort((a, b) => a - b);
+  const kg = W.length ? (W[(W.length - 1) >> 1] + W[W.length >> 1]) / 2 : 0;
+  return !kg ? 0 : kg <= 7000 ? 5 : kg < 15000 ? 0 : kg <= 22500 ? 20 : 25;
+}
+const vehSize = (v) => (VSIZES.includes(VS[v]) ? VS[v] : vehAuto(v));
+const sizeName = (s) => (s ? s + ' ton' : 'Size not chosen');
+// A lorry for each size, in the line style of the other icons: longer, with more wheels, as the tons go up.
+function sizeIcon(s) {
+  const at = { 5: [24, 13, [6, 18]], 20: [34, 23, [6, 12, 28]], 25: [44, 33, [6, 12, 18, 38]] }[s]; if (!at) return '';
+  const [w, b, wheels] = at;
+  return `<svg class="szi" width="${w}" height="24" viewBox="0 0 ${w} 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M${wheels[0] - 2} 17H2V6h${b}v11H${wheels[wheels.length - 2] + 2}M${b + 2} 10h4l3 3v4h-1M${b + 2} 17h1"/>${wheels.map((x) => `<circle cx="${x}" cy="18" r="2"/>`).join('')}</svg>`;
+}
+// Lorry numbers in groups, in the order of VSIZES and then those with no size: [[5, [...]], …]. Empty groups are left out.
+function vehGroups(list) { const S = new Map(list.map((v) => [v, vehSize(v)])); return [...VSIZES, 0].map((s) => [s, list.filter((v) => S.get(v) === s)]).filter(([, l]) => l.length); }
+async function setVehSize(v, s) {
+  const was = vehSize(v); if (!VSIZES.includes(s) || VS[v] === s) return;
+  await db.doc('meta/vehicles').merge({ size: { [v]: s } }); VS = { ...VS, [v]: s };
+  if (was !== s) await addLog(vehFmt(v), 'Vehicle size', sizeName(was), sizeName(s));
+  render(); toast(`${vehFmt(v)} is in ${sizeName(s)}`);
+}
 function viewVehicles() {
   const V = vehicleMap();
   const lineTxt = (x, sale) => `${esc(x.acc)}${sale ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} (${x.kg ? num(x.kg) + ' kg' : 'kg –'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, !sale))})`;
@@ -1145,6 +1171,7 @@ function viewVehicles() {
     const items = [...new Set(Ls.map((L) => L.item))].join(', ');
     return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="vback">← Vehicles</button></div>
      <div class="card"><h2>${esc(vehFmt(openVeh))}</h2><p class="muted">${tripsTxt(Ls)} · ${esc(Ls[0].date)} to ${esc(Ls[Ls.length - 1].date)} · ${esc(items)}</p>
+     ${Ls[0].lorry ? `<p class="lb">Size${VIEW ? `: ${sizeName(vehSize(openVeh))}` : ''}</p>${VIEW ? '' : `<div class="chips2 sizes">${VSIZES.map((s) => `<button type="button" class="${vehSize(openVeh) === s ? 'on' : ''}" aria-pressed="${vehSize(openVeh) === s}" data-act="vsize" data-v="${s}">${sizeIcon(s)}${sizeName(s)}</button>`).join('')}</div>`}` : ''}
      <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.filter(HTC.isTrip).length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div></div>
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th>Trip #</th><th>Date</th><th>Item</th><th>Sold to</th><th>Bought from</th><th class="n">Sold kg</th><th class="n">Bought kg</th><th class="n">Kg gap</th></tr></thead><tbody>
      ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = HTC.loadCalc(L, {}).gap; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
@@ -1155,9 +1182,11 @@ function viewVehicles() {
   const all = [...V.entries()].map(([k, Ls]) => ({ k, Ls, last: Ls.reduce((m, L) => HTC.dkey(L.date) > HTC.dkey(m) ? L.date : m, Ls[0].date), first: Ls.reduce((m, L) => HTC.dkey(L.date) < HTC.dkey(m) ? L.date : m, Ls[0].date), kg: Ls.reduce((s, L) => s + kgOf(L.sales), 0) }))
     .sort((a, b) => b.Ls.filter(HTC.isTrip).length - a.Ls.filter(HTC.isTrip).length || HTC.dkey(b.last).localeCompare(HTC.dkey(a.last)));
   const shown = all.filter((x) => !f || x.k.toLowerCase().includes(f));
+  const row = (x) => `<button class="rowbtn" data-act="veh" data-v="${esc(x.k)}"><span class="sp"><b>${esc(vehFmt(x.k))}</b><span class="muted">${tripsTxt(x.Ls)} · ${esc(x.first)}${x.first !== x.last ? ' to ' + esc(x.last) : ''}</span></span><span class="n">${num(x.kg)} kg<span class="muted">sold</span></span></button>`;
+  const at = new Map(shown.map((x) => [x.k, x]));
   return `<p class="muted" style="margin:0 0 10px">${all.length} vehicles · ${tripsTxt(loadsSorted())}. Tap a vehicle to see every trip it made.</p>
     <input placeholder="Search vehicle no., e.g. 4947" data-act="vfilter" value="${esc(vfilter)}" style="margin-bottom:8px">
-    <div class="card list">${shown.map((x) => `<button class="rowbtn" data-act="veh" data-v="${esc(x.k)}"><span class="sp"><b>${esc(vehFmt(x.k))}</b><span class="muted">${tripsTxt(x.Ls)} · ${esc(x.first)}${x.first !== x.last ? ' to ' + esc(x.last) : ''}</span></span><span class="n">${num(x.kg)} kg<span class="muted">sold</span></span></button>`).join('') || '<p class="muted">No vehicle matches.</p>'}</div>`;
+    ${vehGroups(shown.map((x) => x.k)).map(([size, l]) => `<h3><span class="szh">${sizeIcon(size)}${sizeName(size)}</span><span class="muted">${plural(l.length, 'vehicle', 'vehicles')}</span></h3><div class="card list">${l.map((v) => row(at.get(v))).join('')}</div>`).join('') || '<div class="card"><p class="muted">No vehicle matches.</p></div>'}`;
 }
 
 /* ---------- Home charts ---------- */
@@ -1690,6 +1719,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'twjoin') { b.disabled = true; await joinTwin(b.dataset.k); }
     else if (a === 'twno') { b.disabled = true; BP = { ...BP, no: BP.no.concat(b.dataset.k) }; await saveBP(); render(); toast('Kept as two buyers'); }
     else if (a === 'veh') { openVeh = b.dataset.v; render(); window.scrollTo(0, 0); }
+    else if (a === 'vsize') await setVehSize(openVeh, +b.dataset.v);
     else if (a === 'gdadd') { mode = 'entry'; EN = { side: b.dataset.v, item: gdItem || 'Nukalu', gd: '1' }; location.hash = '#add'; }
     else if (a === 'gdnew') { GF = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), side: b.dataset.v, date: TODAY, item: gdItem || 'Nukalu', kg: '', bags: '', rate: '', kind: GEXP[0], amount: '', note: '' }; render(); window.scrollTo(0, 0); }
     else if (a === 'gdedit') { const e = GD[b.dataset.id]; if (!e) return; GF = { ...e, id: b.dataset.id, rate: e.rate || '', bags: e.bags || '' }; render(); window.scrollTo(0, 0); }
@@ -1728,7 +1758,7 @@ new MutationObserver(() => { for (const c of document.querySelectorAll('.stack t
 // new.js draws them with the books, the forms and the saving code of this file, so there is one place that saves.
 UI = window.LekkaNew({
   api, db, VIEW, STARTED, plural, D, $, esc, inr, num, toIso, ITEMS, FNAME, FSHORT, PWAY, MTYPES,
-  addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
+  addLog, brokers, brokerRates, accNames, accKey, canonAcc, saleDet, detNames, loadsSorted, sameDay, vehFmt, VSIZES, vehGroups, vehSize, sizeName, sizeIcon, waitW, tRef, tripsTxt, logNos, tripWord, logFinder,
   firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm, adjForm,
   cleanLoad, setLineBroker, saveLoad, deleteTrip, newBroker(on) { NB = { on, name: '', rate: '' }; }, get NB() { return NB; }, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },
@@ -1773,6 +1803,7 @@ db.doc('meta/updated').onSnapshot((s) => { if (s.exists) showUpd(s.data().at); }
 db.doc('meta/salebills').onSnapshot((s) => { if (s.exists) { const d = s.data() || {}; SB = { waiting: Array.isArray(d.waiting) ? d.waiting : [], ignored: Array.isArray(d.ignored) ? d.ignored : [] }; } soft(); }, () => {});
 db.doc('meta/billparties').onSnapshot((s) => { const d = (s.exists && s.data()) || {}; BP = { x: d.x || {}, no: d.no || [] }; soft(); }, () => {});
 db.doc('meta/godown').onSnapshot((s) => { GD = (s.exists && s.data().e) || {}; soft(); }, (e) => { console.warn('Could not read the godown book', e); toast('Could not read the godown book: ' + (e.code || e.message)); });
+db.doc('meta/vehicles').onSnapshot((s) => { VS = (s.exists && s.data().size) || {}; soft(); }, () => {});
 api.onStatus(() => { if (tab === 'more') render(); });
 if (gd) {
   // new sale bills from Drive: on open, every 15 minutes, and when the app comes back to the screen
