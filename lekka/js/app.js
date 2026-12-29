@@ -125,7 +125,7 @@ let db = api.db, tab = 'pending', busy = false, openParty = null;
 // View only: for an account the database lets read but not write (see backend.js). It sees, searches and downloads everything.
 // The buttons that enter or change something are hidden in style.css (html.viewonly) and stopped here; the database refuses the save too.
 const VIEW = !!api.viewOnly;
-const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'adjedit', 'adjsave', 'adjrm', 'bredit', 'payedit', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno']);
+const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'adjedit', 'adjsave', 'adjrm', 'bredit', 'payedit', 'paydel', 'paydel2', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno']);
 if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.hash) history.replaceState(history.state, '', '#parties'); } // opens on the ledgers
 // Page opens: counted for every account in the background, not shown (Saketh, 25 Dec 2026).
 let lastPage = '';
@@ -1333,9 +1333,27 @@ function showPayEdit(id) {
    ${HTC.oneFirm ? '' : `<label>This payment is for</label><div id="pe-firm" data-v="${HTC.firmOf(m.date, m.firm)}">${firmSeg(HTC.firmOf(m.date, m.firm), 'pefirm', PFIRM)}</div>`}
    ${brokers().includes(m.acc) ? `<label>Mill or party behind ${esc(m.acc)}</label><select id="pe-sec"><option value="">Not written under any</option>${[...new Set(detNames(m.acc).concat(m.section || []))].map((s) => `<option ${s === m.section ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
    <label>Note</label><input id="pe-note" value="${esc(m.note || '')}">
-   <div class="row" style="margin-top:12px"><button data-act="paysave" data-id="${esc(id)}">Save changes</button><button class="ghost" data-act="closeload">Cancel</button></div>
+   <div class="row" style="margin-top:12px"><button data-act="paysave" data-id="${esc(id)}">Save changes</button><button class="ghost" data-act="closeload">Cancel</button><span class="sp"></span><button class="ghost" style="color:var(--bad)" data-act="paydel" data-id="${esc(id)}">Delete payment</button></div>
+   <div id="pe-del"></div>
    <p class="muted" style="margin-top:8px">The old and new values go in the Change log.</p></div></div>`;
   document.body.appendChild(el); el.scrollTop = 0;
+}
+// Delete payment: shows the payment as it is saved (not what is typed in the form), then asks once more. A split payment can go whole or one part.
+const payIds = (m, whole) => Object.keys(D.money).filter((k) => D.money[k] === m || (whole && m.split && D.money[k].split === m.split));
+function deletePayHtml(id) {
+  const m = D.money[id], sp = splitParts(m), many = sp.length > 1, sum = inr(many ? sp.reduce((t, x) => t + n(x.amount), 0) : m.amount);
+  const btn = (whole, t) => `<button class="${whole ? 'warn' : 'ghost'}" style="${whole ? 'background:var(--bad);color:var(--paper)' : 'color:var(--bad)'}" data-act="paydel2" data-id="${esc(id)}" data-v="${whole ? 'all' : ''}">${t}</button>`;
+  return `<div class="doubt" style="margin-top:12px"><b style="color:var(--bad)">Delete this ${m.type === 'Received' ? 'receipt' : 'payment'} of ${sum}?</b><br>${esc(m.acc)}${m.section ? ' – ' + esc(m.section) : ''} · ${esc(m.date)}${many ? '<br>' + splitText(sp) : ''}<br>It goes out of the ledger, the balance, bank and cash, and the day book.</div>
+   <div class="row" style="margin-top:8px;flex-wrap:wrap">${btn(true, many ? `Yes, delete all ${sum}` : 'Yes, delete it')}${many ? btn(false, `Only the ${inr(m.amount)} part`) : ''}<button class="ghost" data-act="paydelno">No, keep it</button></div>`;
+}
+// Nothing can be deleted in the database: it stays there marked removed, with no amount or date (as with Undo), so the day sheet mail leaves it out too.
+async function deletePay(id, whole) {
+  const m = D.money[id]; if (!m) { document.querySelector('.loadview')?.remove(); return toast('This payment is already deleted'); }
+  const gone = payIds(m, whole).map((k) => [k, D.money[k]]), sum = gone.reduce((t, [, x]) => t + n(x.amount), 0);
+  await Promise.all(gone.map(([k, x]) => db.doc('money/' + k).set({ ...x, was: { amount: x.amount, date: x.date }, amount: 0, date: '', removed: true, removedOn: TODAY })));
+  for (const [k] of gone) delete D.money[k];
+  await addLog(m.acc + (m.section ? ' – ' + m.section : ''), `${m.type === 'Paid' ? 'Payment' : 'Receipt'} deleted (${m.date})`, inr(sum), 'Deleted', 'money/' + id);
+  document.querySelector('.loadview')?.remove(); toast('Payment deleted'); render();
 }
 async function savePay(id) {
   const m = D.money[id]; if (!m) return;
@@ -1673,6 +1691,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'gopbills') { backParty = b.dataset.a; ltab = 'bills'; pfirm = 'A'; location.hash = '#parties'; }
     else if (a === 'payside') { payside = b.dataset.v; render(); }
     else if (a === 'payedit') showPayEdit(b.dataset.id);
+    else if (a === 'paydel') { if (!D.money[b.dataset.id]) return toast('This payment is already deleted'); $('#pe-del').innerHTML = deletePayHtml(b.dataset.id); $('#pe-del').scrollIntoView({ block: 'center' }); }
+    else if (a === 'paydelno') $('#pe-del').innerHTML = '';
+    else if (a === 'paydel2') { b.disabled = true; await deletePay(b.dataset.id, !!b.dataset.v); }
     else if (a === 'paymode') { paymode = paymode === b.dataset.v ? 'all' : b.dataset.v; render(); } // tap again to show both
     else if (a === 'lfirm' || a === 'bfirm' || a === 'mfirm') { const o = { lfirm: F, bfirm: B, mfirm: M }[a]; if (o) o.firm = b.dataset.v; for (const q of ['#review', '#mreview']) if ($(q)) $(q).innerHTML = ''; firmBox(); } // changed after checking: check again
     else if (a === 'pefirm') { const w = $('#pe-firm'); w.dataset.v = b.dataset.v; w.dataset.set = '1'; w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === b.dataset.v)); }
@@ -1807,13 +1828,13 @@ for (const c of Object.keys(D)) {
     if (!busy) render(); else soft();
   }, (e) => { console.warn('Could not read ' + c, e); loaded.add(c); render(); toast('Could not read ' + c + ': ' + (e.code || e.message)); });
 }
-// Saketh, 27 Dec 2026: this party is a broker at ₹10/q. Done once, when someone who can edit opens the app; after that the rate is
-// changed on the party's page like any broker's. This function can be deleted once it is done.
+// Saketh, 30 Dec 2026: this party is a broker too. Done once, when someone who can edit opens the app. No brokerage was told, so it
+// starts at 0; he changes it on the party's page like any broker's. This function can be deleted once it is done.
 async function brokerOnce() {
-  const id = 'a042kpc', a = D.accounts[id]; if (VIEW || !a || a.broker != null || n(a.brokerage)) return;
+  const id = 'a013', a = D.accounts[id]; if (VIEW || !a || a.broker != null || n(a.brokerage)) return;
   let did = false;
-  await db.rewrite(['accounts/' + id], (p, v) => { did = v.broker == null && !n(v.brokerage); return did ? { ...v, broker: true, brokerage: 10 } : null; });
-  if (did) await addLog(a.name, 'Made a broker', 'Party', 'Broker, ₹10/q');
+  await db.rewrite(['accounts/' + id], (p, v) => { did = v.broker == null && !n(v.brokerage); return did ? { ...v, broker: true } : null; });
+  if (did) await addLog(a.name, 'Made a broker', 'Party', 'Broker, no brokerage yet');
 }
 setTimeout(() => brokerOnce().catch((e) => console.warn('Will be tried again on the next opening', e)), 6000);
 showUpd();
