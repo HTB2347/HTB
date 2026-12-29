@@ -27,6 +27,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Split payments:** one amount paid part cash, part bank, part transfer is saved as one `money` entry per part, with the same `split` id. Bank and cash parts count in the totals; the transfer part only moves the party's balance.
 
+**Delete payment:** in Edit payment. A split payment can be deleted whole or one part. The entry stays in the database with `removed: true`, no amount or date, and the old ones in `was`.
+
 **Party names:** the name is stored inside every trip, payment and bill. "Edit name" on the party's page changes all of them in one database transaction (`saveName` in `js/app.js`). A name that another party already has is refused, because it would join the two ledgers.
 
 **Adjust balance:** on the party's page he types the balance of his paper ledger, and the difference is saved as one `money` entry of type `Adjusted` (`side` J or K). Only the ledgers, balances and statements count it (`isAdjust` in `js/calc.js`); bank, cash, profit, the day book, "Ledger to copy" and the day sheet mail do not. The reason typed is shown in the app only, not on the statement. A removed one stays in the database with `removed: true`.
