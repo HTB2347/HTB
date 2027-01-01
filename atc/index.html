@@ -1019,7 +1019,7 @@ let upRun=null;
 function flushQueue(){ // one upload run at a time, so the same bill is never sent twice
   if(upRun)return upRun;
   upRun=(async()=>{let ok=true;
-    for(const x of lsGet(LS.q,[]).slice()){
+    for(let x,was='';(x=lsGet(LS.q,[])[0])&&x.id+x.fn!==was;was=x.id+x.fn){ // read again each time: a bill made while another is going up goes in the same run
       try{const j=await api('bill',{path:'bills/'+x.id,rec:x.rec,name:x.fn,pdf:x.b64,parties:x.parties||[]},60000);
         lsSet(LS.q,lsGet(LS.q,[]).filter(y=>!(y.id===x.id&&y.fn===x.fn)));
         const b=bills.find(b=>b._id===x.id);if(b){Object.assign(b,j.rec||{});delete b.waiting}
@@ -1091,12 +1091,12 @@ function renderHist(){ // the closed firm's bills are not listed; they still cou
   if(!L.length){box.innerHTML='<div class="wn">'+(q?'No bill matches.':'No bills yet. Bills you make will show here.')+'</div>';return}
   box.innerHTML=L.slice(0,80).map((b,i)=>{const dr=b.edits?b.driveEdited:b.drive,cx=b.cancelled;
     return '<div class="hi'+(cx?' cx':'')+'" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(cx?'<span class="tag no">CANCELLED</span>':b.edits?'<span class="tag ed">Corrected</span>':'')+
-    (b.waiting?'<span class="tag no">Waiting for internet</span>':dr?'<span class="tag ok">In Drive</span>':'<span class="tag no">Not in Drive</span>')+
+    (b.waiting?'<span class="tag no">'+(upRun?'Saving to Drive…':'Waiting for internet')+'</span>':dr?'<span class="tag ok">In Drive</span>':'<span class="tag no">Not in Drive</span>')+
     '<div class="pt">'+esc(b.party||'—')+'</div><div class="meta">'+(cx?(cx.why==='rejected'?'Factory rejected · ':'Cancelled '+esc(dIn(cx.on))+' · '):'')+esc(dIn(b.dt))+(b.vn?' · '+esc(b.vn):'')+' · '+esc(b.qtl)+' Qtl</div></div>'+
     '<div class="amt">Rs. '+fmt(b.amt)+'</div><div class="acts">'+
     (cx?'':'<button class="btn out" data-a="ed" data-id="'+esc(b._id)+'" type="button">Correct</button>')+
     '<button class="btn out" data-a="dl" data-id="'+esc(b._id)+'" type="button">'+(mobile()?'Share PDF':'Download')+'</button>'+
-    (b.waiting?'<button class="btn out" data-a="up" data-id="'+esc(b._id)+'" type="button">Send to Drive now</button>':
+    (b.waiting?upRun?'':'<button class="btn out" data-a="up" data-id="'+esc(b._id)+'" type="button">Send to Drive now</button>':
      dr&&dr.url?'<a class="btn out" href="'+esc(dr.url)+'" target="_blank" rel="noopener">Open in Drive</a>':'')+
     (!b.f?'':cx?'<button class="btn pri" data-a="nw" data-id="'+esc(b._id)+'" type="button">Make new bill</button>':'<button class="btn out" data-a="cx" data-id="'+esc(b._id)+'" type="button">Cancel bill</button>')+
     '</div></div>'}).join('');
@@ -1129,16 +1129,17 @@ $('cxy').onclick=async()=>{
   if(busy||!cxRec||!cxWhy)return;if(!window.jspdf){toast('PDF maker did not load. Reload the page.');return}
   busy=true;const y=$('cxy');y.disabled=true;y.textContent='Please wait…';
   try{
-    await load(true); // another phone may have corrected it a moment ago
     const id=cxRec._id,b=bills.find(x=>x._id===id);if(!b||!b.f)throw new Error('This bill could not be found. Refresh and try again.');
     if(b.cancelled){closeSheet('cx');renderHist();toast('This bill is already cancelled');return}
     const {_id,waiting,...was}=b,fn=fname(b.inv,false,true);
     const rec={...was,cancelled:{why:cxWhy,on:today(),at:Date.now()},edits:(b.edits|0)+1,updatedAt:Date.now()};
     const item={id,rec,fn,b64:build(b.f,!!b.edits,true).output('datauristring').split(',')[1],parties:[]};
     if(!lsSet(LS.q,lsGet(LS.q,[]).concat(item)))throw new Error('This phone has no space to keep the bill. Nothing was changed.');
-    mergeLocal();if(editId===id)resetForm();updWaiting();
-    const ok=await flushQueue();closeSheet('cx');renderHist();
-    toast(ok?'Bill '+String(b.inv).split('/').pop()+' cancelled':'Cancelled. No internet now, it goes to Drive by itself.');
+    mergeLocal();if(editId===id)resetForm();const up=flushQueue();closeSheet('cx');renderHist();
+    toast('Bill '+String(b.inv).split('/').pop()+' cancelled');
+    // It is kept on this phone now, so he does not wait for Google (Saketh, 1 Jan 2027). If this upload fails it is tried again like any waiting bill.
+    up.then(async ok=>{if($('hv').classList.contains('open'))renderHist();if(!ok){toast('Cancelled. It goes to Drive by itself when the internet is back.');return}
+      if(loading)await loading;load(true)}); // a list asked for before the upload still has the bill as a good one
   }catch(e){toast((e&&e.message)||'Could not cancel the bill')}
   finally{busy=false;y.textContent='Cancel bill';cxDraw()}
 };
