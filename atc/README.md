@@ -13,3 +13,5 @@ Built from what went wrong in the Hanuman bill page:
 - Repeat taps never make a second bill. The server is woken while the form is being filled.
 - The party dropdown is shared by every phone, because the parties live in Google and not in the phone.
 - Long names, addresses and descriptions are warned about before they would be cut on the PDF. The page also warns when the date isn't today, when the GSTIN looks wrong, or when the lorry no. is empty.
+
+**Cancel a bill:** in Earlier bills, with a reason (factory rejected, or other). The record keeps its number with `cancelled: { why, on, at }`, so the number is never given again, and the PDF is saved again with CANCELLED across it (`-CANCELLED.pdf`). It goes to Google the same way as a corrected bill, so `Code.gs` did not change. "Make new bill" fills a new bill with the same lorry, goods and weight. Lekka takes a cancelled bill off its trip.
