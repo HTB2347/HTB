@@ -673,7 +673,8 @@ const API_URL='https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW
 //   NEW_FIRM: proprietor M. Saketh. To switch over, fill gst and pan, and set oldLast to the last bill number the
 //   old firm used, so the new firm's own numbers start at 001. While gst is empty nothing changes.
 const OLD_FIRM={gst:'36CAMPM4268G2ZB',pan:'CAMPM4268G'};
-const NEW_FIRM={gst:'36GTZPM7704M1ZK',pan:'GTZPM7704M',oldLast:4,from:'2026-12-23'}; // from: first day of the GST registration
+const NEW_FIRM={gst:'36GTZPM7704M1ZK',pan:'GTZPM7704M',oldLast:4,from:'2026-12-23', // from: first day of the GST registration
+  ah:'ANJANA TRADING COMPANY',bk:'STATE BANK OF INDIA',ac:'45887655964',ifsc:'MSME KHAMMAM, SBIN0020925'}; // printed on new bills from 1 Jan 2027
 const firm=NEW_FIRM.gst?NEW_FIRM:OLD_FIRM; // the firm that new bills are made for
 const firmOfBill=B=>B&&B.firm&&B.firm.gst?B.firm:OLD_FIRM; // bills saved before the switch carry no firm
 const invNo=(dt,seq)=>'ATC/'+dCode(dt)+'/'+String(seq-(firm.oldLast||0)).padStart(3,'0');
@@ -1047,7 +1048,7 @@ $('pc').onclick=async()=>{
     const B=collect(),T=totals(B),edited=!!editId;let id=editId,prev=null;
     if(edited){prev=bills.find(b=>b._id===editId)||null}
     else{pc.textContent='Getting the invoice number…';const c=await claimNo(B.dt);id=c.id;B.inv=c.inv;$('inv').value=c.inv}
-    const from=edited?firmOfBill(prev&&prev.f):firm;B.firm={gst:from.gst,pan:from.pan}; // a corrected bill stays with the firm that made it
+    const from=edited?firmOfBill(prev&&prev.f):firm;B.firm={};['gst','pan','ah','bk','ac','ifsc'].forEach(k=>{if(from[k])B.firm[k]=from[k]}); // a corrected bill keeps the firm and bank details it was made with
     const d=build(B,edited),fn=fname(B.inv,edited);
     const rec={inv:B.inv,seq:parseInt(id,10)||0,dt:B.dt,party:B.b.n,vn:B.vn,amt:T.t,qtl:T.tq,bags:T.tb,f:B,updatedAt:Date.now(),
       createdAt:prev?.createdAt||Date.now(),edits:(prev?.edits|0)+(edited?1:0),drive:prev?.drive||null,driveEdited:prev?.driveEdited||null,pending:false};
