@@ -29,6 +29,16 @@ const HTC = (() => {
   // without one the average buying rate counts. `at` = how many mill jamas he wrote before it, for the order on the day book page.
   // Stock movements that are not trips (opening stock, weight loss) are entries of their own, in G: { id: { side, date, item, kg, bags, rate, note } }.
   // G also holds the godown's expenses: { side: 'exp', date, kind, amount, note }.
+  // A lorry a factory rejected and that came back to us is `gd_back` on its trip, { kg, bags, date, gc }: stock coming in on that date. It is valued
+  // at what the lorry was bought for, and the mills' lines stay as they were. gc = ₹/q counted for the gd_load part, kept so it cannot drift.
+  const ownCost = (L) => n(L.gd_load && L.gd_load.rate) || n(L.gd_back && L.gd_back.gc);
+  // What the load brought back is worth. Nothing of it sold: the whole cost. A part sold: that many kg at the lorry's average cost.
+  function backValue(L, gl) { // gl = cost of the gd_load part, ₹
+    if (!L.gd_back) return 0;
+    const P = (L.purchases || []).filter((x) => !x.gd), cost = P.reduce((t, x) => t + lineValue(x), 0) + gl, kg = P.reduce((t, x) => t + n(x.kg), 0) + n(L.gd_load && L.gd_load.kg);
+    return !(L.sales || []).some((x) => !x.gd) ? cost : kg ? Math.min(cost, cost * n(L.gd_back.kg) / kg) : 0;
+  }
+  const backName = (L) => { const r = (L.rejected || []).filter((x) => x.to === 'godown').pop(); return 'Returned' + (r ? ': ' + r.acc : ''); };
   // All movements, oldest first; on one day the unloads come before the loads.
   function godownMoves(loads, G, item) {
     const M = [];
@@ -37,7 +47,11 @@ const HTC = (() => {
     }
     for (const L of Object.values(loads || {})) if (L.gd_load) {
       const S = L.sales || [], one = S.length === 1;
-      M.push({ side: 'out', date: L.date, item: L.item, kg: n(L.gd_load.kg), bags: n(L.gd_load.bags), value: 0, acc: [...new Set(S.map((x) => x.acc))].join(' + '), detail: (one && S[0].detail) || '', lorry: L.lorry || '', load: L.no, line: L.gd_load, own: n(L.gd_load.rate) });
+      M.push({ side: 'out', date: L.date, item: L.item, kg: n(L.gd_load.kg), bags: n(L.gd_load.bags), value: 0, acc: [...new Set(S.map((x) => x.acc))].join(' + '), detail: (one && S[0].detail) || '', lorry: L.lorry || '', load: L.no, line: L.gd_load, own: ownCost(L) });
+    }
+    for (const L of Object.values(loads || {})) if (L.gd_back) {
+      const known = (L.purchases || []).every((x) => x.gd || (n(x.kg) && n(x.rate))) && (!L.gd_load || ownCost(L));
+      M.push({ side: 'in', date: L.gd_back.date || L.date, item: L.item, kg: n(L.gd_back.kg), bags: n(L.gd_back.bags), value: known ? r2(backValue(L, L.gd_load ? n(L.gd_load.kg) * ownCost(L) / 100 : 0)) : 0, acc: backName(L), detail: '', lorry: L.lorry || '', load: L.no, line: L.gd_back });
     }
     for (const [id, e] of Object.entries(G || {})) if (e && !e.removed && e.side !== 'exp') M.push({ side: e.side, date: e.date, item: e.item, kg: n(e.kg), bags: n(e.bags), value: r2(n(e.kg) * n(e.rate) / 100), note: e.note || '', id });
     return M.filter((m) => !item || m.item === item).sort((a, b) => dkey(a.date).localeCompare(dkey(b.date)) || (a.side === b.side ? n(a.load) - n(b.load) : a.side === 'in' ? -1 : 1));
@@ -88,7 +102,7 @@ const HTC = (() => {
   // A line not saved yet (the form) uses today's average of its item.
   let gdCost = new WeakMap(), gdNow = {};
   function useGodown(loads, G) { gdCost = new WeakMap(); const S = godownStock(loads, G, (x, c) => gdCost.set(x, c)); gdNow = {}; for (const s of S) gdNow[s.item] = s.cost; return S; }
-  const inward = (L) => !(L.sales || []).length && (L.purchases || []).some((x) => x.gd); // only brought stock to the godown: no profit or loss yet
+  const inward = (L) => !(L.sales || []).length && (!!L.gd_back || (L.purchases || []).some((x) => x.gd)); // only brought stock to the godown: no profit or loss yet
   // Counted as a trip? Not when every line is our godown's (only unloaded into it or loaded out of it, Saketh 25-12). A direct sale or purchase on it makes it a trip.
   const isTrip = (L) => { const a = (L.sales || []).concat(L.purchases || []); return L.gd_load ? (L.purchases || []).some((x) => !x.gd) : !a.length || a.some((x) => !x.gd); };
   function loadCalc(L, brokerRate) {
@@ -98,25 +112,48 @@ const HTC = (() => {
     // Stock unloaded into the godown is not this trip's cost; stock sold from the godown costs what it was bought for.
     // When no buying rate is known the line counts with no margin (noCost), never as pure profit.
     const buy = (L.purchases || []).reduce((s, x) => s + lineValue(x), 0), gdIn = (L.purchases || []).reduce((s, x) => s + (x.gd ? lineValue(x) : 0), 0);
-    let gdOut = 0, noCost = false;
+    let gdOut = 0, glCost = 0, noCost = false;
     for (const x of L.sales || []) if (x.gd) { const c = gdCost.has(x) ? gdCost.get(x) : gdNow[L.item]; if (c == null) { noCost = true; gdOut += lineValue(x); } else gdOut += r2(n(x.kg) * c); }
     const direct = (lines) => (lines || []).reduce((s, x) => s + (x.gd ? 0 : n(x.kg)), 0), gk = L.gd_load ? n(L.gd_load.kg) : 0; // gk = kg loaded from the godown as a jama
     if (L.gd_load) {
-      const own = n(L.gd_load.rate), c = own ? own / 100 : gdCost.has(L.gd_load) ? gdCost.get(L.gd_load) : gdNow[L.item], ds = direct(L.sales);
-      if (c == null) { noCost = true; gdOut += ds ? r2((L.sales || []).reduce((s, x) => s + (x.gd ? 0 : lineValue(x)), 0) * gk / ds) : 0; } else gdOut += r2(gk * c);
+      const own = ownCost(L), c = own ? own / 100 : gdCost.has(L.gd_load) ? gdCost.get(L.gd_load) : gdNow[L.item], ds = direct(L.sales);
+      if (c == null) { noCost = true; gdOut += ds ? r2((L.sales || []).reduce((s, x) => s + (x.gd ? 0 : lineValue(x)), 0) * gk / ds) : 0; } else gdOut += glCost = r2(gk * c);
     }
-    const pv = buy - gdIn + gdOut;
+    const back = L.gd_back ? n(L.gd_back.kg) : 0, backV = backValue(L, glCost); // came back to our godown: stock, not a cost of this trip
+    const pv = buy - gdIn + gdOut - backV;
     let kirayi;
     if (NOKIRAYI.includes(L.item)) kirayi = 0;
     else if (L.kirayi_override != null && L.kirayi_override !== '') kirayi = n(L.kirayi_override);
     else kirayi = Math.round(sk / 1000 * perTon(sk));
+    const kx = n(L.kirayi_extra); kirayi += kx; // the extra run after a factory rejected the load
     let brok = 0;
     for (const x of L.sales || []) brok += n(x.kg) / 100 * brokRate(x, brokerRate);
     for (const x of L.purchases || []) brok += n(x.kg) / 100 * brokRate(x, brokerRate);
     brok = Math.round(brok);
     const margin = Math.round(sv) - Math.round(pv);
-    return { sk, pk, gk, sv: Math.round(sv), pv: Math.round(pv), buy: Math.round(buy), gdIn: Math.round(gdIn), gdOut: Math.round(gdOut), noCost, gap: direct(L.sales) - direct(L.purchases) - gk, margin, kirayi, brok, profit: margin - kirayi - brok };
+    return { sk, pk, gk, sv: Math.round(sv), pv: Math.round(pv), buy: Math.round(buy), gdIn: Math.round(gdIn), gdOut: Math.round(gdOut), noCost, gap: direct(L.sales) - direct(L.purchases) - gk + back, back, backV: Math.round(backV), kx, margin, kirayi, brok, profit: margin - kirayi - brok };
   }
+  // ---- A factory rejected the load (Saketh, 1 Jan 2027: nothing stays in that factory's ledger, the trip keeps a note).
+  // i = its sale line. o = { kept: kg it did take, to: 'party' or 'godown', date, extra: more kirayi, sale: the new sale line, back: { kg, bags }, kir: kirayi so far }.
+  // Gives the trip as it will be saved. The mills' lines are never touched.
+  const freshCost = (L) => { const c = L.gd_load ? (gdCost.has(L.gd_load) ? gdCost.get(L.gd_load) : gdNow[L.item]) : null; return c == null ? 0 : r2(c * 100); };
+  function reject(L, i, o) {
+    const x = L.sales[i], kept = n(o.kept), c = { ...L, sales: L.sales.slice() };
+    const stay = kept ? [{ ...x, kg: kept, ...(x.gd && n(x.bags) && n(x.kg) ? { bags: Math.round(n(x.bags) * kept / n(x.kg)) } : {}) }] : [];
+    const next = o.to === 'party' ? [{ ...o.sale, ...(o.date !== L.date ? { date: o.date } : {}), ...(x.gd ? { gd: true, bags: n(x.bags) - n((stay[0] || {}).bags) } : {}) }] : [];
+    c.sales.splice(i, 1, ...stay, ...next);
+    let extra = n(L.kirayi_extra) + n(o.extra);
+    if (o.to === 'godown') {
+      if (!x.gd) { const b = L.gd_back || {}; c.gd_back = { kg: r2(n(b.kg) + n(o.back.kg)), bags: n(b.bags) + n(o.back.bags), date: o.date, ...(L.gd_load && !n(L.gd_load.rate) ? { gc: n(b.gc) || freshCost(L) } : {}) }; }
+      // With less or nothing sold the kirayi can no longer be worked out from the weight sold, so it is kept as he gave it.
+      if (NOKIRAYI.includes(L.item)) extra += n(o.kir); else c.kirayi_override = n(o.kir);
+    }
+    if (extra) c.kirayi_extra = extra;
+    c.rejected = (L.rejected || []).concat({ acc: x.acc, detail: x.detail || '', date: o.date, to: o.to, kg: n(x.kg), rate: n(x.rate), ...(kept ? { kept } : {}), ...(o.bills && o.bills.length ? { bills: o.bills } : {}) });
+    return c;
+  }
+  // The dates a trip was sold on: a load sold again after a rejection has its own. Our bills are matched by these.
+  const saleDates = (L) => ((L.sales || []).length ? [...new Set(L.sales.map((x) => x.date || L.date))] : L.gd_back ? [] : [L.date]);
   // An old balance written into the books: it moves the party's balance but no money was paid or received.
   // Chosen as the type on the Payment form, or an older entry whose note is just "Old balance".
   // A transfer between accounts, and a settlement that closes or adjusts a balance, work the same way, each in its own category.
@@ -139,7 +176,8 @@ const HTC = (() => {
     for (const L of loads) {
       for (const x of L.sales || []) {
         seq++;
-        E.push({ acc: x.acc, firm: firmOfLoad(L), date: L.date, k: dkey(L.date), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), extraTxt: extraTxt(x), jama: 0, karchu: lineValue(x), note: lineNote(x), load: L.no });
+        const d = x.date || L.date;
+        E.push({ acc: x.acc, firm: firmOfLoad(L), date: d, k: dkey(d), seq, part: `${L.item} sold${x.detail ? (direct(x.detail) ? '' : ' – ') + x.detail : ''} – Karchu`, direct: direct(x.detail), lorry: L.lorry, qty: n(x.kg), rate: n(x.rate), extra: n(x.extra), extraTxt: extraTxt(x), jama: 0, karchu: lineValue(x), note: lineNote(x), load: L.no });
       }
       for (const x of L.purchases || []) {
         seq++;
@@ -186,8 +224,8 @@ const HTC = (() => {
     for (const L of loads) {
       if (!L.lorry) P.push({ kind: 'Vehicle pending', load: L.no, field: 'lorry', date: L.date, lorry: '', party: (L.sales || []).concat(L.purchases || []).map((x) => x.acc).join(' / '), detail: L.item });
       (L.sales || []).forEach((x, i) => {
-        if (!n(x.kg)) P.push({ kind: 'Sale weight pending', load: L.no, field: 'sales.' + i + '.kg', date: L.date, lorry: L.lorry, party: x.acc + (x.detail ? ' – ' + x.detail : ''), detail: `${L.item}, sold @ ₹${n(x.rate).toLocaleString('en-IN')}/q` });
-        if (!n(x.rate)) P.push({ kind: 'Sale rate pending', load: L.no, field: 'sales.' + i + '.rate', date: L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, ${n(x.kg).toLocaleString('en-IN')} kg` });
+        if (!n(x.kg)) P.push({ kind: 'Sale weight pending', load: L.no, field: 'sales.' + i + '.kg', date: x.date || L.date, lorry: L.lorry, party: x.acc + (x.detail ? ' – ' + x.detail : ''), detail: `${L.item}, sold @ ₹${n(x.rate).toLocaleString('en-IN')}/q` });
+        if (!n(x.rate)) P.push({ kind: 'Sale rate pending', load: L.no, field: 'sales.' + i + '.rate', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, ${n(x.kg).toLocaleString('en-IN')} kg` });
       });
       (L.purchases || []).forEach((x, i) => {
         if (!n(x.kg)) P.push({ kind: 'Purchase weight pending', load: L.no, field: 'purchases.' + i + '.kg', date: x.date || L.date, lorry: L.lorry, party: x.acc, detail: `${L.item}, bought${x.detail ? ' from ' + x.detail : ''} @ ₹${n(x.rate).toLocaleString('en-IN')}/q` });
@@ -249,5 +287,5 @@ const HTC = (() => {
     const sets = [...lines.map((x) => [x]), ...[...new Set(lines.map((x) => x.acc))].map((a) => lines.filter((x) => x.acc === a)), lines];
     return bills.filter((b) => !b.ok).map((b) => sets.map((s) => billCompare([b], s, isBroker)).reduce((m, c) => (c.score < m.score || (c.score === m.score && Math.abs(c.bkg - c.kg) < Math.abs(m.bkg - m.kg)) ? c : m))).filter((c) => c.bad);
   }
-  return { ofFirm, sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, isAdjust, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
+  return { reject, saleDates, buyerFits, ofFirm, sameName, billDiffs, extraTxt, brokRate, godownCosts, godownFloor, godownDays, godownStock, useGodown, inward, isTrip, isTransfer, isSettlement, isOld, isAdjust, oldName, splitDet, n, r2, dkey, oneFirm, ANJANA_FROM, ANJANA_GSTIN, GST_FROM, firmOf, firmOfLoad, firmOfBill, lineValue, loadCalc, ledgers, pending, NOKIRAYI };
 })();
