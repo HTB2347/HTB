@@ -88,13 +88,14 @@ const HTC = (() => {
     });
   }
   const godownCosts = (G) => Object.entries(G || {}).filter(([, e]) => e && !e.removed && e.side === 'exp').map(([id, e]) => ({ ...e, id })).sort((a, b) => dkey(b.date).localeCompare(dkey(a.date)));
+  // The kirayi paid to bring mill stock straight to the godown counts with the expenses.
   // Lowest rate (₹/q) at which stock sold from the godown makes no loss: average buying rate and buying brokerage, the godown's
   // expenses so far spread over every quintal unloaded so far, and the kirayi and brokerage of this sale. null = buying rate not known.
   function godownFloor(loads, G, item, brokerRate, kg = 0, broker = '', own = 0) { // own = the cost he wrote for this stock, in place of the average
     const s = godownStock(loads, G).find((x) => x.item === item); if (!own && (!s || s.cost == null)) return null;
     const I = godownMoves(loads, G).filter((m) => m.side === 'in'), mine = I.filter((m) => m.item === item), sum = (a, f) => a.reduce((t, m) => t + f(m), 0), all = sum(I, (m) => m.kg);
     const buy = (own || s.cost * 100) + sum(mine, (m) => m.kg * brokRate(m.line || m, brokerRate)) / (sum(mine, (m) => m.kg) || 1);
-    const p = { buy, exp: all ? sum(godownCosts(G), (e) => n(e.amount)) / all * 100 : 0, kirayi: NOKIRAYI.includes(item) ? 0 : perTon(kg || 5500) / 10, brok: n(brokerRate[broker]) };
+    const p = { buy, exp: all ? (sum(godownCosts(G), (e) => n(e.amount)) + sum(Object.values(loads || {}).filter((L) => inward(L) && !L.gd_back), (L) => n(L.kirayi_extra))) / all * 100 : 0, kirayi: NOKIRAYI.includes(item) ? 0 : perTon(kg || 5500) / 10, brok: n(brokerRate[broker]) };
     for (const k in p) p[k] = Math.ceil(r2(p[k])); // whole rupees, so the parts add up to the rate shown
     return { ...p, rate: p.buy + p.exp + p.kirayi + p.brok };
   }
@@ -135,12 +136,20 @@ const HTC = (() => {
   }
   // ---- A factory rejected the load (Saketh, 1 Jan 2027: nothing stays in that factory's ledger, the trip keeps a note).
   // i = its sale line. o = { kept: kg it did take, to: 'party' or 'godown', date, extra: more kirayi, sale: the new sale line, back: { kg, bags }, kir: kirayi so far }.
-  // Gives the trip as it will be saved. The mills' lines are never touched.
+  // more = mill lines loaded on top for the new party. Gives the trip as it will be saved. The mills' lines on it are never touched.
   const freshCost = (L) => { const c = L.gd_load ? (gdCost.has(L.gd_load) ? gdCost.get(L.gd_load) : gdNow[L.item]) : null; return c == null ? 0 : r2(c * 100); };
   function reject(L, i, o) {
     const x = L.sales[i], kept = n(o.kept), c = { ...L, sales: L.sales.slice() };
     const stay = kept ? [{ ...x, kg: kept, ...(x.gd && n(x.bags) && n(x.kg) ? { bags: Math.round(n(x.bags) * kept / n(x.kg)) } : {}) }] : [];
     const next = o.to === 'party' ? [{ ...o.sale, ...(o.date !== L.date ? { date: o.date } : {}), ...(x.gd ? { gd: true, bags: n(x.bags) - n((stay[0] || {}).bags) } : {}) }] : [];
+    const more = (o.to === 'party' && o.more) || [];
+    if (more.length) {
+      c.purchases = (L.purchases || []).concat(more.map((m) => ({ ...m, date: m.date === L.date ? '' : m.date })));
+      if (x.gd) { // only what came from our godown counts out of its stock; the mill's part is a line of its own
+        const all = n(o.sale.kg), mine = n(x.kg) ? n(x.kg) - kept : Math.max(0, all - more.reduce((t, m) => t + n(m.kg), 0)), { gd, bags, ...rest } = next[0];
+        next[0].kg = mine; next.push({ ...rest, kg: Math.max(0, r2(all - mine)) });
+      }
+    }
     c.sales.splice(i, 1, ...stay, ...next);
     let extra = n(L.kirayi_extra) + n(o.extra);
     if (o.to === 'godown') {
@@ -149,7 +158,7 @@ const HTC = (() => {
       if (NOKIRAYI.includes(L.item)) extra += n(o.kir); else c.kirayi_override = n(o.kir);
     }
     if (extra) c.kirayi_extra = extra;
-    c.rejected = (L.rejected || []).concat({ acc: x.acc, detail: x.detail || '', date: o.date, to: o.to, kg: n(x.kg), rate: n(x.rate), ...(kept ? { kept } : {}), ...(o.bills && o.bills.length ? { bills: o.bills } : {}) });
+    c.rejected = (L.rejected || []).concat({ acc: x.acc, detail: x.detail || '', date: o.date, to: o.to, kg: n(x.kg), rate: n(x.rate), ...(kept ? { kept } : {}), ...(more.length ? { more: more.map((m) => m.acc + (m.detail ? ' – ' + m.detail : '')) } : {}), ...(o.bills && o.bills.length ? { bills: o.bills } : {}) });
     return c;
   }
   // The dates a trip was sold on: a load sold again after a rejection has its own. Our bills are matched by these.
