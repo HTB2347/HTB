@@ -161,6 +161,11 @@ function setupDayBook() {
   ScriptApp.newTrigger('dailyDayBook').timeBased().everyDays(1).atHour(5).nearMinute(0).inTimezone('Asia/Kolkata').create();
   dailyDayBook(); console.log('Day book timer is on.');
 }
+/** Sends nothing: says who gets the day book and whether the timer is on. */
+function checkDayBook() {
+  const users = JSON.parse(prop('USERS') || '{}');
+  console.log('Goes to: ' + (Object.keys(users).map((id) => users[id].name).join(', ') || 'nobody') + '. Timers: ' + ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'dailyDayBook').length + '. Last faults: ' + (prop('FAULTS') || 'none'));
+}
 
 /* ---------- voice (Sarvam, or Gemini) ---------- */
 const SILENT_ = 'I could not hear any words. Please try again.\n\nఏమీ వినిపించలేదు. మళ్ళీ చెప్పండి.';
