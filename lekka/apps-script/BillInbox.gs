@@ -29,7 +29,11 @@ Fields of each entry, all strings. Use "" when it is not on the bill or you are 
 "amount": grand total of the bill in rupees, number only`;
   const text = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
   const code = (v, max) => text(v, 60).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, max);
-  const num = (v) => { const x = Number(String(v == null ? '' : v).replace(/[,₹\s]/g, '').replace(/^Rs\.?/i, '')); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
+  // Also as mills write it: 80,600/- and 3,90,825=00 and 34=40=00 (34.40).
+  const num = (v) => {
+    const m = String(v == null ? '' : v).replace(/[,₹\s]/g, '').replace(/^Rs\.?/i, '').match(/^(\d*)(?:\.(\d+)|[=-](\d\d)(?:[=-]\d+)?)?[/=-]*$/);
+    return m ? Math.round(Number((m[1] || 0) + '.' + (m[2] || m[3] || 0)) * 100) / 100 : 0;
+  };
   function date(v) {
     const m = String(v || '').match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})$/); if (!m) return ''; if (m[3].length === 2) m[3] = '20' + m[3]; // mills write 30/12/26
     const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); if (d.getUTCDate() !== +m[1] || d.getUTCMonth() !== +m[2] - 1) return '';
