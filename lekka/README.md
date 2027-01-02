@@ -7,11 +7,12 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 - **Page opens:** counted per account in `usage/` (page name and number only), and how many times the app was opened each day (`…_days`), and every tap with its date and time (`…_taps_<dd>`: button, page, party or trip; never what is typed), not shown in the app; in the nightly backup.
 - **Data:** Cloud Firestore, project `ht-lekka`. A copy stays on the phone, so it opens and saves offline.
 - **Bill photos:** stored in Firestore (`photos`), shrunk to under 1 MB.
-- **Read bill photo:** Gemini through Firebase AI Logic (free tier), protected by App Check.
 - **Day sheet by e-mail:** `apps-script/DaySheet.gs` mails yesterday's day sheet around 5 AM IST. The addresses are in the script property `DAYSHEET_TO`, not in this public repo.
 - **Sale bills in Drive + nightly backup:** `apps-script/Code.gs`, an Apps Script in the business Google account.
   Backups go to the Drive folder "Anjana Lekka backups" every night at 23:00 IST.
 - **Purchase bill photos in Drive:** `apps-script/PurchaseBills.gs`, same Apps Script. Every hour it copies new purchase bill photos to the private Drive folder "Purchase bills (Lekka)", one folder per firm, named by date, mill and bill number. Its firm rule is a copy of the one in `js/calc.js`.
+
+**Bills inbox:** a mill's bill (photo or PDF) saved in the Drive folder "Bills inbox" is read every 5 minutes by `apps-script/BillInbox.gs` (Gemini API, key in the script property `GEMINI_KEY`) into `meta/billinbox`, its picture into `photos`. `js/billmatch.js` compares it with the purchases that have no bill: mill (GST number learned from earlier bills, else the name), lorry, date, weight. Home shows it beside the trip and nothing is saved until he taps. A bill is offered for one tap only when a single trip agrees; one made to another GST number, sent twice or not readable says so. The ledgers never change from a bill.
 
 **Godown:** a purchase or sale line marked "Our godown" (`gd: true`) moves the godown stock; opening stock and weight loss are in the document `meta/godown`. A lorry loaded from mills and from our godown has one karchu for the whole weight; the godown's part is a jama saved on the trip as `gd_load` (`{ kg, bags, rate, at }`), with no party and no ledger entry. `rate` is optional: without it the average buying rate is the cost. `at` is its place among the jamas. Profit counts godown stock only when it is sold, at its average buying rate. An entry with only godown lines is not counted as a trip (`isTrip`). The screens number trips 1, 2, 3… without gaps and godown entries G1, G2… (`tNo`); `no` in the database never changes.
 
@@ -48,12 +49,13 @@ No ledger data is ever committed here: this repository is public.
 | `index.html`, `style.css`, `new.css` | page and look |
 | `config.js` | Firebase web settings (public by design) |
 | `js/splash.js` | the opening logo screen, also used by Bills (`/atc/`) |
-| `js/backend.js` | sign-in, database, photos, Gemini, Drive helper |
+| `js/backend.js` | sign-in, database, photos, Drive helper |
 | `js/new.js` | the screens |
 | `js/app.js` | reading, saving, forms, Bills, Godown, Vehicles |
 | `js/calc.js` | balances, profit, stock |
 | `js/match.js` | the Bills app's parties against the names in the books |
+| `js/billmatch.js` | a mill's bill from the Bills inbox against our purchases |
 | `js/statement.js` | party statements (PDF) |
 | `firestore.rules` | who may read/write (template; real e-mails only in Firebase) |
-| `apps-script/` | Drive helper, nightly backup, day sheet e-mail, purchase bill photos |
+| `apps-script/` | Drive helper, nightly backup, day sheet e-mail, purchase bill photos, Bills inbox |
 | `vendor/` | Firebase, pdf.js, jsPDF, html2canvas (self-hosted) |
