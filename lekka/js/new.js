@@ -301,7 +301,7 @@ window.LekkaNew = (X) => {
     const br = X.brokerRates(), G = Object.values(HTC.ledgers(D)), sum = (s) => G.filter((x) => x.side === s).reduce((t, x) => t + x.balance, 0);
     const F = { H: [0, 0], A: [0, 0] };
     for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
-    const P = HTC.pending(D), T = X.twins(), F2 = X.toFill(), extra = X.rejHtml() + X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.twinsHtml(T) + X.toFillHtml(F2) + X.folioPendingHtml(X.noFolio()), count = P.length + X.rejCount() + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length + T.length + F2.length;
+    const P = HTC.pending(D), T = X.twins(), F2 = X.toFill(), IBX = X.ibList(), extra = X.ibHtml(IBX) + X.rejHtml() + X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.twinsHtml(T) + X.toFillHtml(F2) + X.folioPendingHtml(X.noFolio()), count = P.length + IBX.length + X.rejCount() + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length + T.length + F2.length;
     const gd = HTC.godownStock(D.loads, X.GD).filter((s) => s.kg);
     const C = calls().filter((c) => c.buyer);
     let profit = -X.gdSpent(), done = 0, wait = 0; const pf = { H: -X.gdSpent((f) => f === 'H'), A: -X.gdSpent((f) => f === 'A') };

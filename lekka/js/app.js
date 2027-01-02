@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2027-01-01T20:00:00Z';
+const APP_RELEASED = '2027-01-02T10:30:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -125,7 +125,7 @@ let db = api.db, tab = 'pending', busy = false, openParty = null;
 // View only: for an account the database lets read but not write (see backend.js). It sees, searches and downloads everything.
 // The buttons that enter or change something are hidden in style.css (html.viewonly) and stopped here; the database refuses the save too.
 const VIEW = !!api.viewOnly;
-const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'adjedit', 'adjsave', 'adjrm', 'bredit', 'payedit', 'paydel', 'paydel2', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno', 'rej', 'rejsave', 'rejkeep', 'rejback']);
+const EDITS = new Set(['fill', 'editload', 'newbill', 'editbill', 'lumpbill', 'tripbill', 'foedit', 'nmedit', 'adjedit', 'adjsave', 'adjrm', 'bredit', 'payedit', 'paydel', 'paydel2', 'gdadd', 'gdnew', 'gdedit', 'sbattach', 'sbignore', 'sbok', 'pfedit', 'pfsave', 'twask', 'twjoin', 'twno', 'rej', 'rejsave', 'rejkeep', 'rejback', 'ibattach', 'ibcheck', 'ibdrop']);
 if (VIEW) { document.documentElement.classList.add('viewonly'); if (!location.hash) history.replaceState(history.state, '', '#parties'); } // opens on the ledgers
 // Page opens: counted for every account in the background, not shown (Saketh, 25 Dec 2026).
 let lastPage = '';
@@ -209,7 +209,7 @@ const gd = api.drive; // reads the bill app's PDFs in the HT bills folder (throu
 let SB = { waiting: [], ignored: [] }, sbBusy = false, twBusy = false;
 const MON = { JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06', JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12' };
 const fileIdOf = (u) => (String(u || '').match(/\/file\/d\/([^/?]+)/) || [])[1] || '';
-const setBadge = () => { const P = HTC.pending(D).length + SB.waiting.length + sbDiffs().length + noFolio().length + oldLots().length + twins().length + toFill().length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
+const setBadge = () => { const P = HTC.pending(D).length + ibList().length + SB.waiting.length + sbDiffs().length + noFolio().length + oldLots().length + twins().length + toFill().length; $('.pbx').innerHTML = P ? `<span class="badge">${P}</span>` : ''; };
 const soft = () => { if (!busy) render(); else setBadge(); };
 function knownSale() {
   const ids = new Set(), nos = new Map();
@@ -468,6 +468,56 @@ async function sbOk(no, nos) {
   await db.doc('loads/' + L.no).set(L); D.loads[String(L.no)] = L;
   await addLog(`Load #${L.no} ${L.lorry || ''}`.trim(), 'Bill different from the trip, marked OK', '–', 'Bill ' + nos.join(', '));
 }
+
+/* ---------- Mills' bills shared in the Drive folder "Bills inbox" (Saketh, 2 Jan 2027) ---------- */
+// apps-script/BillInbox.gs reads them into meta/billinbox, js/billmatch.js finds the trip, and nothing is saved until he taps.
+let IB = { items: {}, mills: {}, folder: '' }; // mills: a mill's GST number → { acc, mill }, learned from the bills he attached
+const ibWho = (it) => (BM.gstOk(it.gstin) && IB.mills[it.gstin]) || null;
+function ibList() {
+  if (HTC.oneFirm) return [];
+  const has = billed(), lines = purchaseLines().filter((p) => !has(p)), bills = Object.entries(D.bills);
+  return Object.entries(IB.items).filter(([, it]) => !it.done).sort((a, b) => String(a[1].at).localeCompare(String(b[1].at))).map(([key, it]) => {
+    const who = ibWho(it), m = it.unread ? { sure: null, list: [] } : BM.find(it, lines, who), dup = it.unread ? null : BM.saved(it, bills);
+    const wrong = !it.unread && BM.buyer(it) === 'X' && HTC.dkey(it.date) >= HTC.dkey(HTC.GST_FROM);
+    return { key, it, who, dup, wrong, sure: m.sure, list: m.list, one: !!(m.sure && !dup && !wrong && it.no && it.date && n(it.qtl) && n(it.amount)) };
+  });
+}
+function ibHtml(list) {
+  const q2 = (v) => n(v).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' q', none = '<span class="muted">not read</span>';
+  return list.map((x) => {
+    const { it, key, sure: g } = x, acts = (a) => `<div class="row" style="margin-top:10px">${a}<button class="ghost" data-act="ibdrop" data-k="${esc(key)}">${x.dup ? 'Remove from here' : 'Not needed'}</button></div>`;
+    const top = `<div class="row"><span class="k">${it.unread ? 'Bill could not be read' : x.dup ? 'Same bill sent again' : 'New bill from a mill'}</span><span class="sp"></span><span class="muted">${esc(it.date || '')}</span></div>`;
+    const see = `${it.image && assets ? `<button class="alt sm" data-act="viewbill" data-img="${esc(it.image)}">See bill</button>` : ''}${/^https:\/\/drive\.google\.com\//.test(it.url || '') ? `<a class="btn sbopen sm" href="${esc(it.url)}" target="_blank" rel="noopener">Open in Drive</a>` : ''}`;
+    const form = (t, cls = '') => `<button class="${cls}" data-act="ibcheck" data-k="${esc(key)}">${t}</button>`;
+    if (it.unread) return `<div class="card pend">${top}<div class="muted" style="margin:4px 0 8px">${esc(it.file)}. Type it from the photo.</div><div class="row">${see}</div>${acts(form('Enter this bill'))}</div>`;
+    const head = `<div style="margin:4px 0 2px"><b>${esc(it.supplier || 'Mill name not read')}</b></div><div class="muted" style="margin-bottom:8px">Bill ${esc(it.no || 'number not read')}${it.vehicle ? ' · ' + esc(vehFmt(it.vehicle) || it.vehicle) : ''}</div><div class="row">${see}</div>`;
+    if (x.dup) return `<div class="card pend">${top}${head}<p style="margin:8px 0 0">Bill ${esc(x.dup[1].no)} of ${esc(billParty(x.dup[1]) || x.dup[1].supplier)} is already saved in Lekka.</p>${acts('')}</div>`;
+    const row = (l, t, b, bad) => `<tr><th scope="row">${l}</th><td>${bad ? `<b class="dr">${t}</b>` : t}</td><td>${bad ? `<b class="dr">${b}</b>` : b}</td></tr>`;
+    const kg = n(it.qtl) * 100, tbl = g ? `<table class="sbdiff"><thead><tr><th></th><th>${esc(tRef(g.load))}</th><th>Bill</th></tr></thead><tbody>
+     ${row('Mill', esc(g.mill ? g.mill + ' (' + g.acc + ')' : g.acc), esc(it.supplier) || none)}${row('Date', esc(g.date), esc(it.date) || none)}${row('Lorry', esc(vehFmt(g.lorry) || 'not entered'), esc(vehFmt(it.vehicle) || it.vehicle) || none, it.vehicle && BM.squash(it.vehicle) !== BM.squash(g.lorry))}
+     ${row('Weight', g.noKg ? '<span class="muted">not entered</span>' : q2(g.kg / 100), n(it.qtl) ? q2(it.qtl) : none, !g.noKg && n(it.qtl) > 0 && Math.abs(kg - g.kg) > 5)}
+     ${row('Amount', g.noKg || g.noRate ? '<span class="muted">not entered</span>' : inr(g.amt), n(it.amount) ? inr(it.amount) : none, !g.noKg && !g.noRate && n(it.amount) > 0 && Math.abs(n(it.amount) - g.amt) > 10)}</tbody></table>`
+      : `<p style="margin:8px 0 0">${n(it.qtl) ? q2(it.qtl) + ' · ' : ''}${n(it.amount) ? inr(it.amount) : 'amount not read'}</p>`;
+    const warn = x.wrong ? `<div class="doubt"><b>This bill is not in your GST number.</b> It is made to ${esc(it.buyer || 'another name')}, ${esc(it.buyerGstin)}. Yours is ${HTC.ANJANA_GSTIN}. Ask the mill for a correct bill.</div>`
+      : g ? (BM.buyer(it) === '?' ? '<p class="muted" style="margin:8px 0 0">Your GST number could not be read on this bill. Check it on the photo.</p>' : '')
+        : `<p class="muted" style="margin:6px 0 0">${x.list.length ? `It can be for ${x.list.length === 1 ? 'this trip' : 'one of these trips'}: ${x.list.slice(0, 3).map((c) => `${esc(tRef(c.load))} (${esc(c.date)}, ${esc(c.mill || c.acc)})`).join(', ')}.` : 'No trip without a bill matches it yet. If the trip is not entered, enter it first and this bill will find it.'}</p>`;
+    return `<div class="card pend">${top}${head}${tbl}${warn}${acts(x.one ? `<button data-act="ibattach" data-k="${esc(key)}">Attach to ${esc(tRef(g.load))}</button>${form('Change', 'alt')}` : form(g ? 'Check and save' : 'Choose the trip'))}</div>`;
+  }).join('');
+}
+const ibBill = (x) => { const { it, key, sure: g, list, who } = x, f = BM.buyer(it);
+  return { ...blankBill(), no: it.no || '', date: it.date || TODAY, supplier: it.supplier || '', vehicle: it.vehicle || '', qtl: it.qtl || '', rate: it.rate || '', amount: it.amount || '', links: g ? [purLink(g.load, g.acc, g.mill)] : [],
+    ...(it.image ? { image: it.image } : {}), ...(BM.gstOk(it.gstin) ? { gstin: it.gstin } : {}), ...(f === 'A' ? { firm: 'A' } : {}), ...(g ? {} : who ? { acc: who.acc } : new Set(list.map((c) => c.acc)).size === 1 ? { acc: list[0].acc } : {}), inbox: key }; };
+async function ibAttach(key) {
+  const x = ibList().find((y) => y.key === key); if (!x || !x.one) { render(); return toast('This changed just now. Check it again'); }
+  B = ibBill(x); billFile = null; await saveBill(); toast(`Bill ${x.it.no} attached to ${tRef(x.sure.load)}`);
+}
+function ibOpen(key) { const x = ibList().find((y) => y.key === key); if (!x) return render(); billFile = null; bfilter = ''; B = ibBill(x); location.hash = '#bills'; render(); window.scrollTo(0, 0); }
+// Saved: the bill leaves Home, and its GST number tells this mill from now on. Several mills on one bill teach nothing.
+async function inboxSaved(key, doc) {
+  const L = doc.links, same = L.length && L.every((l) => l.acc === L[0].acc && l.mill === L[0].mill), who = same ? { acc: L[0].acc, mill: L[0].mill || '' } : !L.length && doc.acc && !brokers().includes(doc.acc) ? { acc: doc.acc, mill: '' } : null;
+  await ibDone(key, 'saved', doc.gstin && who ? { mills: { [doc.gstin]: who } } : {});
+}
+async function ibDone(key, how, more = {}) { await db.doc('meta/billinbox').merge({ items: { [key]: { done: how } }, ...more }); IB = { ...IB, items: { ...IB.items, [key]: { ...IB.items[key], done: how } }, mills: { ...IB.mills, ...more.mills } }; }
 
 /* ---------- Pending ---------- */
 async function fillPending(i) {
@@ -1016,7 +1066,7 @@ function viewBills() {
   }
   {
     const f3 = plfilter.toLowerCase().replace(/\s+/g, '');
-    const head = `<div class="pacts"><button data-act="newbill">＋ Add bill</button>${downloads ? '<button class="alt" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF</button>' : ''}</div><a class="btn allpt" href="#billtotals">All parties total</a>`;
+    const head = `<div class="pacts"><button data-act="newbill">＋ Add bill</button>${downloads ? '<button class="alt" data-act="billsduepdf" id="bdpdfbtn">⬇ Bills to come PDF</button>' : ''}</div><a class="btn allpt" href="#billtotals">All parties total</a>${/^https:\/\/drive\.google\.com\//.test(IB.folder) ? `<a class="btn allpt" href="${esc(IB.folder)}" target="_blank" rel="noopener">Bills inbox (Drive)</a>` : ''}`;
     const rows = billRows();
     const T = rows.reduce((t, { P }) => ({ bq: t.bq + P.bq, ba: t.ba + P.ba, gq: t.gq + P.gq, ga: t.ga + P.ga, dq: t.dq + Math.max(P.dq, 0), da: t.da + Math.max(P.da, 0) }), { bq: 0, ba: 0, gq: 0, ga: 0, dq: 0, da: 0 });
     const r3 = (l, q, a, cls = '') => `<div class="b3 ${cls}"><span>${l}</span><span class="n">${q}</span><span class="n">${a}</span></div>`;
@@ -1047,10 +1097,12 @@ async function saveBill() {
   if (billFile && assets) { try { const a = await assets.upload(billFile); image = a.id; } catch (e) { toast('Bill saved, but the photo could not be uploaded: ' + (e.message || 'try again')); } }
   const doc = { no: String(B.no), date: B.date, supplier: B.supplier || B.acc || '', vehicle: B.vehicle || '', qtl: n(B.qtl), rate: n(B.rate), amount: n(B.amount), links: B.links || [] };
   if (B.acc) doc.acc = B.acc;
+  if (B.gstin) doc.gstin = B.gstin;
   if (B.firm) doc.firm = B.firm;
   if (image) doc.image = image;
   await db.doc('bills/' + id).set(doc); D.bills[id] = doc;
   await addLog(doc.acc ? doc.acc : doc.links.length ? 'Loads ' + doc.links.map((l) => '#' + l.load).join(', ') + ' ' + [...new Set(doc.links.map((l) => l.acc))].join(', ') : doc.supplier, isNew ? 'Purchase bill added' : 'Purchase bill updated', isNew ? 'No bill' : '–', `${doc.no} (${doc.qtl} Qtl, ${inr(doc.amount)})`, 'bills/' + id);
+  if (B.inbox) await inboxSaved(B.inbox, doc);
   const back = B.back, trip = B.trip; B = null; billFile = null; busy = false; bfilter = ''; toast('Bill saved');
   if (back) { backParty = back; ltab = 'bills'; location.hash = '#parties'; } else if (trip) toTrip(trip); render();
 }
@@ -1911,6 +1963,9 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'savemoney') await saveMoney(false);
     else if (a === 'savemoney2') { b.disabled = true; await saveMoney(true); }
     else if (a === 'editload') { document.querySelector('.loadview')?.remove(); F = JSON.parse(JSON.stringify(D.loads[b.dataset.no])); F.sales = (F.sales || []).map((x) => { const [detail, to] = saleDet(x); return { ...x, detail, to }; }); F.purchases = (F.purchases || []).map((x) => ({ ...x, was: x.acc, wasMill: x.detail || '' })); NB = null; mode = 'load'; location.hash = '#add'; render(); }
+    else if (a === 'ibattach') { b.disabled = true; try { await ibAttach(b.dataset.k); } finally { b.disabled = false; } }
+    else if (a === 'ibcheck') ibOpen(b.dataset.k);
+    else if (a === 'ibdrop') { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; } else { b.disabled = true; await ibDone(b.dataset.k, 'removed'); render(); toast('Removed from here. The file stays in Drive'); } }
     else if (a === 'newbill') { billFile = null; B = blankBill(); bfilter = ''; render(); }
     else if (a === 'editbill') { billFile = null; B = { id: b.dataset.id, ...JSON.parse(JSON.stringify(D.bills[b.dataset.id])) }; if (B.acc) { B.lump = true; } if (tab === 'parties' && openParty) B.back = openParty; bfilter = ''; location.hash = '#bills'; render(); }
     else if (a === 'tripbill') { // from the trip: the bill form filled from our books, tied to that purchase
@@ -1989,7 +2044,7 @@ UI = window.LekkaNew({
   firmBal, balTxt, gstWarn, catOf, modeOf, splitParts, amtIn, folioOf, kgq, gdSpent, tripsTable, dayEntries, daySheetEntry, dsAmt, partyBills, partyBillsHtml, partiesShown, folioForm, brokForm, nameForm, adjForm,
   cleanLoad, setLineBroker, saveLoad, deleteTrip, newBroker(on) { NB = { on, name: '', rate: '' }; }, get NB() { return NB; }, blankLoad, blankMoney, saveMoney, amtIn, splitIn, wayName, amtFmt, amtWords, moneyWho, moneyFirm, noWay, splitLeftHtml, balAfterHtml, newBrokerHtml, fillPending, floorHtml, gdLoadHtml, gdLoadTxt, gdLoadFloor, gdDayEntry, noKg, loadBody,
   attachMade, waitAgain, set claim(v) { claim = v; }, get ANB() { return ANB; },
-  rejHtml, rejCount, billNo, oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, noFolio, folioPendingHtml, twins, twinsHtml, toFill, toFillHtml, newFromBills, viewBillTotals, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
+  rejHtml, rejCount, billNo, oldLotsHtml, oldLots, sbDiffHtml, sbDiffs, sbWaitingHtml, ibList, ibHtml, noFolio, folioPendingHtml, twins, twinsHtml, toFill, toFillHtml, newFromBills, viewBillTotals, viewPayments, viewFirmDash, viewDash, viewDashPage, loadFormHtml, render,
   get F() { return F; }, set F(v) { F = v; }, get M() { return M; }, set M(v) { M = v; }, get EN() { return EN; }, set EN(v) { EN = v; }, set NB(v) { NB = v; },
   get mode() { return mode; }, set mode(v) { mode = v; }, get busy() { return busy; }, set busy(v) { busy = v; }, get tab() { return tab; }, get B() { return B; }, get GF() { return GF; }, get FO() { return FO; }, get SB() { return SB; }, get GD() { return GD; },
   get openParty() { return openParty; }, set openParty(v) { openParty = v; }, get openVeh() { return openVeh; }, set openVeh(v) { openVeh = v; }, get ltab() { return ltab; }, set ltab(v) { ltab = v; }, get psub() { return psub; }, set psub(v) { psub = v; },
@@ -2028,6 +2083,7 @@ setTimeout(() => brokerOnce().catch((e) => console.warn('Will be tried again on 
 showUpd();
 db.doc('meta/updated').onSnapshot((s) => { if (s.exists) showUpd(s.data().at); }, () => {});
 db.doc('meta/salebills').onSnapshot((s) => { if (s.exists) { const d = s.data() || {}; SB = { waiting: Array.isArray(d.waiting) ? d.waiting : [], ignored: Array.isArray(d.ignored) ? d.ignored : [] }; } soft(); }, () => {});
+db.doc('meta/billinbox').onSnapshot((s) => { const d = (s.exists && s.data()) || {}; IB = { items: d.items || {}, mills: d.mills || {}, folder: d.folder || '' }; soft(); }, () => {});
 db.doc('meta/billparties').onSnapshot((s) => { const d = (s.exists && s.data()) || {}; BP = { x: d.x || {}, no: d.no || [] }; soft(); }, () => {});
 db.doc('meta/godown').onSnapshot((s) => { GD = (s.exists && s.data().e) || {}; soft(); }, (e) => { console.warn('Could not read the godown book', e); toast('Could not read the godown book: ' + (e.code || e.message)); });
 db.doc('meta/vehicles').onSnapshot((s) => { VS = (s.exists && s.data().size) || {}; soft(); }, () => {});
