@@ -316,5 +316,23 @@ const ST = (() => {
   }
   const billTotalsPdf = (rows, T, esc, today) => make(billTotals(rows, T, esc, today));
   const billsDuePdf = (rows, esc, today, view, firm) => make(billsDue(rows, esc, today, view, firm));
-  return { words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, billTotalsPdf, secKey, secOf, isBroker, secOrder, fixedAddr };
+  // Vehicles with weights only, never a rate or an amount (Saketh, 2 Jan 2027). E = day book entries (dayEntries in app.js, DS.entries in
+  // apps-script/DaySheet.gs). lorry = '' for the lorries of one day; else every trip of that lorry, each entry with its date.
+  // The Telegram bot (assistant/) draws the same page from this.
+  function vehicles(E, lorry, when, esc) {
+    const kg = (v) => Math.round(v).toLocaleString('en-IN') + ' kg', red = (t) => `<span style="color:#b3261e">${t}</span>`, by = new Map();
+    for (const e of E) if (e.load) { if (!by.has(e.load)) by.set(e.load, { lorry: e.lorry, item: e.what, date: e.date, Jama: [], Karchu: [] }); by.get(e.load)[e.side].push(e); }
+    const T = [...by.values()], sum = (side) => T.reduce((t, x) => t + x[side].reduce((s, e) => s + (Number(e.kg) || 0), 0), 0);
+    // A lorry with two mills or two buyers takes one line for each, so every weight stands beside its own name.
+    const side = (e) => e ? `<td style="padding-left:10px">${esc([e.acc, e.party].filter(Boolean).join(', '))}${e.to ? '<br>→ ' + esc(e.to) : ''}${e.place ? '<br>' + esc(e.place) : ''}</td><td class=r><b>${Number(e.kg) ? kg(e.kg) : red('pending')}</b></td>` : '<td></td><td></td>';
+    const first = (x) => lorry ? esc(x.date) : `<b>${esc(veh(x.lorry)) || red('Lorry no. pending')}</b>`;
+    const blocks = T.flatMap((x, i) => Array.from({ length: Math.max(x.Jama.length, x.Karchu.length) }, (_, k) => ({ t: 'row', h: `<tr>${k ? '<td></td><td></td><td></td>' : `<td class=c>${i + 1}</td><td>${first(x)}</td><td>${esc(x.item)}</td>`}${side(x.Jama[k])}${side(x.Karchu[k])}</tr>` })));
+    const trips = `${T.length} ${T.length === 1 ? 'trip' : 'trips'}`, loaded = kg(sum('Jama')), delivered = kg(sum('Karchu'));
+    blocks.push({ t: 'row', h: T.length ? `<tr class=tot><td></td><td colspan=3 class=r>Total – ${trips}</td><td class=r>${loaded}</td><td></td><td class=r>${delivered}</td></tr>` : '<tr><td colspan=7 class=c>No vehicles on this day.</td></tr>' });
+    const head = `${LH()}<div class=title>${lorry ? 'VEHICLE TRIPS' : 'VEHICLES OF THE DAY'}</div><div class=info><div>${lorry ? `<span class=lbl>Vehicle No.</span>: <b>${esc(veh(lorry))}</b><br><span class=lbl>Period</span>: <b>${esc(when)}</b>` : `<span class=lbl>Date</span>: <b>${esc(when)}</b><br><span class=lbl>Vehicles</span>: <b>${trips}</b>`}</div><div><span class=lbl>Total loaded</span>: <b>${loaded}</b><br><span class=lbl>Total delivered</span>: <b>${delivered}</b></div></div>`;
+    const th = `<thead><tr><th style="width:5%" class=c>No.</th><th style="width:${lorry ? 12 : 15}%">${lorry ? 'Date' : 'Vehicle No.'}</th><th style="width:9%">Item</th><th style="padding-left:10px">Loaded from</th><th style="width:11.5%" class=r>Weight</th><th style="padding-left:10px">Delivered to</th><th style="width:11.5%" class=r>Weight</th></tr></thead>`;
+    return { head, blocks, end: '', th, note: 'Weights only. Computer generated from our books.', broker: true, trips, loaded, delivered };
+  }
+  const vehiclesPdf = (...a) => make(vehicles(...a));
+  return { vehicles, vehiclesPdf, words, pdf, build, summaryPdf, allPdf, billReqPdf, billsDuePdf, billTotalsPdf, secKey, secOf, isBroker, secOrder, fixedAddr };
 })();
