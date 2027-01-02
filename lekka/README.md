@@ -10,7 +10,7 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 - **Day sheet by e-mail:** `apps-script/DaySheet.gs` mails yesterday's day sheet around 5 AM IST. The addresses are in the script property `DAYSHEET_TO`, not in this public repo.
 - **Sale bills in Drive + nightly backup:** `apps-script/Code.gs`, an Apps Script in the business Google account.
   Backups go to the Drive folder "Anjana Lekka backups" every night at 23:00 IST.
-- **Purchase bill photos in Drive:** `apps-script/PurchaseBills.gs`, same Apps Script. Every hour it copies new purchase bill photos to the private Drive folder "Purchase bills (Lekka)", one folder per firm, named by date, mill and bill number. Its firm rule is a copy of the one in `js/calc.js`.
+- **Purchase bill photos in Drive:** `apps-script/PurchaseBills.gs`, same Apps Script. Every hour it copies new purchase bill photos to Drive, Anjana's to "Bills inbox / Anjana purchase bills" and Hanuman's to the private folder "Purchase bills (Lekka)", named by date, mill and bill number. Its firm rule is a copy of the one in `js/calc.js`.
 
 **Bills inbox:** a mill's bill (photo or PDF) saved in the Drive folder "Bills inbox" is read every 5 minutes by `apps-script/BillInbox.gs` (Gemini API, key in the script property `GEMINI_KEY`) into `meta/billinbox`, its picture into `photos`. `js/billmatch.js` compares it with the purchases that have no bill: mill (GST number learned from earlier bills, else the name), lorry, date, weight. Home shows it beside the trip and nothing is saved until he taps. A bill is offered for one tap only when a single trip agrees; one made to another GST number, sent twice or not readable says so. The ledgers never change from a bill.
 

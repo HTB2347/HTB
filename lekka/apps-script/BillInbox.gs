@@ -99,12 +99,18 @@ function checkBillInbox() {
   try {
     const box = DriveApp.getFolderById(prop('INBOX_FOLDER')), it = box.getFiles(), files = [];
     while (it.hasNext() && files.length < 200) files.push(it.next());
-    if (!files.length || !prop('GEMINI_KEY')) return;
+    // A bill put in a folder inside by mistake is read too. Lekka's own copies there carry "lekka ..." as description.
+    const since = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 19), subs = box.getFolders(), inside = [];
+    while (subs.hasNext()) { const s = subs.next().searchFiles(`modifiedDate > "${since}"`); while (s.hasNext()) { const f = s.next(); if (!/^lekka /.test(f.getDescription() || '')) inside.push(f); } }
+    if (!(files.length || inside.length) || !prop('GEMINI_KEY')) return;
     const old = inboxCall(inboxDocs() + 'meta/billinbox'), had = (old && plain({ mapValue: { fields: old.fields || {} } }).items) || {};
     const sub = box.getFoldersByName('Read by Lekka'), readBox = sub.hasNext() ? sub.next() : box.createFolder('Read by Lekka');
+    const keyOf = (file) => Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, file.getId()).map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+    files.push(...inside.filter((f) => !had['f' + keyOf(f) + '_0']));
+    if (!files.length) return;
     const began = Date.now(); let fresh = 0;
     for (const file of files) {
-      const id = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, file.getId()).map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+      const id = keyOf(file);
       // A file of another person may refuse to be moved. It is known by its key then, and not read twice.
       if (had['f' + id + '_0']) { try { file.moveTo(readBox); } catch (e) { /* stays where it is */ } continue; }
       if (Date.now() - began > 240000) break; // the rest in 5 minutes
