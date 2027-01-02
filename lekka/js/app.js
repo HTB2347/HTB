@@ -14,7 +14,7 @@ const ITEMS = ['Nukalu', 'Chiru', 'Laavu nukalu', 'Big beyyam'];
 $('#today').textContent = TODAY;
 $('#refreshbtn').onclick = (e) => { const b = e.currentTarget; b.classList.add('spin'); b.disabled = true; setTimeout(() => location.reload(), 150); };
 // Time this version of the app was released. Change it with every app update, so "Last updated" covers app changes too.
-const APP_RELEASED = '2027-01-02T10:30:00Z';
+const APP_RELEASED = '2027-01-02T15:30:00Z';
 // The day the business started (as Hanuman Traders; Anjana Trading Company from 20 Dec 2026) (first lorry, first bill). Shown once, on the Home card.
 const STARTED = '20 Nov 2026';
 let lastData = '';
@@ -1402,6 +1402,22 @@ async function setVehSize(v, s) {
   if (was !== s) await addLog(vehFmt(v), 'Vehicle size', sizeName(was), sizeName(s));
   render(); toast(`${vehFmt(v)} is in ${sizeName(s)}`);
 }
+// The lorries of one day as a PDF with weights only, in the statement's look (ST.vehicles). The day is shared with the day book page.
+function vehDay() {
+  const by = dayEntries(), days = Object.keys(by).filter((d) => by[d].some((e) => e.load)).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b))), d = dsDate || days[days.length - 1] || TODAY;
+  return { d, days, E: (by[d] || []).filter((e) => e.load) };
+}
+function vehDayCard() {
+  const { d, days, E } = vehDay(), k = HTC.dkey(d), cnt = new Set(E.map((e) => e.load)).size;
+  const step = (to, t, l) => `<button type="button" class="ghost" data-act="dsday" data-v="${esc(to || '')}" aria-label="${l}" ${to ? '' : 'disabled'}>${t}</button>`;
+  return `<div class="card"><h3>Vehicles of the day</h3><div class="dsnav">${step(days.filter((x) => HTC.dkey(x) < k).pop(), '‹', 'Earlier day')}<input type="date" id="dsdate" aria-label="Day" value="${esc(toIso(d))}">${step(days.find((x) => HTC.dkey(x) > k), '›', 'Later day')}</div>
+    <div class="pacts"><button type="button" class="alt" data-act="vehdaypdf" id="vehdaypdfbtn" ${cnt ? '' : 'disabled'}>${cnt ? `⬇ PDF, weights only (${plural(cnt, 'trip', 'trips')})` : 'No vehicles on this day'}</button></div></div>`;
+}
+function vehiclePdf() { // every trip of the open lorry, oldest first
+  const by = dayEntries(), E = Object.keys(by).sort((a, b) => HTC.dkey(a).localeCompare(HTC.dkey(b))).flatMap((d) => by[d].filter((e) => e.load && (e.lorry || '(no vehicle)') === openVeh).map((e) => ({ ...e, date: d })));
+  const a = E[0].date, z = E[E.length - 1].date;
+  return [ST.vehiclesPdf(E, openVeh, a === z ? a : `${a} to ${z}`, esc), `Vehicle ${openVeh.replace(/[^A-Za-z0-9 ]/g, '')} - ${TODAY}.pdf`];
+}
 function viewVehicles() {
   const V = vehicleMap();
   const lineTxt = (x, sale) => `${esc(x.acc)}${sale ? esc(saleTxt(x, ' – ')) : x.detail ? ' – ' + esc(x.detail) : ''} (${x.kg ? num(x.kg) + ' kg' : 'kg –'} @ ₹${num(x.rate)}/q${esc(extraAdd(x, !sale))})`;
@@ -1412,7 +1428,7 @@ function viewVehicles() {
     return `<div class="row" style="margin-bottom:10px"><button class="ghost" data-act="vback">← Vehicles</button></div>
      <div class="card"><h2>${esc(vehFmt(openVeh))}</h2><p class="muted">${tripsTxt(Ls)} · ${esc(Ls[0].date)} to ${esc(Ls[Ls.length - 1].date)} · ${esc(items)}</p>
      ${Ls[0].lorry ? `<p class="lb">Size${VIEW ? `: ${sizeName(vehSize(openVeh))}` : ''}</p>${VIEW ? '' : `<div class="chips2 sizes">${VSIZES.map((s) => `<button type="button" class="${vehSize(openVeh) === s ? 'on' : ''}" aria-pressed="${vehSize(openVeh) === s}" data-act="vsize" data-v="${s}">${sizeIcon(s)}${sizeName(s)}</button>`).join('')}</div>`}` : ''}
-     <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.filter(HTC.isTrip).length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div></div>
+     <div class="grid" style="margin-top:8px"><div class="kpi"><div class="l">Trips</div><div class="v">${Ls.filter(HTC.isTrip).length}</div></div><div class="kpi"><div class="l">Sold kg</div><div class="v">${num(ts)}</div></div><div class="kpi"><div class="l">Bought kg</div><div class="v">${num(tp)}</div></div></div>${downloads ? '<div class="pacts" style="margin-top:12px"><button type="button" class="alt" data-act="vehpdf" id="vehpdfbtn">⬇ Vehicle PDF, weights only</button></div>' : ''}</div>
      <div class="card scroll" style="padding:6px"><table class="ledger"><thead><tr><th>No.</th><th>Trip #</th><th>Date</th><th>Item</th><th>Sold to</th><th>Bought from</th><th class="n">Sold kg</th><th class="n">Bought kg</th><th class="n">Kg gap</th></tr></thead><tbody>
      ${Ls.map((L, i) => { const s = kgOf(L.sales), p = kgOf(L.purchases), g = HTC.loadCalc(L, {}).gap; return `<tr><td>${i + 1}</td><td>${loadBtn(L.no)}</td><td>${esc(L.date)}</td><td>${esc(L.item)}</td><td>${(L.sales || []).map((x) => lineTxt(x, true)).join('<br>') || '–'}</td><td>${(L.purchases || []).map((x) => lineTxt(x)).concat(L.gd_load ? `Our godown (${gdLoadTxt(L.gd_load)})` : []).join('<br>') || '–'}</td><td class="n">${num(s)}</td><td class="n">${num(p)}</td><td class="n ${g > 0 ? 'okc' : g < 0 ? 'dr' : ''}">${num(g)}</td></tr>`; }).join('')}
      <tr style="font-weight:800"><td></td><td></td><td></td><td></td><td></td><td>Total</td><td class="n">${num(ts)}</td><td class="n">${num(tp)}</td><td class="n">${num(Ls.reduce((t, L) => t + HTC.loadCalc(L, {}).gap, 0))}</td></tr>
@@ -1425,6 +1441,7 @@ function viewVehicles() {
   const row = (x) => `<button class="rowbtn" data-act="veh" data-v="${esc(x.k)}"><span class="sp"><b>${esc(vehFmt(x.k))}</b><span class="muted">${tripsTxt(x.Ls)} · ${esc(x.first)}${x.first !== x.last ? ' to ' + esc(x.last) : ''}</span></span><span class="n">${num(x.kg)} kg<span class="muted">sold</span></span></button>`;
   const at = new Map(shown.map((x) => [x.k, x]));
   return `<p class="muted" style="margin:0 0 10px">${all.length} vehicles · ${tripsTxt(loadsSorted())}. Tap a vehicle to see every trip it made.</p>
+    ${downloads ? vehDayCard() : ''}
     <input placeholder="Search vehicle no., e.g. 4947" data-act="vfilter" value="${esc(vfilter)}" style="margin-bottom:8px">
     ${vehGroups(shown.map((x) => x.k)).map(([size, l]) => `<h3><span class="szh">${sizeIcon(size)}${sizeName(size)}</span><span class="muted">${plural(l.length, 'vehicle', 'vehicles')}</span></h3><div class="card list">${l.map((v) => row(at.get(v))).join('')}</div>`).join('') || '<div class="card"><p class="muted">No vehicle matches.</p></div>'}`;
 }
@@ -2021,6 +2038,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'allpdf') { if (b.dataset.v === 'all') pfirm = ''; await allLedgersPdf(b); }
     else if (a === 'billreqpdf') { const f = b.dataset.v || pfirm; await billPdf(b.id, b.textContent, async () => [ST.billReqPdf(b.dataset.a, partyBills(b.dataset.a, f), D, esc, TODAY), `Purchase bills - ${b.dataset.a.replace(/[^A-Za-z0-9 .\-]/g, '').trim()}${f ? ' - ' + FSHORT[f] : ''} - ${TODAY}.pdf`]); }
     else if (a === 'billtotpdf') await billPdf('btpdfbtn', b.textContent, async () => { const { rows, T } = billTotals(); return [ST.billTotalsPdf(rows, T, esc, TODAY), `Purchase bills, all parties total - ${TODAY}.pdf`]; });
+    else if (a === 'vehpdf') await billPdf('vehpdfbtn', b.textContent, async () => vehiclePdf());
+    else if (a === 'vehdaypdf') { const { d, E } = vehDay(); await billPdf('vehdaypdfbtn', b.textContent, async () => [ST.vehiclesPdf(E, '', d, esc), `Vehicles ${d}.pdf`]); }
     else if (a === 'billsduepdf') await billPdf('bdpdfbtn', b.textContent, async () => [ST.billsDuePdf(billRows(), esc, TODAY, FNAME.A + ' only, ' + (plfilter ? `parties matching "${plfilter}"` : 'all parties'), 'A'), `Purchase bills to come Anjana - ${TODAY}.pdf`]);
     else if (a === 'sbattach') { const w = SB.waiting[+b.dataset.i], sel = $('#sbsel' + b.dataset.i); if (!w) return; if (!sel || !sel.value) return toast('Choose the trip first'); b.disabled = true; await attachSale(+sel.value, w, 'Sale bill attached by hand'); SB.waiting = SB.waiting.filter((x) => x !== w); await saveSB(); toast('Bill ' + w.no + ' attached to ' + tRef(sel.value, true)); render(); }
     else if (a === 'sbok') { b.disabled = true; await sbOk(b.dataset.no, JSON.parse(b.dataset.bills)); toast('Marked OK'); render(); }
