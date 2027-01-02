@@ -777,6 +777,13 @@ function rejStart() {
 const moreKg = () => RJ.more.reduce((t, m) => t + amtIn(m.kg), 0), moreWho = (m) => m.acc + (m.detail ? ' – ' + m.detail : '');
 const rejKg = (L) => RJ.kg ?? (n(L.sales[RJ.i].kg) ? String(HTC.r2(n(L.sales[RJ.i].kg) - amtIn(RJ.kept) + moreKg())) : '');
 const rejBack = (L) => RJ.bkg ?? String(Math.max(0, HTC.r2(L.purchases.concat(L.gd_load || []).reduce((t, x) => t + (x.gd ? 0 : n(x.kg)), 0) - L.sales.reduce((t, x, i) => t + (x.gd || i === RJ.i ? 0 : n(x.kg)), 0) - n((L.gd_back || {}).kg) - amtIn(RJ.kept))) || '');
+// Under "Weight kept", as he types: how much was rejected. With no weight on the sale yet, out of what was loaded and not sold to others.
+function rejRest(L) {
+  const x = L.sales[RJ.i], kept = amtIn(RJ.kept); if (!kept) return '';
+  const all = n(x.kg) || (x.gd ? 0 : HTC.r2(L.purchases.concat(L.gd_load || []).reduce((t, y) => t + (y.gd ? 0 : n(y.kg)), 0) - L.sales.reduce((t, y, i) => t + (y.gd || i === RJ.i ? 0 : n(y.kg)), 0) - n((L.gd_back || {}).kg)));
+  if (!(all > 0)) return ''; const of = `${num(all)} kg${n(x.kg) ? '' : ' loaded'}`;
+  return kept >= all ? `<b class="dr">More than they could keep: the load is ${of}</b>` : `Rejected: <b class="dr">${num(all - kept)} kg</b> of ${of}`;
+}
 function openReject(no) {
   const L = D.loads[String(no)]; if (!L || !(L.sales || []).length) return toast('This trip has no sale on it');
   const open = rejOpen(L), hit = L.sales.findIndex((x) => open.some((b) => b.party && rejFits(b, x)));
@@ -794,7 +801,7 @@ function drawReject() {
    <div class="card"><h2>Factory rejected</h2><p class="muted">${esc(tRef(L.no))} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(who(x))}${n(x.kg) ? ' · ' + num(x.kg) + ' kg' : ''}</p>
     ${L.sales.length > 1 ? `<label>Who rejected it?</label><div class="chips2">${L.sales.map((y, i) => ch('i', i, esc(who(y)), i === RJ.i)).join('')}</div>` : ''}
     <label>Where is the load going?</label><div class="chips2">${ch('to', 'party', 'New factory', party)}${ch('to', 'godown', 'Our godown', !party)}</div>
-    <div class="grid"${n(x.rate) ? ' style="grid-template-columns:1fr"' : ''}>${box('kept', 'Did they keep a part? Weight kept, kg', RJ.kept, 'inputmode="decimal" placeholder="blank if they kept nothing"')}${n(x.rate) ? '' : box('krate', 'Rate for what they kept ₹/q', RJ.krate)}</div>
+    <div class="grid"${n(x.rate) ? ' style="grid-template-columns:1fr"' : ''}>${box('kept', 'Did they keep a part? Weight kept, kg', RJ.kept, 'inputmode="decimal" placeholder="blank if they kept nothing"')}${n(x.rate) ? '' : box('krate', 'Rate for what they kept ₹/q', RJ.krate)}</div><p id="rj-rest" aria-live="polite" style="margin:8px 0 0">${rejRest(L)}</p>
     ${off.length ? `<p class="muted" style="margin:10px 0 0">Bill ${off.map((b) => esc(billNo(b.no))).join(', ')} comes off this trip. Cancel it in the Bills app too.</p>` : ''}</div>
    ${party ? `<div class="card">${RJ.more.map(moreHtml).join('')}<button type="button" class="alt" data-act="rejmore">＋ Loaded more from ${RJ.more.length ? 'one more' : 'another'} mill</button></div>` : ''}
    <div class="card">${party ? `<h3>New sale</h3>${RJ.from ? `<p class="muted">Filled from bill ${esc(billNo(RJ.from))}. Change it if it is not this load.</p>` : ''}
@@ -815,6 +822,7 @@ function moreHtml(m, i) {
 }
 function rejType(t) {
   const k = t.dataset.rj, L = D.loads[RJ.no]; setPath(RJ, k, t.type === 'date' ? fromIso(t.value) : t.value); $('#rejreview').innerHTML = '';
+  if (k === 'kept') $('#rj-rest').innerHTML = rejRest(L);
   if (/^more\.\d+\.acc$/.test(k)) { const m = RJ.more[+k.split('.')[1]]; m.acc = canonAcc(m.acc); if (!brokers().includes(m.acc)) m.detail = ''; if (t.dataset.was !== m.acc) { t.dataset.was = m.acc; setTimeout(drawReject); } }
   if (k === 'kept' || /^more\.\d+\.kg$/.test(k)) { if (RJ.kg == null && $('#rj-kg')) $('#rj-kg').value = rejKg(L); if (RJ.bkg == null && $('#rj-bkg')) $('#rj-bkg').value = rejBack(L); }
 }
