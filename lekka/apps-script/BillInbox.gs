@@ -18,7 +18,7 @@ const BI = (() => {
 Answer with JSON only: {"bills":[{...}]}, one entry per separate bill, and {"bills":[]} if there is no bill. Pages of one bill are one entry.
 Fields of each entry, all strings. Use "" when it is not on the bill or you are not sure. Never guess a letter or a digit.
 "no": bill or invoice number exactly as written (not the e-way bill number, IRN or acknowledgement number)
-"date": bill date as DD-MM-YYYY
+"date": bill date as DD-MM-YYYY (30/12/26 is 30-12-2026)
 "supplier": the mill that made the bill, in English letters
 "gstin": the supplier's GST number
 "buyer": the name the bill is made to (Bill to), in English letters
@@ -31,7 +31,7 @@ Fields of each entry, all strings. Use "" when it is not on the bill or you are 
   const code = (v, max) => text(v, 60).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, max);
   const num = (v) => { const x = Number(String(v == null ? '' : v).replace(/[,₹\s]/g, '').replace(/^Rs\.?/i, '')); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
   function date(v) {
-    const m = String(v || '').match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/); if (!m) return '';
+    const m = String(v || '').match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})$/); if (!m) return ''; if (m[3].length === 2) m[3] = '20' + m[3]; // mills write 30/12/26
     const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); if (d.getUTCDate() !== +m[1] || d.getUTCMonth() !== +m[2] - 1) return '';
     return [m[1].padStart(2, '0'), m[2].padStart(2, '0'), m[3]].join('-');
   }
