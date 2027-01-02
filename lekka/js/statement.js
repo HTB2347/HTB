@@ -40,7 +40,8 @@ const ST = (() => {
   // [HTC.firmOf key, heading, name, dates]
   const FIRMS = ONE ? [['H', 'ANJANA TRADING COMPANY', 'Anjana Trading Company', '']]
     : [['H', 'HANUMAN TRADERS', 'Hanuman Traders', 'old books'], ['A', 'ANJANA TRADING COMPANY', 'Anjana Trading Company', `from ${FROM}`]];
-  const FIRMNOTE = ONE ? `Our GSTIN ${HTC.ANJANA_GSTIN} is valid from ${HTC.GST_FROM}. Entries before that date are from before this registration.`
+  const REGNOTE = `Our GSTIN ${HTC.ANJANA_GSTIN} is valid from ${HTC.GST_FROM}. Entries before that date are from before this registration.`;
+  const FIRMNOTE = ONE ? REGNOTE
     : `Hanuman Traders is our old books. Anjana Trading Company, GSTIN ${HTC.ANJANA_GSTIN}, does our business from ${FROM}.`;
   // Section heading: "SECTION 1 – HANUMAN TRADERS" when there are two sections, or just the firm's name when there is one.
   const secName = (no, NM, two) => two ? `SECTION ${no} – ${NM}` : NM;
@@ -51,9 +52,9 @@ const ST = (() => {
   }
   // One firm asked for: say which, so nobody takes it for the whole account.
   const onlyNote = (f) => { const F = FIRMS.find(([k]) => k === f); return `This statement has only the ${F[2]} entries${f === 'A' ? ` (from ${FROM}, GSTIN ${HTC.ANJANA_GSTIN})` : ''}.`; };
-  function ending(esc, label, bal, only = '') {
+  function ending(esc, label, bal, only = '', note = FIRMNOTE) {
     return `<div class=bal><div class=kk><b>${esc(label)}</b></div><div class=vv>₹ ${inr(bal)}</div></div><div class=words><b>Amount in words:</b> ${words(bal)}</div>
- <div class=foot><div class=note><b class=g>Please note</b><br>${only ? `1. ${onlyNote(only)}<br>2. ` : FIRMNOTE ? `1. ${FIRMNOTE}<br>2. ` : ''}Any difference may be informed to us within 7 days; otherwise the balance will be treated as confirmed.</div>
+ <div class=foot><div class=note><b class=g>Please note</b><br>${only ? `1. ${onlyNote(only)}<br>2. ` : note ? `1. ${note}<br>2. ` : ''}Any difference may be informed to us within 7 days; otherwise the balance will be treated as confirmed.</div>
  <div>for <b class=g>${SIGN}</b><div class=sig>Authorised Signatory</div></div></div>`;
   }
   // blocks: {t:'row', h:html} rows go in a table; {t:'div', h:html, keep:true} plain blocks
@@ -104,6 +105,9 @@ const ST = (() => {
   const fixedAddr = (acc) => ADDR[acc] || '';
   const isBroker = (acc, D) => { const A = Object.values(D.accounts).find((a) => a.name === acc) || {}; return A.broker === true || HTC.n(A.brokerage) > 0; };
   const secOrder = (a, b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); };
+  // A rice mill: we buy from them and never sell to them. Their statement is one running account, not split by firm, because they come to us for
+  // all their payment (Saketh, 2 Jan 2027).
+  const isMill = (acc, D) => { const has = (k) => Object.values(D.loads).some((L) => !L.removed && (L[k] || []).some((x) => x.acc === acc)); return !isBroker(acc, D) && has('purchases') && !has('sales'); };
   function build(acc, D, esc, today, firm = '') { // firm: 'A' or 'H' for that firm's entries only, with a line on the page that says so
     const x = HTC.ofFirm(HTC.ledgers(D), firm)[acc], only = firm && !ONE ? firm : ''; const A = Object.values(D.accounts).find((a) => a.name === acc) || {};
     const broker = A.broker === true || HTC.n(A.brokerage) > 0, folio = A.folio || '–';
@@ -113,10 +117,15 @@ const ST = (() => {
     const party = pname.replace(/\bRI\b/, 'Rice Industries').toUpperCase();
     const rows = x.rows, period = rows.length ? `${rows[0].date} to ${rows[rows.length - 1].date}` : '';
     const nice = party.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-    const both = new Set(rows.map((e) => e.firm)).size > 1 ? ' (both firms)' : only ? ` (${FIRMS.find(([k]) => k === only)[2]})` : '';
+    const mill = !ONE && !only && isMill(acc, D), both = !mill && new Set(rows.map((e) => e.firm)).size > 1 ? ' (both firms)' : only ? ` (${FIRMS.find(([k]) => k === only)[2]})` : '';
     const label = x.side === 'Dr' ? `Total balance receivable from ${nice}${both}` : x.side === 'Cr' ? `Total balance payable to ${nice}${both}` : 'Account settled – Nil balance';
     const tr = (i, e, part, bal, tag = '') => `<tr><td class=c>${i}</td><td>${esc(e.date)}</td><td>${esc(part)}${tag}${e.extraTxt ? `<br><span style="color:#777">${esc(e.extraTxt)}</span>` : ''}</td><td class=vc>${esc(veh(e.lorry))}</td><td class=r>${qty(e)}</td><td class=r>${rate(e)}</td><td class=r>${e.jama ? inr(e.jama) : ''}</td><td class=r>${e.karchu ? inr(e.karchu) : ''}</td><td class=r>${bs(bal)}</td></tr>`;
     const signed = x.karchu - x.jama;
+    if (mill) {
+      let bal = 0; const blocks = rows.map((e, i) => { bal += e.karchu - e.jama; return { t: 'row', h: tr(i + 1, e, e.part, bal) }; });
+      blocks.push({ t: 'row', h: `<tr class=tot><td></td><td colspan=5 class=r>Closing balance</td><td class=r>${inr(x.jama)}</td><td class=r>${inr(x.karchu)}</td><td class=r>${bs(signed)}</td></tr>` });
+      return { title: 'STATEMENT OF ACCOUNT', head: header(esc, today, 'STATEMENT OF ACCOUNT', party, addr, folio, period, bs(signed)), blocks, end: ending(esc, label, x.balance, '', REGNOTE) };
+    }
     if (!broker) {
       // Two separate sections, one per firm, each on its own page with its OWN running balance, so the party's
       // accounts staff can post each into their Hanuman Traders and Anjana Trading Company accounts. Combined total at the end.
