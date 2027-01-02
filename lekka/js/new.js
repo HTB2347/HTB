@@ -74,10 +74,11 @@ window.LekkaNew = (X) => {
   const started = () => SL && (SL.lorry || SL.note || SL.gd_load || SL.purchases.length || SL.sales.some((x) => x.acc || x.kg || x.rate));
   /* A trip from a sale bill waiting on Home: date, vehicle, buyer, item, weight and rate come from the bill; the mills are added by him.
      The bill writes names its own way (VINAYAKA BROKERS, ALCOWAVE ETHANOL), so the name already used in the books is looked up. */
-  function billSale(b) {
+  function billSale(b, skip) { // skip = a trip whose buyer is not the one on its bill yet
+
     const [buyer, cons = ''] = b.party.split(' → '), flat = (t) => squash(t).replace(/x/g, 'ksh'); // laxmi = lakshmi
     const same = (a, b) => HTC.sameName(String(a).replace(/x/gi, 'ksh'), String(b).replace(/x/gi, 'ksh')) || (flat(b).length > 4 && flat(a).includes(flat(b)));
-    const past = X.ANB.map((o) => ({ o, L: Object.values(D.loads).find((L) => (L.sale_bills || []).some((x) => x.fid === o.fid)) })).filter((p) => p.L && p.L.sales.length === 1).map((p) => ({ o: p.o, x: p.L.sales[0] }));
+    const past = X.ANB.map((o) => ({ o, L: Object.values(D.loads).find((L) => (L.sale_bills || []).some((x) => x.fid === o.fid)) })).filter((p) => p.L && p.L.no !== skip && p.L.sales.length === 1).map((p) => ({ o: p.o, x: p.L.sales[0] }));
     const via = b.via ? X.brokers().find((a) => same(a, b.via)) || (past.filter((p) => squash(p.o.via) === squash(b.via) && X.brokers().includes(p.x.acc)).pop() || { x: {} }).x.acc : '';
     const inTown = (t) => (b.town || '').split(/[\s,]+/).some((w) => w.length > 4 && String(t).split(/[\s,]+/).some((v) => v.length > 4 && same(v, w)));
     let best = null;
@@ -278,11 +279,11 @@ window.LekkaNew = (X) => {
   }
 
   /* ---------- Home ---------- */
-  function buyerName(L) { const x = (L.sales || [])[0]; if (!x) return HTC.inward(L) ? L.purchases.map((p) => p.acc).join(' + ') + ' → Godown' : (L.purchases || []).map((p) => p.acc).join(' + ') || 'Empty entry'; return L.sales.map((s) => X.saleDet(s)[0] || s.acc).join(' + '); }
+  function buyerName(L) { const x = (L.sales || [])[0]; if (!x) return HTC.inward(L) ? L.purchases.map((p) => p.acc).join(' + ') + ' → Godown' : (L.rejected || []).length ? L.rejected[L.rejected.length - 1].acc + ', rejected' : (L.purchases || []).map((p) => p.acc).join(' + ') || 'Empty entry'; return L.sales.map((s) => X.saleDet(s)[0] || s.acc).join(' + '); }
   function tripLine(L, br, sel) {
-    const c = HTC.loadCalc(L, br), wait = X.noKg(L), gd = HTC.inward(L), kg = gd ? c.pk : c.sk, x = (L.sales || [])[0], [party, to] = x ? X.saleDet(x) : ['', ''];
+    const c = HTC.loadCalc(L, br), wait = X.noKg(L), inn = HTC.inward(L), gd = inn && !L.gd_back, kg = inn ? c.pk + c.gk : c.sk, x = (L.sales || [])[0], [party, to] = x ? X.saleDet(x) : ['', ''];
     const bills = (L.sale_bills || []).map((b) => String(b.no).split('/').pop()).join(', ');
-    return `<button type="button" class="ln ${sel ? 'sel' : ''}" data-act="openload" data-no="${esc(L.no)}"><span><b>${esc(buyerName(L))}</b><small>${esc([X.tRef(L.no), nice(L.date), X.vehFmt(L.lorry) || 'no vehicle yet'].join(' · '))}</small><small>${esc([L.item, kg ? num(kg) + ' kg' : 'weight to come', party ? x.acc : '', to ? 'to ' + to : ''].filter(Boolean).join(' · '))}</small></span><span class="amt ${wait ? 'cr2' : gd ? '' : c.profit < 0 ? 'bcr' : 'bdr'}">${wait ? 'Weight' : gd ? 'In godown' : inr(c.profit)}<small>${wait ? 'to come' : gd ? 'no sale yet' : 'profit'}${bills ? ' · bill ' + esc(bills) : ''}</small></span></button>`;
+    return `<button type="button" class="ln ${sel ? 'sel' : ''}" data-act="openload" data-no="${esc(L.no)}"><span><b>${esc(buyerName(L))}</b><small>${esc([X.tRef(L.no), nice(L.date), X.vehFmt(L.lorry) || 'no vehicle yet'].join(' · '))}</small><small>${esc([L.item, kg ? num(kg) + ' kg' : x || !(L.rejected || []).length ? 'weight to come' : '', L.gd_back || (!x && (L.rejected || []).length) ? 'rejected, back in godown' : '', party ? x.acc : '', to ? 'to ' + to : ''].filter(Boolean).join(' · '))}</small></span><span class="amt ${wait ? 'cr2' : gd ? '' : c.profit < 0 ? 'bcr' : 'bdr'}">${wait ? 'Weight' : gd ? 'In godown' : inr(c.profit)}<small>${wait ? 'to come' : gd ? 'no sale yet' : 'profit'}${bills ? ' · bill ' + esc(bills) : ''}</small></span></button>`;
   }
   function askHtml(p, i) { // one missing weight, rate or vehicle
     const kg = p.field.endsWith('kg'), sale = p.field.startsWith('sales'), L = D.loads[String(p.load)] || {}, x = p.field === 'lorry' ? null : p.field === 'gd_load.kg' ? { acc: 'Our godown' } : (L[p.field.split('.')[0]] || [])[+p.field.split('.')[1]] || {};
@@ -295,7 +296,7 @@ window.LekkaNew = (X) => {
     const br = X.brokerRates(), G = Object.values(HTC.ledgers(D)), sum = (s) => G.filter((x) => x.side === s).reduce((t, x) => t + x.balance, 0);
     const F = { H: [0, 0], A: [0, 0] };
     for (const x of G) { const fb = { H: 0, A: 0 }; for (const e of x.rows) fb[e.firm] += e.karchu - e.jama; for (const f of ['H', 'A']) { if (fb[f] > 0.5) F[f][0] += fb[f]; else if (fb[f] < -0.5) F[f][1] -= fb[f]; } }
-    const P = HTC.pending(D), T = X.twins(), F2 = X.toFill(), extra = X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.twinsHtml(T) + X.toFillHtml(F2) + X.folioPendingHtml(X.noFolio()), count = P.length + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length + T.length + F2.length;
+    const P = HTC.pending(D), T = X.twins(), F2 = X.toFill(), extra = X.rejHtml() + X.oldLotsHtml(X.oldLots()) + X.sbDiffHtml(X.sbDiffs()) + X.sbWaitingHtml() + X.twinsHtml(T) + X.toFillHtml(F2) + X.folioPendingHtml(X.noFolio()), count = P.length + X.rejCount() + X.oldLots().length + X.sbDiffs().length + X.SB.waiting.length + X.noFolio().length + T.length + F2.length;
     const gd = HTC.godownStock(D.loads, X.GD).filter((s) => s.kg);
     const C = calls().filter((c) => c.buyer);
     let profit = -X.gdSpent(), done = 0, wait = 0; const pf = { H: -X.gdSpent((f) => f === 'H'), A: -X.gdSpent((f) => f === 'A') };
@@ -677,5 +678,5 @@ window.LekkaNew = (X) => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && day() !== openedOn && !started() && !X.busy) location.reload(); }); // a new day: the app's own dates are set when it opens
   X.db.doc('meta/daybook').onSnapshot((s) => { ticks = (s.exists && s.data().ticks) || {}; if (X.tab === 'daysheet' || X.tab === 'copy') X.render(); }, () => {});
 
-  return { tabs: ['copy', 'billtotals', 'allpay', 'triptable', 'calls'], page, after, pickers, openLoad, inMonth, back: () => ACT.hback() };
+  return { tabs: ['copy', 'billtotals', 'allpay', 'triptable', 'calls'], page, after, pickers, openLoad, billSale, note, inMonth, back: () => ACT.hback() };
 };

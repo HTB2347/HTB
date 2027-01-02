@@ -47,7 +47,7 @@ const DS = (() => {
         const acc = nm(x.acc), detail = x.detail || (RENAME[x.acc] || [])[1] || '';
         const direct = x.acc === 'Vyshnavi Traders' && detail === 'Madhucon';
         const [party, to] = direct ? ['', detail] : isBroker(acc) ? splitDet(detail) : ['', detail.trim()];
-        add(L.date, Object.assign(trip(x), { acc, party, to, side: 'Karchu', extra: extraTxt(x) }));
+        add(x.date || L.date, Object.assign(trip(x), { acc, party, to, side: 'Karchu', extra: extraTxt(x) }));
       }
       const buys = (L.purchases || []).slice(), g = L.gd_load; if (g) buys.splice(g.at == null ? buys.length : n(g.at), 0, null); // null = our godown
       for (const x of buys) {

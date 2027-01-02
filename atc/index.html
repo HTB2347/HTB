@@ -144,6 +144,8 @@ tfoot td{font-weight:700;border-bottom:0}
 .tag.ed{background:var(--soft);color:var(--acc)}
 a{color:var(--acc)}a.btn{text-decoration:none}.up::placeholder{text-transform:none}
 .srch{margin-bottom:12px}
+.two{display:flex;gap:10px;margin:6px 0 12px}.two .btn{flex:1;padding-inline:8px}.two .btn[aria-pressed=true]{background:var(--m);border-color:var(--m);color:#FBF3E2}
+.del{background:var(--bad);color:#fff}.hi.cx .amt{text-decoration:line-through}
 /* done overlay */
 .done{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(30,4,10,0);visibility:hidden;transition:background .3s,visibility 0s .3s;padding:16px}
 .done.open{background:rgba(30,4,10,.6);visibility:visible;transition:background .3s}
@@ -246,6 +248,9 @@ a{color:var(--acc)}a.btn{text-decoration:none}.up::placeholder{text-transform:no
 </div>
 <div class="sbt"><button class="btn out" id="sc" type="button">Close</button><button class="btn pri" id="ss" type="button">Save details</button></div></div></div>
 
+<div class="mo" id="cx" role="dialog" aria-modal="true" aria-labelledby="cxh"><div class="sh"><div class="grab"></div><h3 id="cxh">Cancel this bill?</h3><div class="sub" id="cxs"></div>
+<label id="cxl">Why?</label><div class="two" role="group" aria-labelledby="cxl"><button class="btn out" data-why="rejected" type="button">Factory rejected</button><button class="btn out" data-why="other" type="button">Other reason</button></div>
+<div class="wn" id="cxw"></div><div class="sbt"><button class="btn out" id="cxb" type="button">Go back</button><button class="btn del" id="cxy" type="button">Cancel bill</button></div></div></div>
 <div class="done" id="dn"><div class="dc" role="alertdialog" aria-labelledby="dnh"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="38"/><path d="M26 43l11 11 21-23"/></svg>
 <h3 id="dnh">Bill made</h3><div class="no" id="dnn"></div>
 <div class="st"><div id="s1"><i></i><span>Saving to Google Drive</span></div><div id="s2"><i></i><span>PDF is ready</span></div></div>
@@ -673,7 +678,8 @@ const API_URL='https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW
 //   NEW_FIRM: proprietor M. Saketh. To switch over, fill gst and pan, and set oldLast to the last bill number the
 //   old firm used, so the new firm's own numbers start at 001. While gst is empty nothing changes.
 const OLD_FIRM={gst:'36CAMPM4268G2ZB',pan:'CAMPM4268G'};
-const NEW_FIRM={gst:'36GTZPM7704M1ZK',pan:'GTZPM7704M',oldLast:4,from:'2026-12-23'}; // from: first day of the GST registration
+const NEW_FIRM={gst:'36GTZPM7704M1ZK',pan:'GTZPM7704M',oldLast:4,from:'2026-12-23', // from: first day of the GST registration
+  ah:'ANJANA TRADING COMPANY',bk:'STATE BANK OF INDIA',ac:'45887655964',ifsc:'MSME KHAMMAM, SBIN0020925'}; // printed on new bills from 1 Jan 2027
 const firm=NEW_FIRM.gst?NEW_FIRM:OLD_FIRM; // the firm that new bills are made for
 const firmOfBill=B=>B&&B.firm&&B.firm.gst?B.firm:OLD_FIRM; // bills saved before the switch carry no firm
 const invNo=(dt,seq)=>'ATC/'+dCode(dt)+'/'+String(seq-(firm.oldLast||0)).padStart(3,'0');
@@ -820,8 +826,8 @@ const gstOk=g=>/^\d{2}[A-Z0-9]{13}$/.test(g);
 let lastFocus=null;
 function openSheet(id){lastFocus=document.activeElement;const m=$(id);m.classList.add('open');m.querySelector('.sh').scrollTop=0;setTimeout(()=>{const b=m.querySelector('.sbt .btn:last-child');b&&b.focus({preventScroll:true})},50)}
 function closeSheet(id){$(id).classList.remove('open');lastFocus&&lastFocus.focus&&lastFocus.focus({preventScroll:true})}
-['pv','hv','sv'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target===$(id)&&!busy)closeSheet(id)}));
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy)['pv','hv','sv'].forEach(id=>$(id).classList.contains('open')&&closeSheet(id))});
+['pv','hv','sv','cx'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target===$(id)&&!busy)closeSheet(id)}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy){const id=['cx','pv','hv','sv'].find(id=>$(id).classList.contains('open'));if(id)closeSheet(id)}});
 
 /* ---------- check screen ---------- */
 function showPv(){
@@ -864,7 +870,7 @@ function cutWarn(B){if(!window.jspdf)return [];const d=new window.jspdf.jsPDF({u
   [['b','Buyer',84]].concat(B.same?[]:[['c','Consignee',86]]).forEach(([k,l,wd])=>{const P=B[k];d.setFont('helvetica','bold');if(fitLines(d,P.n,wd,10.5,7.5,2).cut)w.push(l+' name is too long and will be cut on the bill. Please shorten it.');
     d.setFont('helvetica','normal');if(fitLines(d,addr1(P.a),wd,8.4,6.5,2).cut)w.push(l+' address is too long and will be cut on the bill. Please shorten it.')});
   d.setFont('helvetica','bold');totals(B).I.forEach((x,i)=>{if(fitLines(d,x.ds,62,9.5,7,2).cut)w.push('Item '+(i+1)+' description is too long and will be cut on the bill.')});return w}
-function build(B,edited){
+function build(B,edited,cancelled){
   const firm=firmOfBill(B);
   const {I,t,tq,tb}=totals(B);
   const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4',compress:true});
@@ -878,7 +884,7 @@ function build(B,edited){
   d.setFillColor(...MR);d.rect(0,0,210,43,'F');
   const lh=15;d.addImage(LOGO_W,'PNG',X0,6.5,lh*LOGO_AR,lh);
   d.setTextColor(...CR);F('bold',16);T('BILL OF SUPPLY',X1,14,{align:'right'});
-  F('normal',7.5);T(edited?'CORRECTED COPY  ·  ORIGINAL FOR RECIPIENT':'ORIGINAL FOR RECIPIENT',X1,19,{align:'right'});
+  F('normal',7.5);T(cancelled?'CANCELLED BILL  ·  NOT TO BE USED':edited?'CORRECTED COPY  ·  ORIGINAL FOR RECIPIENT':'ORIGINAL FOR RECIPIENT',X1,19,{align:'right'});
   d.setDrawColor(150,80,90);d.setLineWidth(0.2);L(X0,26,X1,26);d.setLineWidth(0.25);d.setDrawColor(...LN);
   // ---- firm details inside header
   const CRm=[226,200,190];
@@ -937,9 +943,10 @@ function build(B,edited){
   d.setDrawColor(...INK);L(X1-58,BY+24,X1,BY+24);d.setDrawColor(...LN);F('normal',7.8);mu();T('Authorised Signatory',X1,BY+28,{align:'right'});
   // ---- footer
   d.setFillColor(...MR);d.rect(0,287,210,10,'F');d.setTextColor(...CR);F('normal',7);T('This is a computer generated bill.',105,292.8,{align:'center'});
+  if(cancelled){d.saveGraphicsState();d.setGState(new d.GState({opacity:.28}));d.setTextColor(179,38,30);F('bold',84);T('CANCELLED',38,214,{angle:45});d.restoreGraphicsState()}
   return d;
 }
-const fname=(inv,ed)=>String(inv||'bill').replace(/[^\w-]+/g,'_')+(ed?'-EDITED':'')+'.pdf';
+const fname=(inv,ed,cx)=>String(inv||'bill').replace(/[^\w-]+/g,'_')+(cx?'-CANCELLED':ed?'-EDITED':'')+'.pdf';
 
 /* ---------- server (Google Apps Script) ---------- */
 // GitHub version: everything is kept in Google (Drive folder "Anjana new bills" + sheet "ATC bill data")
@@ -1047,7 +1054,7 @@ $('pc').onclick=async()=>{
     const B=collect(),T=totals(B),edited=!!editId;let id=editId,prev=null;
     if(edited){prev=bills.find(b=>b._id===editId)||null}
     else{pc.textContent='Getting the invoice number…';const c=await claimNo(B.dt);id=c.id;B.inv=c.inv;$('inv').value=c.inv}
-    const from=edited?firmOfBill(prev&&prev.f):firm;B.firm={gst:from.gst,pan:from.pan}; // a corrected bill stays with the firm that made it
+    const from=edited?firmOfBill(prev&&prev.f):firm;B.firm={};['gst','pan','ah','bk','ac','ifsc'].forEach(k=>{if(from[k])B.firm[k]=from[k]}); // a corrected bill keeps the firm and bank details it was made with
     const d=build(B,edited),fn=fname(B.inv,edited);
     const rec={inv:B.inv,seq:parseInt(id,10)||0,dt:B.dt,party:B.b.n,vn:B.vn,amt:T.t,qtl:T.tq,bags:T.tb,f:B,updatedAt:Date.now(),
       createdAt:prev?.createdAt||Date.now(),edits:(prev?.edits|0)+(edited?1:0),drive:prev?.drive||null,driveEdited:prev?.driveEdited||null,pending:false};
@@ -1082,28 +1089,62 @@ function renderHist(){ // the closed firm's bills are not listed; they still cou
   const q=$('hs').value.trim().toLowerCase(),box=$('hvb');
   const L=bills.filter(b=>b.inv&&firmOfBill(b.f).gst===firm.gst&&(!q||[b.inv,b.party,b.vn].join(' ').toLowerCase().includes(q)));
   if(!L.length){box.innerHTML='<div class="wn">'+(q?'No bill matches.':'No bills yet. Bills you make will show here.')+'</div>';return}
-  box.innerHTML=L.slice(0,80).map((b,i)=>{const dr=b.edits?b.driveEdited:b.drive;
-    return '<div class="hi" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(b.edits?'<span class="tag ed">Corrected</span>':'')+
+  box.innerHTML=L.slice(0,80).map((b,i)=>{const dr=b.edits?b.driveEdited:b.drive,cx=b.cancelled;
+    return '<div class="hi'+(cx?' cx':'')+'" style="animation-delay:'+Math.min(i*30,300)+'ms"><div><span class="no">'+esc(b.inv)+'</span>'+(cx?'<span class="tag no">CANCELLED</span>':b.edits?'<span class="tag ed">Corrected</span>':'')+
     (b.waiting?'<span class="tag no">Waiting for internet</span>':dr?'<span class="tag ok">In Drive</span>':'<span class="tag no">Not in Drive</span>')+
-    '<div class="pt">'+esc(b.party||'—')+'</div><div class="meta">'+esc(dIn(b.dt))+(b.vn?' · '+esc(b.vn):'')+' · '+esc(b.qtl)+' Qtl</div></div>'+
+    '<div class="pt">'+esc(b.party||'—')+'</div><div class="meta">'+(cx?(cx.why==='rejected'?'Factory rejected · ':'Cancelled '+esc(dIn(cx.on))+' · '):'')+esc(dIn(b.dt))+(b.vn?' · '+esc(b.vn):'')+' · '+esc(b.qtl)+' Qtl</div></div>'+
     '<div class="amt">Rs. '+fmt(b.amt)+'</div><div class="acts">'+
-    '<button class="btn out" data-a="ed" data-id="'+esc(b._id)+'" type="button">Correct</button>'+
+    (cx?'':'<button class="btn out" data-a="ed" data-id="'+esc(b._id)+'" type="button">Correct</button>')+
     '<button class="btn out" data-a="dl" data-id="'+esc(b._id)+'" type="button">'+(mobile()?'Share PDF':'Download')+'</button>'+
     (b.waiting?'<button class="btn out" data-a="up" data-id="'+esc(b._id)+'" type="button">Send to Drive now</button>':
      dr&&dr.url?'<a class="btn out" href="'+esc(dr.url)+'" target="_blank" rel="noopener">Open in Drive</a>':'')+
+    (!b.f?'':cx?'<button class="btn pri" data-a="nw" data-id="'+esc(b._id)+'" type="button">Make new bill</button>':'<button class="btn out" data-a="cx" data-id="'+esc(b._id)+'" type="button">Cancel bill</button>')+
     '</div></div>'}).join('');
 }
 $('hs').addEventListener('input',renderHist);
 $('hvb').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-a]');if(!b||busy)return;const rec=bills.find(x=>x._id===b.dataset.id);if(!rec)return;
   const a=b.dataset.a;
-  if(a==='ed'){if(!rec.f){toast('This bill has no saved details to correct.');return}
+  if(a==='cx'){askCancel(rec);return}
+  if(a==='ed'||a==='nw'){if(!rec.f){toast('This bill has no saved details to correct.');return}
     const dirty=!editId&&rows().some(x=>x.ds||x.qt||x.rt||x.bg);if(dirty&&!b.dataset.sure){b.dataset.sure='1';b.textContent='Tap again: clears the form';return}
+    if(a==='nw'){closeSheet('hv');againFrom(rec);return}
     closeSheet('hv');startEdit(rec._id,rec.f,rec.inv);window.scrollTo({top:0,behavior:'smooth'});toast('Change what is wrong, then make the bill again');return}
   if(a==='up'){b.disabled=true;b.textContent='Sending…';if(await flushQueue()){toast('Saved to Google Drive');load(true)}else{toast('Still no internet. It will go by itself later.');b.disabled=false;b.textContent='Send to Drive now'}return}
   if(a==='dl'){if(!rec.f){toast('Open it from Drive instead.');return}
-    const d=build(rec.f,!!rec.edits),fn=fname(rec.inv,!!rec.edits);try{await deliver(d,fn)}catch(err){toast('Could not open the PDF')}}
+    const cx=!!rec.cancelled,d=build(rec.f,!!rec.edits,cx),fn=fname(rec.inv,!!rec.edits,cx);try{await deliver(d,fn)}catch(err){toast('Could not open the PDF')}}
 });
+
+/* ---------- cancel a bill ----------
+ * The record stays under its number with `cancelled` on it, so the number is never given again (claim_ counts every row). It goes to
+ * Google like a corrected bill does, and its PDF is saved again with CANCELLED across it. Lekka reads `cancelled` and takes the bill off its trip. */
+let cxRec=null,cxWhy='';
+function cxDraw(){document.querySelectorAll('#cx [data-why]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.why===cxWhy)));$('cxy').disabled=!cxWhy}
+function askCancel(rec){cxRec=rec;cxWhy='';const no=String(rec.inv).split('/').pop();
+  $('cxh').textContent='Cancel bill '+no+'?';$('cxs').textContent=[rec.party,rec.qtl+' Qtl','Rs. '+fmt(rec.amt)].filter(Boolean).join(' · ');
+  $('cxw').textContent='The PDF is saved again with CANCELLED across it. Number '+no+' is never used again. This cannot be taken back.';cxDraw();openSheet('cx')}
+document.querySelectorAll('#cx [data-why]').forEach(b=>b.onclick=()=>{cxWhy=b.dataset.why;cxDraw()});
+$('cxb').onclick=()=>{if(!busy)closeSheet('cx')};
+$('cxy').onclick=async()=>{
+  if(busy||!cxRec||!cxWhy)return;if(!window.jspdf){toast('PDF maker did not load. Reload the page.');return}
+  busy=true;const y=$('cxy');y.disabled=true;y.textContent='Please wait…';
+  try{
+    await load(true); // another phone may have corrected it a moment ago
+    const id=cxRec._id,b=bills.find(x=>x._id===id);if(!b||!b.f)throw new Error('This bill could not be found. Refresh and try again.');
+    if(b.cancelled){closeSheet('cx');renderHist();toast('This bill is already cancelled');return}
+    const {_id,waiting,...was}=b,fn=fname(b.inv,false,true);
+    const rec={...was,cancelled:{why:cxWhy,on:today(),at:Date.now()},edits:(b.edits|0)+1,updatedAt:Date.now()};
+    const item={id,rec,fn,b64:build(b.f,!!b.edits,true).output('datauristring').split(',')[1],parties:[]};
+    if(!lsSet(LS.q,lsGet(LS.q,[]).concat(item)))throw new Error('This phone has no space to keep the bill. Nothing was changed.');
+    mergeLocal();if(editId===id)resetForm();updWaiting();
+    const ok=await flushQueue();closeSheet('cx');renderHist();
+    toast(ok?'Bill '+String(b.inv).split('/').pop()+' cancelled':'Cancelled. No internet now, it goes to Drive by itself.');
+  }catch(e){toast((e&&e.message)||'Could not cancel the bill')}
+  finally{busy=false;y.textContent='Cancel bill';cxDraw()}
+};
+// The same load on a new bill: lorry, goods and weight stay. The buyer, the broker (despatch through) and the rate are new, so they start empty.
+function againFrom(rec){const f=rec.f;resetForm();fill({dt:today(),vn:f.vn,mt:f.mt,same:!!f.same,items:(f.items||[]).map(x=>({...x,rt:''}))});$('inv').value='';showNext();
+  window.scrollTo({top:0,behavior:'smooth'});toast('Same lorry and weight. Fill the new buyer and the rate.')}
 $('bHist').onclick=()=>{load();renderHist();openSheet('hv')};$('hc').onclick=()=>closeSheet('hv');
 $('ec').onclick=()=>{if(busy)return;resetForm();toast('Correction cancelled. Nothing changed.')};
 $('wt')&&$('wt').querySelector('button').addEventListener('click',async()=>{if(await flushQueue()){toast('Saved to Google Drive');load(true)}else toast('Still no internet. It will go by itself later.')});
