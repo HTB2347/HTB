@@ -47,8 +47,10 @@ const BM = (() => {
   // The same bill saved before: its number, its mill, and its date or amount.
   function saved(it, bills) {
     const no = squash(it.no); if (!no) return null;
-    const twin = (b) => n(it.amount) > 0 && n(it.qtl) > 0 && Math.abs(n(b.amount) - n(it.amount)) <= 1 && Math.abs(n(b.qtl) - n(it.qtl)) < 0.02; // same number, weight and amount: the name need not agree
-    return bills.find(([, b]) => squash(b.no) === no && (twin(b) || ((b.date === it.date || (n(it.amount) > 0 && Math.abs(n(b.amount) - n(it.amount)) <= 1))
+    const sum = (b) => n(it.amount) > 0 && Math.abs(n(b.amount) - n(it.amount)) <= 1, load = (b) => n(it.qtl) > 0 && Math.abs(n(b.qtl) - n(it.qtl)) < 0.02;
+    // Same number, weight and amount: the name need not agree. When one of the two was not read, the date must agree instead.
+    const twin = (b) => (sum(b) && load(b)) || (!!it.date && b.date === it.date && ((sum(b) && !n(it.qtl)) || (load(b) && !n(it.amount))));
+    return bills.find(([, b]) => squash(b.no) === no && (twin(b) || ((b.date === it.date || sum(b))
       && ((it.gstin && b.gstin === it.gstin) || [b.supplier, b.acc, ...(b.links || []).flatMap((l) => [l.mill, l.acc])].some((t) => t && same(t, it.supplier)))))) || null;
   }
   // In whose name the bill is: 'A' ours, 'X' another GST number, '?' not on the bill or not read well.
