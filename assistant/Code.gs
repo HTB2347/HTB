@@ -51,11 +51,17 @@ function doPost(e) {
     if (!me) { pair_(m, users); return OK_(); }
     chat = m.chat.id; answer_(chat, me, m);
   } catch (err) {
-    console.error(err && err.stack || err);
-    if (chat) try { say_(chat, err && err.forUser ? err.message : 'Something went wrong and I could not answer. Please ask again in a minute.'); } catch (x) { console.error(x); }
+    fault_(err && err.stack || err);
+    if (chat) try { say_(chat, err && err.forUser ? err.message : 'Something went wrong and I could not answer. Please ask again in a minute.'); } catch (x) { fault_(x); }
   }
   return OK_();
 }
+// Google does not show the log of a web app, so the last faults are also kept in the script: run showFaults() to read them. Keys are never kept.
+const fault_ = (e) => {
+  let t = String(e && e.stack || e); ['TELEGRAM_TOKEN', 'CLAUDE_KEY', 'GEMINI_KEY', 'SARVAM_KEY', 'HOOK_KEY'].forEach((k) => { if (prop(k)) t = t.split(prop(k)).join('(' + k + ')'); });
+  console.error(t); try { P.setProperty('FAULTS', JSON.stringify([Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM HH:mm') + ' ' + t.slice(0, 700)].concat(JSON.parse(prop('FAULTS') || '[]')).slice(0, 8))); } catch (x) { console.warn(x); }
+};
+function showFaults() { console.log(JSON.parse(prop('FAULTS') || '[]').join('\n\n') || 'No faults.'); }
 const forUser_ = (t) => Object.assign(new Error(t), { forUser: true });
 
 /* ---------- who may ask ---------- */
@@ -143,14 +149,24 @@ function hear_(voice, names) {
   if (voice.duration > 29) throw forUser_('That voice note is longer than 30 seconds. Please ask in a shorter one.\n\nవాయిస్ 30 సెకన్ల లోపు ఉండాలి. మళ్ళీ చిన్నగా అడగండి.');
   const f = tg_('getFile', { file_id: voice.file_id });
   const blob = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + prop('TELEGRAM_TOKEN') + '/' + f.file_path).getBlob().setName('voice.ogg').setContentType('audio/ogg');
+  return listen_(blob, names);
+}
+function listen_(blob, names) {
   const terms = [...new Set(names.map((x) => x.name).filter((t) => t.length > 3 && t.length <= 64))].slice(0, 50); // names it should expect to hear
   if (!prop('SARVAM_KEY')) {
     const g = gemini_(GEMINI, { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/ogg', data: Utilities.base64Encode(blob.getBytes()) } }, { text: 'Write down exactly what is said in this voice note, in Telugu, English or both as spoken. It is a question about a rice business. Party names that may be said, to be written like this: ' + [...new Set(names.map((x) => x.name))].join('; ') + '. Only the words that were said, nothing else. If no words can be heard, write NOTHING.' }] }] });
     const said = words_(g); if (!said || /^NOTHING\W*$/.test(said)) throw forUser_(SILENT_); return said;
   }
   const r = UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', { method: 'post', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: { file: blob, model: 'saaras:v4', mode: 'codemix', language_code: 'te-IN', keyterms: JSON.stringify(terms) }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) { console.error('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300)); throw forUser_('I could not listen to the voice note just now. Please type the question, or try again.'); }
+  if (r.getResponseCode() !== 200) { fault_('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300)); throw forUser_('I could not listen to the voice note just now. Please type the question, or try again.'); }
   const t = String(JSON.parse(r.getContentText()).transcript || '').trim(); if (!t) throw forUser_(SILENT_); return t;
+}
+
+// Run by hand: Sarvam says a Telugu sentence and must understand it again, exactly as with a voice note. Costs a few paise.
+function checkVoice() {
+  const r = UrlFetchApp.fetch('https://api.sarvam.ai/text-to-speech', { method: 'post', contentType: 'application/json', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: JSON.stringify({ text: 'ఈ వారం ఎన్ని ట్రిప్పులు వెళ్ళాయి?', language_code: 'te-IN', model: 'bulbul:v3', output_audio_codec: 'opus', speech_sample_rate: 24000 }), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return console.log('Sarvam did not speak: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 500));
+  try { console.log('Heard: ' + listen_(Utilities.newBlob(Utilities.base64Decode(JSON.parse(r.getContentText()).audios[0]), 'audio/ogg', 'voice.ogg'), books_().names)); } catch (e) { console.log(e.message); showFaults(); }
 }
 
 /* ---------- the question and the answer ---------- */
@@ -203,7 +219,7 @@ function gemini_(model, body) {
   for (let i = 0; ; i++) {
     const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': prop('GEMINI_KEY') }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), text = r.getContentText(); if (code === 200) return JSON.parse(text);
-    console.error('Gemini ' + model + ' ' + code + ' ' + text.slice(0, 500));
+    fault_('Gemini ' + model + ' ' + code + ' ' + text.slice(0, 500));
     if (code >= 500 && i < 1) { Utilities.sleep(2000); continue; }
     throw forUser_(code === 429 ? (/PerDay/i.test(text) ? 'The free questions for today are finished. They open again at about 1:30 PM.' : 'Too many questions in one minute for the free plan. Please ask again in a minute.')
       : code === 401 || code === 403 || /API[_ ]key/i.test(text) ? 'The Gemini key is not accepted. It must be entered again in the script.' : 'Gemini is busy just now. Please ask again in a minute.');
@@ -225,7 +241,7 @@ function claude_(system, messages) {
   const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', headers: { 'x-api-key': prop('CLAUDE_KEY'), 'anthropic-version': '2026-10-21' }, muteHttpExceptions: true,
     payload: JSON.stringify({ model: MODEL, max_tokens: 8000, output_config: { effort: 'medium' }, tools: TOOLS, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages }) });
   const code = r.getResponseCode(), j = JSON.parse(r.getContentText()); if (code === 200) return j;
-  const why = ((j.error || {}).message || '').slice(0, 300); console.error('Claude ' + code + ' ' + why);
+  const why = ((j.error || {}).message || '').slice(0, 300); fault_('Claude ' + code + ' ' + why);
   throw forUser_(/credit|billing/i.test(why) ? 'The Claude credit is finished. Add credit in the Claude Console and ask again.' : code === 401 ? 'The Claude key is not accepted. It must be entered again in the script.' : 'Claude is busy just now. Please ask again in a minute.');
 }
 // Figures of 4 digits or more in the answer that are in nothing that was looked up: the AI must not work out amounts itself.
@@ -243,7 +259,7 @@ function ask_(B, question, history) {
       if (pick) return { text: String(pick.input.question || 'Which one?'), options: (pick.input.options || []).map(String).slice(0, 8), files: [] };
       messages.push({ role: 'assistant', content: r.content }, { role: 'user', content: calls.map((b) => {
         let out, bad = false;
-        try { if (!Object.prototype.hasOwnProperty.call(B.tools, b.name)) throw new Error('no such tool'); out = B.tools[b.name](b.input || {}, send); } catch (e) { console.error(e && e.stack || e); bad = true; out = { error: 'This look-up failed. Say that it could not be read just now.' }; }
+        try { if (!Object.prototype.hasOwnProperty.call(B.tools, b.name)) throw new Error('no such tool'); out = B.tools[b.name](b.input || {}, send); } catch (e) { fault_(e && e.stack || e); bad = true; out = { error: 'This look-up failed. Say that it could not be read just now.' }; }
         const s = JSON.stringify(out); known += s; return { type: 'tool_result', tool_use_id: b.id, content: s, ...(bad ? { is_error: true } : {}) };
       }) });
       continue;
@@ -275,5 +291,5 @@ function answer_(chat, me, m) {
   const key = 'talk' + chat, past = JSON.parse(cache().get(key) || '[]'), a = ask_(B, q.slice(0, 1000), past);
   say_(chat, a.text, a.options);
   try { cache().put(key, JSON.stringify(past.concat({ role: 'user', content: q.slice(0, 1000) }, { role: 'assistant', content: a.text.slice(0, 3000) + (a.options ? '\n' + a.options.join('\n') : '') }).slice(-8)), 1800); } catch (e) { console.warn(e); }
-  a.files.slice(0, 6).forEach((f) => { try { tg_('sendDocument', { chat_id: String(chat), document: file_(B, f) }); } catch (e) { console.error(e && e.stack || e); say_(chat, `I could not send the file "${f.name}". You can open it in ${f.kind === 'drive' ? 'Bills' : 'Lekka'}.`); } });
+  a.files.slice(0, 6).forEach((f) => { try { tg_('sendDocument', { chat_id: String(chat), document: file_(B, f) }); } catch (e) { fault_(e && e.stack || e); say_(chat, `I could not send the file "${f.name}". You can open it in ${f.kind === 'drive' ? 'Bills' : 'Lekka'}.`); } });
 }
