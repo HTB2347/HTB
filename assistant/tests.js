@@ -90,6 +90,10 @@ script = [{ end: 'SAFETY', parts: [] }]; msg(5, { text: 'x' }); ok('no answer is
 script = ['ఆల్ఫా ఎంత', 'మొదటి']; msg(8, { voice: { file_id: 'f', duration: 5 } });
 ok('Gemini hears', sent.some(([, p]) => p.text === '🎤 ఆల్ఫా ఎంత') && asked[0][1].contents[0].parts[0].inlineData && sent.at(-1)[1].text === 'మొదటి', sent);
 script = ['NOTHING']; msg(8, { voice: { file_id: 'f', duration: 5 } }); ok('silence is not a question', /could not hear/.test(sent.at(-1)[1].text));
+/* the day book at 5 AM: the stand-in clock says 24-12-2026 */
+const realDate = ctx.Utilities.formatDate; ctx.Utilities.formatDate = (d, tz, p) => (p === 'dd-MM-yyyy' ? '24-12-2026' : 'Thursday'); sent.length = 0; ctx.dailyDayBook();
+ok('day book goes to Saketh only', sent.length === 1 && sent[0][0] === 'sendDocument' && sent[0][1].chat_id === '5' && sent[0][1].document.name === 'Day book 24-12-2026.pdf', sent); ok('day book totals', /Jama ₹5,40,000, Karchu ₹3,10,000/.test(sent[0][1].caption), sent[0][1].caption);
+if (process.argv[2]) fs.writeFileSync(process.argv[2] + '/day.html', sent[0][1].document.b.toString('utf8').slice(4)); ctx.Utilities.formatDate = realDate;
 props.COUNT = JSON.stringify({ 'COUNT02-01-2027': 200 }); msg(5, { text: 'x' }); ok('day limit', /limit of 200/.test(sent.at(-1)[1].text) && !asked.length);
 ctx.removeEveryone(); msg(5, { text: 'x' }); ok('removed people get silence', !sent.length);
 S.loads = {}; mem && Object.keys(mem).forEach((k) => delete mem[k]); let threw = false; try { ctx.X.books_(); } catch (e) { threw = true; } ok('empty books are an error, not an answer', threw);

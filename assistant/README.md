@@ -20,3 +20,5 @@ This repository is public: no key, party or entry is ever put here.
 After changing the code: Deploy → Manage deployments → edit → New version, so the address stays the same. `checkTelegram` shows Telegram's last error. `removeEveryone` shuts everybody out at once.
 
 Limits: 200 questions a day; voice notes up to 30 seconds. Gemini's free plan also has its own daily limit, shown in AI Studio.
+
+Day book: `setupDayBook` sends yesterday's page to Saketh at once, and then every morning at about 5:00 (within 15 minutes). The timer runs the saved code, without a new deployment.

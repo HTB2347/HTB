@@ -16,7 +16,7 @@
  */
 const P = PropertiesService.getScriptProperties();
 const prop = (k) => String(P.getProperty(k) || '').trim().replace(/^PASTE HERE$/i, '');
-const MODEL = 'claude-haiku-5-5', GEMINI = 'gemini-3.5-flash-lite', DAY_LIMIT = 200, SITE = 'https://htb2347.github.io/HTB/lekka/js/';
+const MODEL = 'claude-haiku-5-5', GEMINI = 'gemini-3.5-flash-lite', DAY_LIMIT = 200, SITE = 'https://htb2347.github.io/HTB/lekka/';
 // The Bills app's own server, as in lekka/config.js (already public there).
 const BILLS = { url: 'https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW4kcrlttG5Dfa11ozYVx8TLmmdXIpIYao9kMl3CijET/exec', key: 'anjana' };
 const cache = () => CacheService.getScriptCache();
@@ -129,17 +129,36 @@ function data_() {
 }
 // Lekka's own rules, from our own site, so an amount here is always what Lekka shows. Kept for an hour.
 function lekkaCode_(file, name, HTC) {
-  const c = cache(); let src = c.get('js/' + file);
-  if (!src) { const r = UrlFetchApp.fetch(SITE + file, { muteHttpExceptions: true }); src = r.getContentText(); if (r.getResponseCode() !== 200 || src.indexOf('const ' + name + ' = ') < 0) throw new Error('Could not load ' + file); try { c.put('js/' + file, src, 3600); } catch (e) { /* too big to keep: loaded each time */ } }
+  const c = cache(); let src = c.get('code/' + file);
+  if (!src) { const r = UrlFetchApp.fetch(SITE + file, { muteHttpExceptions: true }); src = r.getContentText(); if (r.getResponseCode() !== 200 || src.indexOf('const ' + name + ' = ') < 0) throw new Error('Could not load ' + file); try { c.put('code/' + file, src, 3600); } catch (e) { /* too big to keep: loaded each time */ } }
   return new Function('HTC_', (HTC ? 'const HTC = HTC_;\n' : '') + src + '\nreturn ' + name + ';')(HTC);
 }
 const today_ = () => Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd-MM-yyyy');
 function books_() {
-  const HTC = lekkaCode_('calc.js', 'HTC'), ST = lekkaCode_('statement.js', 'ST', HTC);
+  const HTC = lekkaCode_('js/calc.js', 'HTC'), ST = lekkaCode_('js/statement.js', 'ST', HTC);
   return makeBooks(data_(), HTC, ST, today_(), () => {
     const r = UrlFetchApp.fetch(BILLS.url, { method: 'post', contentType: 'text/plain', payload: JSON.stringify({ key: BILLS.key, action: 'load' }), muteHttpExceptions: true });
     const j = JSON.parse(r.getContentText()); if (!j.ok) throw new Error('Bills app: ' + j.error); return j.bills || [];
   });
+}
+
+/* ---------- the day book, by itself every morning ---------- */
+// Yesterday's page, laid out by the same code as Lekka's day sheet mail (lekka/apps-script/DaySheet.gs). No AI, so it costs nothing.
+function dayBook_(date) {
+  const DS = lekkaCode_('apps-script/DaySheet.gs', 'DS'), f = (p) => Utilities.formatDate(date, 'Asia/Kolkata', p), day = f('dd-MM-yyyy'), E = DS.entries(data_(), day);
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm}</style></head><body>' + DS.html(E, day, f('EEEE')) + '</body></html>';
+  return { file: Utilities.newBlob(html, 'text/html', 'daybook.html').getAs('application/pdf').setName(`Day book ${day}.pdf`), caption: `Day book, ${f('EEEE')} ${day}\n` + (E.length ? `Jama ₹${DS.num(DS.total(E, 'Jama'))}, Karchu ₹${DS.num(DS.total(E, 'Karchu'))}` : 'Nothing was written on this day.') };
+}
+function dailyDayBook() {
+  const users = JSON.parse(prop('USERS') || '{}'), to = Object.keys(users).filter((id) => users[id].name === 'Saketh'); if (!to.length) return;
+  try { const b = dayBook_(new Date(Date.now() - 24 * 3600 * 1000)); to.forEach((id) => tg_('sendDocument', { chat_id: id, caption: b.caption, document: b.file })); }
+  catch (e) { fault_(e); to.forEach((id) => say_(id, "I could not make yesterday's day book this morning. Please open More › Day sheet in Lekka.")); }
+}
+/** Run once: sends yesterday's page now, then every morning within 15 minutes of 5:00 (Google's timer is not exact). */
+function setupDayBook() {
+  ScriptApp.getProjectTriggers().forEach((t) => { if (t.getHandlerFunction() === 'dailyDayBook') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyDayBook').timeBased().everyDays(1).atHour(5).nearMinute(0).inTimezone('Asia/Kolkata').create();
+  dailyDayBook(); console.log('Day book timer is on.');
 }
 
 /* ---------- voice (Sarvam, or Gemini) ---------- */
