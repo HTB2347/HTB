@@ -1738,12 +1738,15 @@ async function downloadGodown() {
 let dsDate = '';
 // The godown's jama on the day book page. The amount shows only when he wrote a rate; it is in no party's ledger.
 const gdDayEntry = (L) => ({ acc: 'Our godown', gd: true, what: L.item, side: 'Jama', amount: HTC.lineValue({ kg: L.gd_load.kg, rate: L.gd_load.rate }), kg: n(L.gd_load.kg), rate: n(L.gd_load.rate), lorry: L.lorry, load: L.no });
+// Stock that came back to our godown after a factory rejected it. In kg only: no party's ledger and no total changes.
+const gdBackEntry = (L) => ({ acc: 'Our godown', gd: true, back: true, place: 'Came back, factory rejected', what: L.item, side: 'Karchu', amount: 0, kg: n(L.gd_back.kg), rate: 0, lorry: L.lorry, load: L.no });
 function dayEntries() {
   const by = {}, add = (date, e) => { if (date) (by[date] = by[date] || []).push(e); };
   for (const L of loadsSorted()) {
-    for (const x of L.sales || []) { const [party, to] = saleDet(x); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    for (const x of L.sales || []) { const [party, to] = saleDet(x); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Karchu', place: x.gd ? 'From our godown' : '', amount: HTC.lineValue(x), extra: HTC.extraTxt(x), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
     const buys = (L.purchases || []).slice(); if (L.gd_load) buys.splice(n(L.gd_load.at ?? buys.length), 0, null); // null = our godown, in the place he wrote it
-    for (const x of buys) { if (!x) { add(L.date, gdDayEntry(L)); continue; } const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    for (const x of buys) { if (!x) { add(L.date, gdDayEntry(L)); continue; } const [party, to] = splitDet(x.detail); add(x.date || L.date, { acc: x.acc, party, to, what: L.item, side: 'Jama', place: x.gd ? 'Unloaded at our godown' : '', amount: HTC.lineValue(x), extra: HTC.extraTxt(x, true), kg: n(x.kg), rate: n(x.rate), lorry: L.lorry, load: L.no }); }
+    if (L.gd_back) add(L.gd_back.date || L.date, gdBackEntry(L));
   }
   for (const g of Object.values(D.goods)) { const [party, to] = splitDet(g.section); add(g.date, { acc: g.acc, party, to, what: g.part, side: g.side === 'J' ? 'Jama' : 'Karchu', amount: HTC.r2(n(g.qty) * n(g.rate)), qty: n(g.qty), unit: g.unit || '', rate: n(g.rate) }); }
   for (const m of Object.values(D.money).sort((a, b) => n(a.seq) - n(b.seq))) {
@@ -1756,11 +1759,11 @@ function dayEntries() {
 const dsAmt = (v) => (Math.round(n(v)) ? num(v) : '');
 function daySheetEntry(e, bare) { // bare === true: without the account name, for a page that is already that account's
   const rate = e.rate ? n(e.rate).toLocaleString('en-IN') : '<span class="dswait">rate pending</span>';
-  const calc = e.gd && !e.rate ? (e.kg ? num(e.kg) + ' kg, from stock' : '<span class="dswait">weight pending</span>') : e.old ? '' : e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
+  const calc = e.gd && !e.rate ? (e.kg ? num(e.kg) + (e.back ? ' kg, into stock' : ' kg, from stock') : '<span class="dswait">weight pending</span>') : e.old ? '' : e.mode ? e.mode : e.qty != null ? `${e.qty.toLocaleString('en-IN')} ${esc(e.unit)} × ${rate}` : `${e.kg ? num(e.kg) + ' kg' : '<span class="dswait">weight pending</span>'} × ${rate}`;
   const amt = e.load && !(e.kg && e.rate) ? '' : dsAmt(e.amount);
   const body = `<span class="dsm">${bare === true ? '' : `<b>${e.gd ? esc(e.acc) : `${esc(folioOf(e.acc)) || '<span class="dswait">?</span>'}/ ${esc(e.acc)}`}</b>`}${e.party ? `<span>${esc(e.party)}</span>` : ''}${e.to ? `<span>→ ${esc(e.to)}</span>` : ''}<span>${esc(e.what)} – <i class="${e.side === 'Jama' ? 'dsj' : 'dsk'}">${e.side}</i></span></span>
     <span class="dsa dsj">${e.side === 'Jama' ? amt : ''}</span><span class="dsm">${calc}</span><span class="dsa dsk">${e.side === 'Karchu' ? amt : ''}</span>
-    ${e.load ? `<span class="dsm">${e.extra ? `<span>${esc(e.extra)}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
+    ${e.load ? `<span class="dsm">${e.place ? `<span class="dsgd">${esc(e.place)}</span>` : ''}${e.extra ? `<span>${esc(e.extra)}</span>` : ''}<span>${esc(vehFmt(e.lorry)) || '<span class="dswait">lorry no. pending</span>'}</span></span>` : ''}`;
   return e.load ? `<button class="dse" data-act="openload" data-no="${esc(e.load)}">${body}</button>` : `<div class="dse">${body}</div>`;
 }
 
