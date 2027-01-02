@@ -16,6 +16,8 @@ Runs on GitHub Pages (`/lekka/`) with Firebase (free Spark plan). No Claude subs
 
 **Godown:** a purchase or sale line marked "Our godown" (`gd: true`) moves the godown stock; opening stock and weight loss are in the document `meta/godown`. A lorry loaded from mills and from our godown has one karchu for the whole weight; the godown's part is a jama saved on the trip as `gd_load` (`{ kg, bags, rate, at }`), with no party and no ledger entry. `rate` is optional: without it the average buying rate is the cost. `at` is its place among the jamas. Profit counts godown stock only when it is sold, at its average buying rate. An entry with only godown lines is not counted as a trip (`isTrip`). The screens number trips 1, 2, 3… without gaps and godown entries G1, G2… (`tNo`); `no` in the database never changes.
 
+**Rice mills' statements:** a party we only buy from gets one running account, not split into Hanuman and Anjana (`isMill` in `js/statement.js`). Buyers and brokers keep the two sections, and the purchase bills PDF too, because mills bill each firm by name.
+
 **Vehicle PDF:** Vehicles has a PDF of one day's lorries, and each lorry's page a PDF of all its trips: weights only, no rates or amounts, in the statement's look (`ST.vehicles` in `js/statement.js`). The Telegram assistant sends the same page.
 
 **Vehicle sizes:** Vehicles and New lorry group the lorries as 5, 20 and 25 ton (`vehSize` in `js/app.js`). The size comes from the middle weight of the lorry's trips until one is chosen on the vehicle's page; the choice is saved in `meta/vehicles`.
