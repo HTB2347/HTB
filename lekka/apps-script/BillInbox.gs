@@ -24,7 +24,7 @@ Fields of each entry, all strings. Use "" when it is not on the bill or you are 
 "buyer": the name the bill is made to (Bill to), in English letters
 "buyerGstin": the buyer's GST number
 "vehicle": lorry number
-"qtl": total net weight in quintals (1 quintal = 100 kg, 1 tonne = 10 quintals), number only
+"qtl": total net weight in quintals (1 quintal = 100 kg, 1 tonne = 10 quintals), number only. Mills write quintals-kilos-grams apart, as 34=40=00 or 34-40, which is 34.40. Quintals times rate should come to about the amount
 "rate": rate in rupees per quintal, number only
 "amount": grand total of the bill in rupees, number only`;
   const text = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -35,12 +35,19 @@ Fields of each entry, all strings. Use "" when it is not on the bill or you are 
     const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); if (d.getUTCDate() !== +m[1] || d.getUTCMonth() !== +m[2] - 1) return '';
     return [m[1].padStart(2, '0'), m[2].padStart(2, '0'), m[3]].join('-');
   }
+  // A weight no lorry carries (34=40=00 read as 344000) is worked out from the amount and the rate; a weight that only
+  // does not agree with them is left as read. Both are told on the card (check).
+  function weight(b) {
+    const fits = b.rate >= 1000 && b.rate <= 10000 && b.amount, q = fits ? Math.round((b.amount / b.rate) * 100) / 100 : 0;
+    if (b.qtl > 1000) { b.qtl = q > 0 && q <= 1000 ? q : 0; b.check = true; } else if (b.qtl && q && Math.abs(b.qtl - q) > q * 0.02) b.check = true;
+    return b;
+  }
   /** What the AI answered, kept to the fields we know. */
   function clean(answer) {
     const j = JSON.parse(String(answer).replace(/^\s*```(?:json)?|```\s*$/g, '')), list = Array.isArray(j) ? j : j.bills;
     if (!Array.isArray(list)) throw new Error('the answer has no list of bills');
     return list.slice(0, 20).map((b) => ({ no: text(b.no, 40), date: date(b.date), supplier: text(b.supplier, 80), gstin: code(b.gstin, 15), buyer: text(b.buyer, 80), buyerGstin: code(b.buyerGstin, 15),
-      vehicle: code(b.vehicle, 12), qtl: num(b.qtl), rate: num(b.rate), amount: num(b.amount) })).filter((b) => b.no || b.supplier || b.amount);
+      vehicle: code(b.vehicle, 12), qtl: num(b.qtl), rate: num(b.rate), amount: num(b.amount) })).filter((b) => b.no || b.supplier || b.amount).map(weight);
   }
   /** A plain object as Firestore's REST fields. */
   const value = (v) => (typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { doubleValue: v } : typeof v === 'object' ? { mapValue: { fields: fields(v) } } : { stringValue: String(v) });

@@ -479,7 +479,7 @@ function ibList() {
   return Object.entries(IB.items).filter(([, it]) => !it.done).sort((a, b) => String(a[1].at).localeCompare(String(b[1].at))).map(([key, it]) => {
     const who = ibWho(it), m = it.unread ? { sure: null, list: [] } : BM.find(it, lines, who), dup = it.unread ? null : BM.saved(it, bills);
     const wrong = !it.unread && BM.buyer(it) === 'X' && HTC.dkey(it.date) >= HTC.dkey(HTC.GST_FROM);
-    return { key, it, who, dup, wrong, sure: m.sure, list: m.list, one: !!(m.sure && !dup && !wrong && it.no && it.date && n(it.qtl) && n(it.amount)) };
+    return { key, it, who, dup, wrong, sure: m.sure, list: m.list, ours: BM.squash(it.gstin) === HTC.ANJANA_GSTIN, one: !!(m.sure && !dup && !wrong && !it.check && it.no && it.date && n(it.qtl) && n(it.amount)) };
   });
 }
 function ibHtml(list) {
@@ -491,6 +491,7 @@ function ibHtml(list) {
     const form = (t, cls = '') => `<button class="${cls}" data-act="ibcheck" data-k="${esc(key)}">${t}</button>`;
     if (it.unread) return `<div class="card pend">${top}<div class="muted" style="margin:4px 0 8px">${esc(it.file)}. Type it from the photo.</div><div class="row">${see}</div>${acts(form('Enter this bill'))}</div>`;
     const head = `<div style="margin:4px 0 2px"><b>${esc(it.supplier || 'Mill name not read')}</b></div><div class="muted" style="margin-bottom:8px">Bill ${esc(it.no || 'number not read')}${it.vehicle ? ' · ' + esc(vehFmt(it.vehicle) || it.vehicle) : ''}</div><div class="row">${see}</div>`;
+    if (x.ours) return `<div class="card pend">${top}${head}<p style="margin:8px 0 0">This is our own sale bill, not a mill's bill.</p>${acts('')}</div>`;
     if (x.dup) return `<div class="card pend">${top}${head}<p style="margin:8px 0 0">Bill ${esc(x.dup[1].no)} of ${esc(billParty(x.dup[1]) || x.dup[1].supplier)} is already saved in Lekka.</p>${acts('')}</div>`;
     const row = (l, t, b, bad) => `<tr><th scope="row">${l}</th><td>${bad ? `<b class="dr">${t}</b>` : t}</td><td>${bad ? `<b class="dr">${b}</b>` : b}</td></tr>`;
     const kg = n(it.qtl) * 100, tbl = g ? `<table class="sbdiff"><thead><tr><th></th><th>${esc(tRef(g.load))}</th><th>Bill</th></tr></thead><tbody>
@@ -498,9 +499,9 @@ function ibHtml(list) {
      ${row('Weight', g.noKg ? '<span class="muted">not entered</span>' : q2(g.kg / 100), n(it.qtl) ? q2(it.qtl) : none, !g.noKg && n(it.qtl) > 0 && Math.abs(kg - g.kg) > 5)}
      ${row('Amount', g.noKg || g.noRate ? '<span class="muted">not entered</span>' : inr(g.amt), n(it.amount) ? inr(it.amount) : none, !g.noKg && !g.noRate && n(it.amount) > 0 && Math.abs(n(it.amount) - g.amt) > 10)}</tbody></table>`
       : `<p style="margin:8px 0 0">${n(it.qtl) ? q2(it.qtl) + ' · ' : ''}${n(it.amount) ? inr(it.amount) : 'amount not read'}</p>`;
-    const warn = x.wrong ? `<div class="doubt"><b>This bill is not in your GST number.</b> It is made to ${esc(it.buyer || 'another name')}, ${esc(it.buyerGstin)}. Yours is ${HTC.ANJANA_GSTIN}. Ask the mill for a correct bill.</div>`
+    const warn = (it.check ? '<div class="doubt">Weight, rate and amount on this bill do not agree, or were not read well. Check them on the photo.</div>' : '') + (x.wrong ? `<div class="doubt"><b>This bill is not in your GST number.</b> It is made to ${esc(it.buyer || 'another name')}, ${esc(it.buyerGstin)}. Yours is ${HTC.ANJANA_GSTIN}. Ask the mill for a correct bill.</div>`
       : g ? (BM.buyer(it) === '?' ? '<p class="muted" style="margin:8px 0 0">Your GST number could not be read on this bill. Check it on the photo.</p>' : '')
-        : `<p class="muted" style="margin:6px 0 0">${x.list.length ? `It can be for ${x.list.length === 1 ? 'this trip' : 'one of these trips'}: ${x.list.slice(0, 3).map((c) => `${esc(tRef(c.load))} (${esc(c.date)}, ${esc(c.mill || c.acc)})`).join(', ')}.` : 'No trip without a bill matches it yet. If the trip is not entered, enter it first and this bill will find it.'}</p>`;
+        : `<p class="muted" style="margin:6px 0 0">${x.list.length ? `It can be for ${x.list.length === 1 ? 'this trip' : 'one of these trips'}: ${x.list.slice(0, 3).map((c) => `${esc(tRef(c.load))} (${esc(c.date)}, ${esc(c.mill || c.acc)})`).join(', ')}.` : 'No trip without a bill matches it yet. If the trip is not entered, enter it first and this bill will find it.'}</p>`);
     return `<div class="card pend">${top}${head}${tbl}${warn}${acts(x.one ? `<button data-act="ibattach" data-k="${esc(key)}">Attach to ${esc(tRef(g.load))}</button>${form('Change', 'alt')}` : form(g ? 'Check and save' : 'Choose the trip'))}</div>`;
   }).join('');
 }
