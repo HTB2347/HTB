@@ -4,11 +4,13 @@
  * This script never touches a trip, a ledger or a saved bill. It only adds:
  *   photos/<32 letters>   the picture of the bill (page 1 of a PDF)
  *   meta/billinbox        { folder, items: { <key>: what was read } }
- * A file that was read is moved to "Bills inbox / Read by Lekka". Nothing is deleted.
+ * Bills are shared to "Bills inbox / Send bills here" (or Bills inbox itself). A file that was read is moved to
+ * "Bills inbox / Read by Lekka". Nothing is deleted.
  * Uses plain, auth and prop from Code.gs.
  *
  * Script properties:
  *   INBOX_FOLDER   id of "Bills inbox"; setupBillInbox() makes the folder and fills it in
+ *   SEND_FOLDER    id of "Send bills here", filled in by the first run
  *   GEMINI_KEY     Gemini API key (aistudio.google.com/apikey), typed by Saketh, never in this public repo
  *   GEMINI_MODEL   optional, to use another model
  * Run setupBillInbox() once: it makes the folder and looks into it every 5 minutes.
@@ -29,7 +31,11 @@ Fields of each entry, all strings. Use "" when it is not on the bill or you are 
 "amount": grand total of the bill in rupees, number only`;
   const text = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
   const code = (v, max) => text(v, 60).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, max);
-  const num = (v) => { const x = Number(String(v == null ? '' : v).replace(/[,₹\s]/g, '').replace(/^Rs\.?/i, '')); return isFinite(x) && x > 0 ? Math.round(x * 100) / 100 : 0; };
+  // Also as mills write it: 80,600/- and 3,90,825=00 and 34=40=00 (34.40).
+  const num = (v) => {
+    const m = String(v == null ? '' : v).replace(/[,₹\s]/g, '').replace(/^Rs\.?/i, '').match(/^(\d*)(?:\.(\d+)|[=-](\d\d)(?:[=-]\d+)?)?[/=-]*$/);
+    return m ? Math.round(Number((m[1] || 0) + '.' + (m[2] || m[3] || 0)) * 100) / 100 : 0;
+  };
   function date(v) {
     const m = String(v || '').match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})$/); if (!m) return ''; if (m[3].length === 2) m[3] = '20' + m[3]; // mills write 30/12/26
     const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); if (d.getUTCDate() !== +m[1] || d.getUTCMonth() !== +m[2] - 1) return '';
@@ -97,14 +103,24 @@ function checkBillInbox() {
   if (!lock.tryLock(1000)) return; // the last run is still going
   const failed = [];
   try {
-    const box = DriveApp.getFolderById(prop('INBOX_FOLDER')), it = box.getFiles(), files = [];
-    while (it.hasNext() && files.length < 200) files.push(it.next());
-    if (!files.length || !prop('GEMINI_KEY')) return;
+    const box = DriveApp.getFolderById(prop('INBOX_FOLDER')), files = [], named = (t) => { const i = box.getFoldersByName(t); return i.hasNext() ? i.next() : null; };
+    // His father's phone keeps offering the folder he shared to first, so that very folder became "Send bills here" (2 Jan 2027).
+    let send, readBox = named('Read by Lekka');
+    if (prop('SEND_FOLDER')) send = DriveApp.getFolderById(prop('SEND_FOLDER'));
+    else { send = readBox ? readBox.setName('Send bills here') : box.createFolder('Send bills here'); readBox = null; P.setProperty('SEND_FOLDER', send.getId()); }
+    if (!readBox) readBox = box.createFolder('Read by Lekka');
+    for (const f of [send, box]) { const it = f.getFiles(); while (it.hasNext() && files.length < 200) files.push(it.next()); }
+    // A bill put in a folder inside by mistake is read too. Lekka's own copies there carry "lekka ..." as description.
+    const since = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 19), subs = box.getFolders(), inside = [];
+    while (subs.hasNext()) { const sub = subs.next(); if (sub.getId() === send.getId()) continue; const s = sub.searchFiles(`modifiedDate > "${since}"`); while (s.hasNext()) { const f = s.next(); if (!/^lekka /.test(f.getDescription() || '')) inside.push(f); } }
+    if (!(files.length || inside.length) || !prop('GEMINI_KEY')) return;
     const old = inboxCall(inboxDocs() + 'meta/billinbox'), had = (old && plain({ mapValue: { fields: old.fields || {} } }).items) || {};
-    const sub = box.getFoldersByName('Read by Lekka'), readBox = sub.hasNext() ? sub.next() : box.createFolder('Read by Lekka');
+    const keyOf = (file) => Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, file.getId()).map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+    files.push(...inside.filter((f) => !had['f' + keyOf(f) + '_0']));
+    if (!files.length) return;
     const began = Date.now(); let fresh = 0;
     for (const file of files) {
-      const id = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, file.getId()).map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+      const id = keyOf(file);
       // A file of another person may refuse to be moved. It is known by its key then, and not read twice.
       if (had['f' + id + '_0']) { try { file.moveTo(readBox); } catch (e) { /* stays where it is */ } continue; }
       if (Date.now() - began > 240000) break; // the rest in 5 minutes

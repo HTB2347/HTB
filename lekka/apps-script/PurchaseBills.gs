@@ -1,8 +1,8 @@
 /**
  * Purchase bill photos in Drive: every hour, each purchase bill in Lekka that has a photo is kept as a .jpg
  * with a readable name ("2026-12-23 Sri Lakshmi Rice Mill - Bill 45.jpg"), one folder per firm:
- *   Purchase bills (Lekka) / Anjana purchase bills
- *                          / Hanuman purchase bills
+ *   Bills inbox            / Anjana purchase bills     (one place for all of Anjana's bills, shared with the family)
+ *   Purchase bills (Lekka) / Hanuman purchase bills
  *                          / Removed or replaced     (bill removed in Lekka, or its photo changed; nothing is deleted)
  * The nightly backup in Code.gs also keeps every photo, but under its database id only.
  * A file belongs to a bill through its description, "lekka <bill id> <photo id>", so a bill corrected
@@ -46,9 +46,12 @@ function savePurchaseBills() {
     if (!Object.keys(bills).length || !Object.keys(loads).length) throw new Error('Lekka gave no bills or trips, so nothing was changed');
     const want = PB.wanted(bills, loads);
     const main = DriveApp.getFolderById(prop('PURCHASE_FOLDER')), F = {}, have = {};
+    const box = prop('INBOX_FOLDER') ? DriveApp.getFolderById(prop('INBOX_FOLDER')) : main;
     for (const k in PB_FOLDERS) {
-      const it = main.getFoldersByName(PB_FOLDERS[k]);
-      F[k] = it.hasNext() ? it.next() : main.createFolder(PB_FOLDERS[k]);
+      const home = k === 'A' ? box : main, it = home.getFoldersByName(PB_FOLDERS[k]), old = main.getFoldersByName(PB_FOLDERS[k]);
+      if (it.hasNext()) F[k] = it.next();
+      else if (home !== main && old.hasNext()) { F[k] = old.next(); F[k].moveTo(home); } // kept beside Hanuman's until 2 Jan 2027
+      else F[k] = home.createFolder(PB_FOLDERS[k]);
     }
     const files = []; // listed in full first, so a file moved to the other firm is not met twice
     ['A', 'H'].forEach((k) => { const it = F[k].getFiles(); while (it.hasNext()) files.push([k, it.next()]); });
