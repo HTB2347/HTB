@@ -7,7 +7,7 @@
  *   TELEGRAM_TOKEN  from @BotFather
  *   GEMINI_KEY      free plan of Google AI Studio (Google may use what is sent to improve its products), or
  *   CLAUDE_KEY      paid, from the Claude Console; used when both are there
- *   SARVAM_KEY      optional, paid voice; without it Gemini listens and speaks
+ *   SARVAM_KEY      optional, paid voice; without it Gemini listens
  *   PROJECT_ID      Firebase project id
  *   WEB_URL         this script's web app address, ending in /exec
  * Made by setup(): HOOK_KEY. Kept by the bot: USERS, PAIR, and the day's count.
@@ -16,7 +16,7 @@
  */
 const P = PropertiesService.getScriptProperties();
 const prop = (k) => String(P.getProperty(k) || '').trim().replace(/^PASTE HERE$/i, '');
-const MODEL = 'claude-haiku-5-5', GEMINI = 'gemini-3.5-flash-lite', GEMINI_VOICE = 'gemini-3.8-flash-lite-tts', DAY_LIMIT = 200, SITE = 'https://htb2347.github.io/HTB/lekka/js/';
+const MODEL = 'claude-haiku-5-5', GEMINI = 'gemini-3.5-flash-lite', DAY_LIMIT = 200, SITE = 'https://htb2347.github.io/HTB/lekka/js/';
 // The Bills app's own server, as in lekka/config.js (already public there).
 const BILLS = { url: 'https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW4kcrlttG5Dfa11ozYVx8TLmmdXIpIYao9kMl3CijET/exec', key: 'anjana' };
 const cache = () => CacheService.getScriptCache();
@@ -65,18 +65,18 @@ function pair_(m, users) {
   try {
     const all = JSON.parse(prop('PAIR') || '{}'), p = all[code]; if (!p || Date.now() > p.until) return;
     delete all[code]; P.setProperty('PAIR', JSON.stringify(all)); // each link works once
-    users = JSON.parse(prop('USERS') || '{}'); users[String(m.from.id)] = { name: p.name, voice: p.voice }; P.setProperty('USERS', JSON.stringify(users));
+    users = JSON.parse(prop('USERS') || '{}'); users[String(m.from.id)] = { name: p.name }; P.setProperty('USERS', JSON.stringify(users));
   } finally { lock.releaseLock(); }
   say_(m.chat.id, 'Welcome. Ask me about Anjana by typing or with a voice note, in Telugu or English.\n\nFor example:\n• Statement of (party name)\n• How many trips this week?\n• Send the last bill of (party name)\n• Who owes us the most?\n\nI only read Lekka and Bills. I cannot change anything there.');
 }
-function link_(name, voice) {
+function link_(name) {
   const code = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40), all = JSON.parse(prop('PAIR') || '{}');
   for (const k in all) if (Date.now() > all[k].until || all[k].name === name) delete all[k];
-  all[code] = { name, voice, until: Date.now() + 24 * 3600 * 1000 }; P.setProperty('PAIR', JSON.stringify(all));
+  all[code] = { name, until: Date.now() + 24 * 3600 * 1000 }; P.setProperty('PAIR', JSON.stringify(all));
   console.log(`Link for ${name}, works once, for 24 hours: https://t.me/${tg_('getMe', {}).username}?start=${code}`);
 }
 function pairSaketh() { link_('Saketh', false); }
-function pairFather() { link_('Father', true); } // voice: a question asked by voice is also answered by voice
+function pairFather() { link_('Father'); }
 function removeEveryone() { P.deleteProperty('USERS'); P.deleteProperty('PAIR'); console.log('Nobody can ask now. Run pairSaketh() and pairFather() for new links.'); }
 function setup() {
   ['TELEGRAM_TOKEN', 'PROJECT_ID', 'WEB_URL'].forEach((k) => { if (!prop(k)) throw new Error('Script property ' + k + ' is empty'); });
@@ -151,19 +151,6 @@ function hear_(voice, names) {
   const r = UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', { method: 'post', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: { file: blob, model: 'saaras:v4', mode: 'codemix', language_code: 'te-IN', keyterms: JSON.stringify(terms) }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) { console.error('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300)); throw forUser_('I could not listen to the voice note just now. Please type the question, or try again.'); }
   const t = String(JSON.parse(r.getContentText()).transcript || '').trim(); if (!t) throw forUser_(SILENT_); return t;
-}
-function speak_(chat, text) { // only the first paragraph; never stops the written answer
-  try {
-    const t = String(text).split(/\n\s*\n/)[0].slice(0, 500);
-    if (!prop('SARVAM_KEY')) { // Gemini gives a WAV, which Telegram takes only as a file to play
-      const g = gemini_(GEMINI_VOICE, { contents: [{ role: 'user', parts: [{ text: t }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: 'Kore' } } } });
-      const a = parts_(g).find((x) => x.inlineData); if (!a) throw new Error('Gemini gave no voice');
-      return tg_('sendDocument', { chat_id: String(chat), document: Utilities.newBlob(Utilities.base64Decode(a.inlineData.data), 'audio/wav', 'answer.wav') });
-    }
-    const r = UrlFetchApp.fetch('https://api.sarvam.ai/text-to-speech', { method: 'post', contentType: 'application/json', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: JSON.stringify({ text: t, language_code: 'te-IN', model: 'bulbul:v3', output_audio_codec: 'opus', speech_sample_rate: 24000 }), muteHttpExceptions: true });
-    if (r.getResponseCode() !== 200) throw new Error('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
-    tg_('sendVoice', { chat_id: String(chat), voice: Utilities.newBlob(Utilities.base64Decode(JSON.parse(r.getContentText()).audios[0]), 'audio/ogg', 'answer.ogg') });
-  } catch (e) { console.error(e); }
 }
 
 /* ---------- the question and the answer ---------- */
@@ -289,5 +276,4 @@ function answer_(chat, me, m) {
   say_(chat, a.text, a.options);
   try { cache().put(key, JSON.stringify(past.concat({ role: 'user', content: q.slice(0, 1000) }, { role: 'assistant', content: a.text.slice(0, 3000) + (a.options ? '\n' + a.options.join('\n') : '') }).slice(-8)), 1800); } catch (e) { console.warn(e); }
   a.files.slice(0, 6).forEach((f) => { try { tg_('sendDocument', { chat_id: String(chat), document: file_(B, f) }); } catch (e) { console.error(e && e.stack || e); say_(chat, `I could not send the file "${f.name}". You can open it in ${f.kind === 'drive' ? 'Bills' : 'Lekka'}.`); } });
-  if (voice && me.voice) speak_(chat, a.text);
 }

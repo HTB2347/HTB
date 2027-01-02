@@ -1,9 +1,9 @@
 # Anjana Assistant
 
-A private Telegram bot that answers questions from Lekka and Bills, typed or by Telugu voice note: a party's balance, statement PDF, bills, trips, payments, godown stock and totals. It only reads.
+A private Telegram bot that answers questions from Lekka and Bills, typed or by Telugu voice note: a party's balance, statement PDF, bills, trips, payments, godown stock and totals. It only reads. Answers are always written, never spoken.
 
 - `Books.gs`: the look-ups. Amounts are worked out by Lekka's own `calc.js` and `statement.js`, loaded from our site, so they are what Lekka shows. The AI only chooses the look-up and writes the sentence; a figure that is in no look-up is sent back once, then marked.
-- `Code.gs`: Telegram, the AI, voice, who may ask. The AI is Gemini's free plan (Google may use what is sent to it to improve its products) or, if `CLAUDE_KEY` is filled, Claude Haiku 5.5 (paid). Voice is Gemini, or Sarvam if `SARVAM_KEY` is filled.
+- `Code.gs`: Telegram, the AI, voice, who may ask. The AI is Gemini's free plan (Google may use what is sent to it to improve its products) or, if `CLAUDE_KEY` is filled, Claude Haiku 5.5 (paid). Voice notes are heard by Gemini, or by Sarvam if `SARVAM_KEY` is filled.
 - `tests.js`: `node assistant/tests.js`, made-up entries only.
 
 This repository is public: no key, party or entry is ever put here.

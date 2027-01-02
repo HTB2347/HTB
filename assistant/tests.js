@@ -26,7 +26,6 @@ function fetch(url, o = {}) {
   if (url.includes('api.telegram.org/file')) return res(200, '');
   if (url.includes('api.telegram.org')) { const m = url.split('/').pop(), p = o.contentType ? JSON.parse(o.payload) : o.payload; sent.push([m, p]); return res(200, { ok: true, result: m === 'getMe' ? { username: 'bot' } : m === 'getFile' ? { file_path: 'v.ogg' } : {} }); }
   if (url.includes('speech-to-text')) { asked.push(['hear', o.payload]); return res(200, { transcript: heard }); }
-  if (url.includes('text-to-speech')) { asked.push(['speak', JSON.parse(o.payload)]); return res(200, { audios: [Buffer.from('a').toString('base64')] }); }
   if (url.includes('api.anthropic.com')) { const q = JSON.parse(o.payload), r = script.shift(); asked.push(['claude', q]); const a = typeof r === 'function' ? r(q) : r; return a.code ? res(a.code, a) : res(200, { stop_reason: a.tool ? 'tool_use' : 'end_turn', content: a.tool ? [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'tool_use', id: 'u1', name: a.tool, input: a.input }] : [{ type: 'text', text: a }] }); }
   if (url.includes('generativelanguage')) { const q = JSON.parse(o.payload), a = script.shift(); asked.push(['gemini', q, url]); if (a.code) return res(a.code, a.body); return res(200, { candidates: [{ finishReason: a.end || 'STOP', content: { role: 'model', parts: a.parts || [{ text: a }] } }] }); }
   throw new Error('no stand-in for ' + url);
@@ -76,9 +75,9 @@ script = [{ tool: 'statement', input: { party: M1 } }, 'Coming.']; msg(5, { text
 script = [{ tool: 'toString', input: {} }, 'Sorry.']; msg(5, { text: 'x' }); ok('unknown tool is refused', asked[1][1].messages.at(-1).content[0].is_error === true);
 script = [{ code: 400, error: { message: 'Your credit balance is too low' } }]; msg(5, { text: 'x' }); ok('credit finished is said', /credit is finished/.test(sent.at(-1)[1].text));
 ctx.pairFather(); msg(8, { text: '/start ' + /start=(\w+)/.exec(logs.pop())[1] }); heard = 'ఆల్ఫా బ్యాలెన్స్ ఎంత'; script = ['మొదటి వాక్యం.\n\nరెండోది']; msg(8, { voice: { file_id: 'f', duration: 5 } });
-ok('voice: shows what it heard', sent.some(([, p]) => p.text === '🎤 ' + heard)); ok('voice: names expected', JSON.parse(asked[0][1].keyterms).length <= 50 && JSON.parse(asked[0][1].keyterms).includes('Alpha Agencies')); ok('voice: first paragraph spoken', asked.at(-1)[1].text === 'మొదటి వాక్యం.' && sent.at(-1)[0] === 'sendVoice');
+ok('voice: shows what it heard', sent.some(([, p]) => p.text === '🎤 ' + heard)); ok('voice: names expected', JSON.parse(asked[0][1].keyterms).length <= 50 && JSON.parse(asked[0][1].keyterms).includes('Alpha Agencies')); ok('voice question, written answer', sent.at(-1)[0] === 'sendMessage' && /రెండోది/.test(sent.at(-1)[1].text) && asked.length === 2);
 msg(8, { voice: { file_id: 'f', duration: 40 } }); ok('long voice note', /30 seconds/.test(sent.at(-1)[1].text));
-/* the free plan: Gemini answers, listens and speaks */
+/* the free plan: Gemini answers and listens */
 props.CLAUDE_KEY = 'PASTE HERE'; props.SARVAM_KEY = ' paste here '; props.GEMINI_KEY = 'G';
 const call = { functionCall: { id: 'g1', name: 'party_balance', args: { party: 'Alpha Agencies' } }, thoughtSignature: 'SIG' };
 script = [{ parts: [{ text: 'hm', thought: true }, call] }, 'Alpha Agencies owes us ₹3,50,000.']; msg(5, { text: 'Alpha?' }); ok('Gemini answers', sent.at(-1)[1].text === 'Alpha Agencies owes us ₹3,50,000.', sent);
@@ -88,8 +87,8 @@ script = [{ parts: [{ functionCall: { name: 'all_balances' } }, { functionCall: 
 script = [{ code: 503, body: 'busy' }, 'ok']; msg(5, { text: 'x' }); ok('busy once: tried again', sent.at(-1)[1].text === 'ok');
 script = [{ code: 429, body: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }]; msg(5, { text: 'x' }); ok('free day limit is said', /free questions for today/.test(sent.at(-1)[1].text));
 script = [{ end: 'SAFETY', parts: [] }]; msg(5, { text: 'x' }); ok('no answer is said', /could not finish/.test(sent.at(-1)[1].text));
-script = ['ఆల్ఫా ఎంత', 'మొదటి.\n\nరెండు', { parts: [{ inlineData: { mimeType: 'audio/wav', data: 'UklG' } }] }]; msg(8, { voice: { file_id: 'f', duration: 5 } });
-ok('Gemini hears and speaks', sent.some(([, p]) => p.text === '🎤 ఆల్ఫా ఎంత') && asked[0][1].contents[0].parts[0].inlineData && asked[2][2].includes('tts') && asked[2][1].contents[0].parts[0].text === 'మొదటి.' && sent.at(-1)[1].document.name === 'answer.wav', sent);
+script = ['ఆల్ఫా ఎంత', 'మొదటి']; msg(8, { voice: { file_id: 'f', duration: 5 } });
+ok('Gemini hears', sent.some(([, p]) => p.text === '🎤 ఆల్ఫా ఎంత') && asked[0][1].contents[0].parts[0].inlineData && sent.at(-1)[1].text === 'మొదటి', sent);
 script = ['NOTHING']; msg(8, { voice: { file_id: 'f', duration: 5 } }); ok('silence is not a question', /could not hear/.test(sent.at(-1)[1].text));
 props.COUNT = JSON.stringify({ 'COUNT02-01-2027': 200 }); msg(5, { text: 'x' }); ok('day limit', /limit of 200/.test(sent.at(-1)[1].text) && !asked.length);
 ctx.removeEveryone(); msg(5, { text: 'x' }); ok('removed people get silence', !sent.length);
