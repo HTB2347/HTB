@@ -140,7 +140,7 @@ const HTC = (() => {
   const freshCost = (L) => { const c = L.gd_load ? (gdCost.has(L.gd_load) ? gdCost.get(L.gd_load) : gdNow[L.item]) : null; return c == null ? 0 : r2(c * 100); };
   function reject(L, i, o) {
     const x = L.sales[i], kept = n(o.kept), c = { ...L, sales: L.sales.slice() };
-    const stay = kept ? [{ ...x, kg: kept, ...(x.gd && n(x.bags) && n(x.kg) ? { bags: Math.round(n(x.bags) * kept / n(x.kg)) } : {}) }] : [];
+    const stay = kept ? [{ ...x, kg: kept, ...(n(x.rate) ? {} : { rate: n(o.krate) }), ...(x.gd && n(x.bags) && n(x.kg) ? { bags: Math.round(n(x.bags) * kept / n(x.kg)) } : {}) }] : [];
     const next = o.to === 'party' ? [{ ...o.sale, ...(o.date !== L.date ? { date: o.date } : {}), ...(x.gd ? { gd: true, bags: n(x.bags) - n((stay[0] || {}).bags) } : {}) }] : [];
     const more = (o.to === 'party' && o.more) || [];
     if (more.length) {

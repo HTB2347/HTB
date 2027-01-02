@@ -768,7 +768,7 @@ function rejNewBill(L) {
 }
 function rejStart() {
   const L = D.loads[RJ.no], c = HTC.loadCalc(L.sales.some((x) => n(x.kg)) ? L : { ...L, sales: [{ kg: L.purchases.concat(L.gd_load || []).reduce((t, x) => t + n(x.kg), 0) }] }, {});
-  Object.assign(RJ, { sig: JSON.stringify(L), to: 'party', kept: '', date: HTC.dkey(TODAY) > HTC.dkey(L.date) ? TODAY : L.date, sale: { acc: '', detail: '', to: '' }, rate: '', kg: null, bkg: null, bags: '', extra: '', more: [], kir: String(c.kirayi - c.kx || ''), from: '' });
+  Object.assign(RJ, { sig: JSON.stringify(L), to: 'party', kept: '', krate: '', date: HTC.dkey(TODAY) > HTC.dkey(L.date) ? TODAY : L.date, sale: { acc: '', detail: '', to: '' }, rate: '', kg: null, bkg: null, bags: '', extra: '', more: [], kir: String(c.kirayi - c.kx || ''), from: '' });
   const b = rejNewBill(L); if (!b) return;
   const w = UI.billSale(b, L.no), it = (b.items || []).filter((x) => x.rate);
   RJ.date = b.date; RJ.sale = { acc: w.acc, detail: w.detail, to: w.to }; RJ.from = b.no; if (b.qtl) RJ.kg = String(HTC.r2(b.qtl * 100)); if (it.length) RJ.rate = String(HTC.r2(it.reduce((t, x) => t + x.kg * x.rate, 0) / (it.reduce((t, x) => t + x.kg, 0) || 1)) || it[0].rate);
@@ -794,7 +794,7 @@ function drawReject() {
    <div class="card"><h2>Factory rejected</h2><p class="muted">${esc(tRef(L.no))} · ${esc(vehFmt(L.lorry) || 'vehicle pending')} · ${esc(who(x))}${n(x.kg) ? ' · ' + num(x.kg) + ' kg' : ''}</p>
     ${L.sales.length > 1 ? `<label>Who rejected it?</label><div class="chips2">${L.sales.map((y, i) => ch('i', i, esc(who(y)), i === RJ.i)).join('')}</div>` : ''}
     <label>Where is the load going?</label><div class="chips2">${ch('to', 'party', 'New factory', party)}${ch('to', 'godown', 'Our godown', !party)}</div>
-    <div class="grid" style="grid-template-columns:1fr">${box('kept', 'Did they keep a part? Weight kept, kg', RJ.kept, 'inputmode="decimal" placeholder="blank if they kept nothing"')}</div>
+    <div class="grid"${n(x.rate) ? ' style="grid-template-columns:1fr"' : ''}>${box('kept', 'Did they keep a part? Weight kept, kg', RJ.kept, 'inputmode="decimal" placeholder="blank if they kept nothing"')}${n(x.rate) ? '' : box('krate', 'Rate for what they kept ₹/q', RJ.krate)}</div>
     ${off.length ? `<p class="muted" style="margin:10px 0 0">Bill ${off.map((b) => esc(billNo(b.no))).join(', ')} comes off this trip. Cancel it in the Bills app too.</p>` : ''}</div>
    ${party ? `<div class="card">${RJ.more.map(moreHtml).join('')}<button type="button" class="alt" data-act="rejmore">＋ Loaded more from ${RJ.more.length ? 'one more' : 'another'} mill</button></div>` : ''}
    <div class="card">${party ? `<h3>New sale</h3>${RJ.from ? `<p class="muted">Filled from bill ${esc(billNo(RJ.from))}. Change it if it is not this load.</p>` : ''}
@@ -822,7 +822,7 @@ function rejType(t) {
 function rejMade() {
   const L = D.loads[RJ.no]; if (!L) return 'This trip was deleted on another phone';
   if (JSON.stringify(L) !== RJ.sig) { const x = JSON.parse(RJ.sig); if (JSON.stringify([x.sales, x.purchases, x.gd_load, x.gd_back]) !== JSON.stringify([L.sales, L.purchases, L.gd_load, L.gd_back])) return 'This trip was changed just now. Go back and open it again.'; }
-  const x = L.sales[RJ.i], party = RJ.to === 'party', s = RJ.sale, acc = canonAcc(s.acc), kept = amtIn(RJ.kept), nums = [RJ.kept, RJ.extra].concat(party ? [rejKg(L), RJ.rate] : [RJ.kir, RJ.bags, rejBack(L)]);
+  const x = L.sales[RJ.i], party = RJ.to === 'party', s = RJ.sale, acc = canonAcc(s.acc), kept = amtIn(RJ.kept), nums = [RJ.kept, RJ.krate, RJ.extra].concat(party ? [rejKg(L), RJ.rate] : [RJ.kir, RJ.bags, rejBack(L)]);
   if (nums.some((v) => { const t = String(v ?? '').replace(/[,₹\s]/g, ''); return t && !(Number(t) >= 0); })) return 'A weight or amount is not a number';
   if (!RJ.date) return 'Choose the date'; if (HTC.dkey(RJ.date) < HTC.dkey(L.date)) return 'The date is before the trip';
   if (kept && n(x.kg) && kept >= n(x.kg)) return 'They cannot keep more than the load. Leave it blank if they kept nothing.';
@@ -834,21 +834,21 @@ function rejMade() {
     if (HTC.dkey(m.date || RJ.date) < HTC.dkey(L.date)) return 'The date loaded is before the trip';
   }
   if (!party && !x.gd && !amtIn(rejBack(L))) return 'Enter the weight unloaded at our godown';
-  return HTC.reject(L, RJ.i, { to: RJ.to, kept, date: RJ.date, more: more.map((m) => ({ acc: m.acc, detail: String(m.detail || '').trim(), kg: amtIn(m.kg), rate: amtIn(m.rate), extra: 0, date: m.date || RJ.date })), extra: amtIn(RJ.extra), kir: amtIn(RJ.kir), back: { kg: amtIn(rejBack(L)), bags: amtIn(RJ.bags) }, bills: rejOpen(L).concat(rejBills(L)).map((b) => b.fid).filter(Boolean),
+  return HTC.reject(L, RJ.i, { to: RJ.to, kept, krate: amtIn(RJ.krate), date: RJ.date, more: more.map((m) => ({ acc: m.acc, detail: String(m.detail || '').trim(), kg: amtIn(m.kg), rate: amtIn(m.rate), extra: 0, date: m.date || RJ.date })), extra: amtIn(RJ.extra), kir: amtIn(RJ.kir), back: { kg: amtIn(rejBack(L)), bags: amtIn(RJ.bags) }, bills: rejOpen(L).concat(rejBills(L)).map((b) => b.fid).filter(Boolean),
     sale: { acc, detail: joinDet(s.detail, s.to, brokers().includes(acc)), kg: amtIn(rejKg(L)), rate: amtIn(RJ.rate) } });
 }
 function rejReview() {
   const c = rejMade(), L = D.loads[RJ.no]; if (typeof c === 'string') return `<div class="doubt" style="margin-top:12px"><b class="dr">${esc(c)}</b></div>`;
-  const br = brokerRates(), was = HTC.loadCalc(L, br), now = HTC.loadCalc(c, br), x = L.sales[RJ.i], y = c.sales[RJ.i], party = RJ.to === 'party', at = RJ.i + (amtIn(RJ.kept) ? 1 : 0), NS = party ? c.sales.slice(at, at + 1 + c.sales.length - L.sales.length - (amtIn(RJ.kept) ? 1 : 0)) : [], ns = NS[0], more = c.purchases.slice(L.purchases.length), wait = ns && (NS.some((s) => !(s.kg && s.rate)) || more.some((m) => !(m.kg && m.rate)));
+  const br = brokerRates(), was = HTC.loadCalc(L, br), now = HTC.loadCalc(c, br), x = L.sales[RJ.i], y = c.sales[RJ.i], kept = amtIn(RJ.kept), party = RJ.to === 'party', at = RJ.i + (amtIn(RJ.kept) ? 1 : 0), NS = party ? c.sales.slice(at, at + 1 + c.sales.length - L.sales.length - (amtIn(RJ.kept) ? 1 : 0)) : [], ns = NS[0], more = c.purchases.slice(L.purchases.length), wait = ns && (NS.some((s) => !(s.kg && s.rate)) || more.some((m) => !(m.kg && m.rate)));
   const total = NS.reduce((t, s) => t + s.kg, 0), rest = n(x.kg) ? n(x.kg) - amtIn(RJ.kept) : 0, got = rest + more.reduce((t, m) => t + m.kg, 0);
   const row = (l, v, cls = '') => `<div class="row" style="justify-content:space-between;padding:5px 0;flex-wrap:nowrap"><span>${l}</span><b class="n ${cls}">${v}</b></div>`;
   const known = new Set(accNames());
   return `<div class="doubt" style="margin-top:12px"><b>Check before saving</b>
-   ${row(esc(x.acc) + ' ledger', HTC.lineValue(x) ? '−' + inr(HTC.lineValue(x) - (amtIn(RJ.kept) ? HTC.lineValue(y) : 0)) : 'sale taken out')}
+   ${kept ? row(`${esc(x.acc)} kept ${num(kept)} kg`, n(y.rate) ? inr(HTC.lineValue(y)) : 'rate to come') : ''}${kept ? (n(x.kg) && n(x.rate) ? row('Taken out of their ledger', '−' + inr(HTC.lineValue(x) - HTC.lineValue(y))) : '') : row(esc(x.acc) + ' ledger', HTC.lineValue(x) ? '−' + inr(HTC.lineValue(x)) : 'sale taken out')}
    ${ns ? row(`${esc(ns.acc)}${esc(saleTxt(ns, ' – '))}, ${esc(RJ.date)}`, NS.some((s) => !(s.kg && s.rate)) ? 'weight or rate to come' : '+' + inr(NS.reduce((t, s) => t + HTC.lineValue(s), 0))) : x.gd ? row(`${esc(L.item)} back in our godown`, n(x.kg) ? '+' + num(n(x.kg) - amtIn(RJ.kept)) + ' kg' : 'all of it') : row(`${esc(L.item)} in our godown`, '+' + num(amtIn(rejBack(L))) + ' kg') + row('Its cost, now stock', inr(now.backV - was.backV))}
    ${more.map((m) => row(`${esc(moreWho(m))}, ${esc(m.date || L.date)}`, m.kg && m.rate ? '+' + inr(HTC.lineValue(m)) + ' jama' : 'weight or rate to come')).join('')}${more.length && rest && more.every((m) => m.kg) ? row('Load now', `${num(rest)} + ${num(got - rest)} = ${num(got)} kg`) : ''}${more.length && rest && total && more.every((m) => m.kg) && Math.abs(got - total) > 300 ? `<p class="dr" style="margin:4px 0"><b>The new sale is ${num(total)} kg. Check the weights.</b></p>` : ''}
    ${row(more.length ? 'Other mills' : 'Mills', 'no change')}${amtIn(RJ.extra) ? row('Extra kirayi', inr(amtIn(RJ.extra))) : ''}
-   ${wait || L.sales.some((s) => !n(s.kg)) ? '' : row('Profit before', inr(was.profit), was.profit < 0 ? 'dr' : 'okc')}${wait ? '' : row('Profit now', inr(now.profit), now.profit < 0 ? 'dr' : 'okc')}
+   ${wait || L.sales.some((s) => !(n(s.kg) && n(s.rate))) ? '' : row('Profit before', inr(was.profit), was.profit < 0 ? 'dr' : 'okc')}${wait || (kept && !n(y.rate)) ? row('Profit', 'after the rates and weights are filled') : row('Profit now', inr(now.profit), now.profit < 0 ? 'dr' : 'okc')}
    ${(() => { const fresh = [...new Set((ns ? [ns.acc] : []).concat(more.map((m) => m.acc)))].filter((a) => !known.has(a)); return fresh.length ? `<p style="margin:6px 0 0"><b>New account will be opened:</b> ${fresh.map(esc).join(', ')}</p>` : ''; })()}</div><div class="row" style="margin-top:8px"><button class="warn" data-act="rejsave">Confirm & save</button></div>`;
 }
 async function saveReject() {
