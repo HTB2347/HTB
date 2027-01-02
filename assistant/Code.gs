@@ -150,9 +150,10 @@ function dayBook_(date) {
   return { file: Utilities.newBlob(html, 'text/html', 'daybook.html').getAs('application/pdf').setName(`Day book ${day}.pdf`), caption: `Day book, ${f('EEEE')} ${day}\n` + (E.length ? `Jama ₹${DS.num(DS.total(E, 'Jama'))}, Karchu ₹${DS.num(DS.total(E, 'Karchu'))}` : 'Nothing was written on this day.') };
 }
 function dailyDayBook() {
-  const users = JSON.parse(prop('USERS') || '{}'), to = Object.keys(users).filter((id) => users[id].name === 'Saketh'); if (!to.length) return;
-  try { const b = dayBook_(new Date(Date.now() - 24 * 3600 * 1000)); to.forEach((id) => tg_('sendDocument', { chat_id: id, caption: b.caption, document: b.file })); }
-  catch (e) { fault_(e); to.forEach((id) => say_(id, "I could not make yesterday's day book this morning. Please open More › Day sheet in Lekka.")); }
+  const to = Object.keys(JSON.parse(prop('USERS') || '{}')); let b = null; if (!to.length) return;
+  try { b = dayBook_(new Date(Date.now() - 24 * 3600 * 1000)); } catch (e) { fault_(e); }
+  // One person's trouble (a blocked bot, say) must not stop the other's page.
+  to.forEach((id) => { try { if (b) tg_('sendDocument', { chat_id: id, caption: b.caption, document: b.file }); else say_(id, "I could not make yesterday's day book this morning. Please open More › Day sheet in Lekka."); } catch (e) { fault_(e); } });
 }
 /** Run once: sends yesterday's page now, then every morning within 15 minutes of 5:00 (Google's timer is not exact). */
 function setupDayBook() {

@@ -21,4 +21,4 @@ After changing the code: Deploy → Manage deployments → edit → New version,
 
 Limits: 200 questions a day; voice notes up to 30 seconds. Gemini's free plan also has its own daily limit, shown in AI Studio.
 
-Day book: `setupDayBook` sends yesterday's page to Saketh at once, and then every morning at about 5:00 (within 15 minutes). The timer runs the saved code, without a new deployment.
+Day book: `setupDayBook` sends yesterday's page at once to everybody who is let in (Saketh, and the father once paired), and then every morning at about 5:00 (within 15 minutes). The timer runs the saved code, without a new deployment.
