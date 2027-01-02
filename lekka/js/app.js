@@ -605,6 +605,7 @@ async function deleteTrip() {
   await addLog(`Load #${no} ${old.lorry || ''}`.trim(), 'Load deleted', loadDesc(old), 'Deleted');
   toast(`${name} deleted`); F = null; NB = null; mode = 'entry'; busy = false; location.hash = '#trips'; render();
 }
+// Once saved, it goes back to the page he came from (Saketh, 30 Dec 2026), the same as the Back button.
 async function saveLoad(joinNo) {
   if (lineGap()) return toast('Choose the party'); if (brokBad()) return toast('Brokerage must be a number');
   const badX = extraBad(F.sales.concat(F.purchases)); if (badX) return toast(badX);
@@ -615,7 +616,7 @@ async function saveLoad(joinNo) {
   if (c.gd_back && !c.gd_back.kg) return toast('Enter the weight that came back to our godown');
   if (c.gd_load && !c.gd_back && !c.sales.length && !(into && (into.sales || []).length)) return toast('Choose who the godown stock was sold to');
   if (!c.sales.length && !c.purchases.length && !c.gd_load) return toast('Add at least one line');
-  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)', c.gd_load, n(c.kirayi_extra)); toast(`Added to ${tRef(joinNo, true)}`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render(); return; }
+  if (joinNo) { await joinLines(joinNo, c.sales, c.purchases, 'Lines added to existing load (same lorry, same day)', c.gd_load, n(c.kirayi_extra)); toast(`Added to ${tRef(joinNo, true)}`); F = null; mode = 'entry'; busy = false; UI.back(); return; }
   const isNew = !c.no;
   const old = isNew ? null : D.loads[String(c.no)];
   if (!isNew && !old) return toast('This trip was deleted on another phone');
@@ -632,7 +633,7 @@ async function saveLoad(joinNo) {
     if (hit) { await db.doc('bills/' + id).update({ links }); D.bills[id] = { ...bl, links }; }
   }
   await addLog(`Load #${c.no} ${c.lorry}`.trim() + (isNew ? ' (new)' : ''), isNew ? 'Load added' : 'Load edited', isNew ? '–' : loadDesc(old), loadDesc(c));
-  toast(`${tRef(c.no)} saved`); F = null; mode = 'entry'; busy = false; location.hash = '#pending'; render();
+  toast(`${tRef(c.no)} saved`); F = null; mode = 'entry'; busy = false; UI.back();
 }
 
 /* ---------- Add: money form ---------- */
