@@ -960,11 +960,11 @@ const LS={rid:'atc_rid_v1',q:'atc_queue_v1',cache:'atc_cache_v1'};
 const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
-async function api(action,body,ms,keep){ // keep: a small message that still goes out when the app is closed at once (browsers allow 64 KB)
+async function api(action,body,ms){
   if(!API_URL)throw new Error('not set up');
   const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),ms||30000);
   try{
-    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:API_KEY,action,...(body||{})}),signal:ctl.signal,...(keep?{keepalive:true}:{})});
+    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:API_KEY,action,...(body||{})}),signal:ctl.signal});
     const j=await r.json();if(!j||!j.ok)throw new Error((j&&j.error)||'server error');return j;
   }catch(e){if(e&&e.name==='AbortError')throw new Error(navigator.onLine===false?'offline':'slow');if(navigator.onLine===false)throw new Error('offline');throw e}
   finally{clearTimeout(to)}
@@ -1020,10 +1020,7 @@ function flushQueue(){ // one upload run at a time, so the same bill is never se
   if(upRun)return upRun;
   upRun=(async()=>{let ok=true;
     for(let x,was='';(x=lsGet(LS.q,[])[0])&&x.id+x.fn!==was;was=x.id+x.fn){ // read again each time: a bill made while another is going up goes in the same run
-      try{
-        // A cancelled bill is told to Google first without its PDF, so Lekka and the other phones know even if he closes the app now (Saketh, 1 Jan 2027).
-        if(x.rec.cancelled)await api('bill',{path:'bills/'+x.id,rec:x.rec,name:x.fn},30000,true);
-        const j=await api('bill',{path:'bills/'+x.id,rec:x.rec,name:x.fn,pdf:x.b64,parties:x.parties||[]},60000);
+      try{const j=await api('bill',{path:'bills/'+x.id,rec:x.rec,name:x.fn,pdf:x.b64,parties:x.parties||[]},60000);
         lsSet(LS.q,lsGet(LS.q,[]).filter(y=>!(y.id===x.id&&y.fn===x.fn)));
         const b=bills.find(b=>b._id===x.id);if(b){Object.assign(b,j.rec||{});delete b.waiting}
       }catch(e){ok=false;break}
