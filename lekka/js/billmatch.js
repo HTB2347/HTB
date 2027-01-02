@@ -24,7 +24,7 @@ const BM = (() => {
     return [...m.values()];
   }
   // "Sri Sai Modern Rice Mill" on a bill is "Sri Sai RM" in the books.
-  const bare = (t) => String(t || '').replace(/\b(modern|m?rm|ri|raw|(par)?boiled)\b/gi, ' ');
+  const bare = (t) => String(t || '').replace(/\b(modern|m?rm|ri|raw|(par)?boiled|paddy|merchants?)\b/gi, ' ');
   const same = (a, b) => HTC.sameName(bare(a), bare(b));
   // `who` = { acc, mill } he chose earlier for this mill's GST number. Without it, the names are compared.
   const isMill = (g, it, who) => (who ? g.acc === who.acc && (!who.mill || g.mill === who.mill) : same(it.supplier, g.mill || g.acc));
@@ -32,9 +32,9 @@ const BM = (() => {
   function find(it, lines, who) {
     const out = [];
     for (const g of group(lines)) {
-      const mill = isMill(g, it, who), v = lorry(it.vehicle, g.lorry), gap = Math.abs(day(it.date) - day(g.date)), near = gap <= 3;
+      const mill = isMill(g, it, who), v = lorry(it.vehicle, g.lorry), gap = Math.abs(day(it.date) - day(g.date)), near = gap <= 3, undated = isNaN(gap);
       const weight = !g.noKg && n(it.qtl) > 0 && Math.abs(n(it.qtl) * 100 - g.kg) <= Math.max(50, g.kg * 0.01);
-      if (!(mill ? gap <= 15 : v === 2 && near)) continue;
+      if (!(mill ? gap <= 15 || (undated && (v || weight)) : v === 2 && (near || undated))) continue; // no date read: shown as a choice, never sure
       // No lorry on the bill: the mill, the day and the weight together tell the trip.
       const sure = mill && near && (v === 2 || (v === 1 && weight) || (!squash(it.vehicle) && gap <= 1 && weight));
       out.push({ ...g, sure, exact: gap === 0 && weight, score: (mill ? 8 : 0) + v * 3 + (near ? 3 - gap : 0) + (weight ? 2 : 0) });
@@ -47,8 +47,9 @@ const BM = (() => {
   // The same bill saved before: its number, its mill, and its date or amount.
   function saved(it, bills) {
     const no = squash(it.no); if (!no) return null;
-    return bills.find(([, b]) => squash(b.no) === no && (b.date === it.date || (n(it.amount) > 0 && Math.abs(n(b.amount) - n(it.amount)) <= 1))
-      && ((it.gstin && b.gstin === it.gstin) || [b.supplier, b.acc, ...(b.links || []).flatMap((l) => [l.mill, l.acc])].some((t) => t && same(t, it.supplier)))) || null;
+    const twin = (b) => n(it.amount) > 0 && n(it.qtl) > 0 && Math.abs(n(b.amount) - n(it.amount)) <= 1 && Math.abs(n(b.qtl) - n(it.qtl)) < 0.02; // same number, weight and amount: the name need not agree
+    return bills.find(([, b]) => squash(b.no) === no && (twin(b) || ((b.date === it.date || (n(it.amount) > 0 && Math.abs(n(b.amount) - n(it.amount)) <= 1))
+      && ((it.gstin && b.gstin === it.gstin) || [b.supplier, b.acc, ...(b.links || []).flatMap((l) => [l.mill, l.acc])].some((t) => t && same(t, it.supplier)))))) || null;
   }
   // In whose name the bill is: 'A' ours, 'X' another GST number, '?' not on the bill or not read well.
   const buyer = (it) => (!gstOk(it.buyerGstin) ? '?' : squash(it.buyerGstin) === HTC.ANJANA_GSTIN ? 'A' : 'X');
