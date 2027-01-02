@@ -199,7 +199,10 @@ function makeBooks(data, HTC, ST, today, saleBills) {
     close();
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${toTables(out.replace(/<div class="box">/g, '') + S.end)}<div class=small>This is a computer generated statement.</div></body></html>`;
   }
-  // Any other page in the statement's look: the same letterhead (taken from a statement, so it is never a second copy), colours and tables.
-  const pageHtml = (title, info, body, note) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${toTables(ST.build(Object.keys(HTC.ledgers(D))[0], D, esc, today).head.split('<div class=title>')[0].replace('<div class="box">', '') + `<div class=title>${title}</div>${info}` + body)}<div class=small>${note}</div></body></html>`;
-  return { names, label, tools: T, statementHtml, pageHtml };
+  // The day's lorries with weights only: the same page as Lekka's Vehicles PDF (ST.vehicles). E = DS.entries of that day.
+  function vehiclesHtml(E, when) {
+    const S = ST.vehicles(E, '', when, esc);
+    return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${toTables(S.head.replace('<div class="box">', ''))}<table class=ent>${S.th}<tbody>${S.blocks.map((b) => b.h).join('')}</tbody></table><div class=small>${S.note}</div></body></html>`, trips: S.trips, loaded: S.loaded, delivered: S.delivered };
+  }
+  return { names, label, tools: T, statementHtml, vehiclesHtml };
 }
