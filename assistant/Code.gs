@@ -157,10 +157,8 @@ function listen_(blob, names) {
     const g = gemini_(GEMINI, { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/ogg', data: Utilities.base64Encode(blob.getBytes()) } }, { text: 'Write down exactly what is said in this voice note, in Telugu, English or both as spoken. It is a question about a rice business. Party names that may be said, to be written like this: ' + [...new Set(names.map((x) => x.name))].join('; ') + '. Only the words that were said, nothing else. If no words can be heard, write NOTHING.' }] }] });
     const said = words_(g); if (!said || /^NOTHING\W*$/.test(said)) throw forUser_(SILENT_); return said;
   }
-  // Sarvam wants each name as its own form field of the same key, which Apps Script's own form cannot do, so the form is written here. A comma in a name is refused.
-  const edge = 'anjana' + Utilities.getUuid(), field = (k, v) => `--${edge}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`, bytes = (t) => Utilities.newBlob(t).getBytes();
-  const head = [['model', 'saaras:v4'], ['mode', 'codemix'], ['language_code', 'te-IN'], ...terms.map((t) => ['keyterms', t.replace(/[,;\s]+/g, ' ').trim()])].map(([k, v]) => field(k, v)).join('') + `--${edge}\r\nContent-Disposition: form-data; name="file"; filename="voice.ogg"\r\nContent-Type: audio/ogg\r\n\r\n`;
-  const r = UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', { method: 'post', contentType: 'multipart/form-data; boundary=' + edge, headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: [...bytes(head), ...blob.getBytes(), ...bytes(`\r\n--${edge}--\r\n`)], muteHttpExceptions: true });
+  // Sarvam refuses the whole request when one of the names has a comma or a semicolon in it.
+  const r = UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', { method: 'post', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: { file: blob, model: 'saaras:v4', mode: 'codemix', language_code: 'te-IN', keyterms: JSON.stringify(terms.map((t) => t.replace(/[,;\s]+/g, ' ').trim())) }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) { fault_('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300)); throw forUser_('I could not listen to the voice note just now. Please type the question, or try again.'); }
   const t = String(JSON.parse(r.getContentText()).transcript || '').trim(); if (!t) throw forUser_(SILENT_); return t;
 }
