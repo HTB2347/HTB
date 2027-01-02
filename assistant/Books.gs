@@ -199,10 +199,5 @@ function makeBooks(data, HTC, ST, today, saleBills) {
     close();
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${toTables(out.replace(/<div class="box">/g, '') + S.end)}<div class=small>This is a computer generated statement.</div></body></html>`;
   }
-  // The day's lorries with weights only: the same page as Lekka's Vehicles PDF (ST.vehicles). E = DS.entries of that day.
-  function vehiclesHtml(E, when) {
-    const S = ST.vehicles(E, '', when, esc);
-    return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>${toTables(S.head.replace('<div class="box">', ''))}<table class=ent>${S.th}<tbody>${S.blocks.map((b) => b.h).join('')}</tbody></table><div class=small>${S.note}</div></body></html>`, trips: S.trips, loaded: S.loaded, delivered: S.delivered };
-  }
-  return { names, label, tools: T, statementHtml, vehiclesHtml };
+  return { names, label, tools: T, statementHtml };
 }

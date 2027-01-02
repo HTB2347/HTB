@@ -144,26 +144,18 @@ function books_() {
 
 /* ---------- the day book, by itself every morning ---------- */
 // Yesterday's page, laid out by the same code as Lekka's day sheet mail (lekka/apps-script/DaySheet.gs). No AI, so it costs nothing.
-function dayBook_(E, day, weekday) {
-  const DS = lekkaCode_('apps-script/DaySheet.gs', 'DS');
-  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm}</style></head><body>' + DS.html(E, day, weekday) + '</body></html>';
-  return { file: pdf_(html, `Day book ${day}.pdf`), caption: `Day book, ${weekday} ${day}\n` + (E.length ? `Jama ₹${DS.num(DS.total(E, 'Jama'))}, Karchu ₹${DS.num(DS.total(E, 'Karchu'))}` : 'Nothing was written on this day.') };
+function dayBook_(date) {
+  const DS = lekkaCode_('apps-script/DaySheet.gs', 'DS'), f = (p) => Utilities.formatDate(date, 'Asia/Kolkata', p), day = f('dd-MM-yyyy'), E = DS.entries(data_(), day);
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm}</style></head><body>' + DS.html(E, day, f('EEEE')) + '</body></html>';
+  return { file: Utilities.newBlob(html, 'text/html', 'daybook.html').getAs('application/pdf').setName(`Day book ${day}.pdf`), caption: `Day book, ${f('EEEE')} ${day}\n` + (E.length ? `Jama ₹${DS.num(DS.total(E, 'Jama'))}, Karchu ₹${DS.num(DS.total(E, 'Karchu'))}` : 'Nothing was written on this day.') };
 }
-// The same day's lorries with weights only, no amounts: the PDF of Lekka's Vehicles page (ST.vehicles in lekka/js/statement.js).
-function vehicles_(E, day, weekday) {
-  const V = books_().vehiclesHtml(E, `${day} (${weekday})`);
-  return { file: pdf_(V.html, `Vehicles ${day}.pdf`), caption: `Vehicles, ${weekday} ${day}\n` + (E.some((e) => e.load) ? `${V.trips}. Loaded ${V.loaded}, delivered ${V.delivered}` : 'No vehicles on this day.') };
-}
-const pdf_ = (html, name) => Utilities.newBlob(html, 'text/html', 'page.html').getAs('application/pdf').setName(name);
 function dailyDayBook() {
-  const to = Object.keys(JSON.parse(prop('USERS') || '{}')), y = new Date(Date.now() - 24 * 3600 * 1000), f = (p) => Utilities.formatDate(y, 'Asia/Kolkata', p); if (!to.length) return;
-  // Each page and each person by itself: trouble with one (a blocked bot, say) must not stop the rest.
-  [[dayBook_, 'day book', 'Day sheet'], [vehicles_, 'vehicle list', 'Vehicles']].forEach(([make, name, where]) => {
-    let b = null; try { const day = f('dd-MM-yyyy'); b = make(lekkaCode_('apps-script/DaySheet.gs', 'DS').entries(data_(), day), day, f('EEEE')); } catch (e) { fault_(e); }
-    to.forEach((id) => { try { if (b) tg_('sendDocument', { chat_id: id, caption: b.caption, document: b.file }); else say_(id, `I could not make yesterday's ${name} this morning. Please open ${where} in Lekka.`); } catch (e) { fault_(e); } });
-  });
+  const to = Object.keys(JSON.parse(prop('USERS') || '{}')); let b = null; if (!to.length) return;
+  try { b = dayBook_(new Date(Date.now() - 24 * 3600 * 1000)); } catch (e) { fault_(e); }
+  // One person's trouble (a blocked bot, say) must not stop the other's page.
+  to.forEach((id) => { try { if (b) tg_('sendDocument', { chat_id: id, caption: b.caption, document: b.file }); else say_(id, "I could not make yesterday's day book this morning. Please open More › Day sheet in Lekka."); } catch (e) { fault_(e); } });
 }
-/** Run once: sends yesterday's pages now, then every morning within 15 minutes of 5:00 (Google's timer is not exact). */
+/** Run once: sends yesterday's page now, then every morning within 15 minutes of 5:00 (Google's timer is not exact). */
 function setupDayBook() {
   ScriptApp.getProjectTriggers().forEach((t) => { if (t.getHandlerFunction() === 'dailyDayBook') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('dailyDayBook').timeBased().everyDays(1).atHour(5).nearMinute(0).inTimezone('Asia/Kolkata').create();
