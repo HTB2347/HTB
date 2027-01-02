@@ -5,8 +5,9 @@
  *
  * Script properties (Project settings → Script properties; typed there, never in this public repo):
  *   TELEGRAM_TOKEN  from @BotFather
- *   CLAUDE_KEY      from the Claude Console
- *   SARVAM_KEY      for voice notes; without it only typed questions work
+ *   GEMINI_KEY      free plan of Google AI Studio (Google may use what is sent to improve its products), or
+ *   CLAUDE_KEY      paid, from the Claude Console; used when both are there
+ *   SARVAM_KEY      optional, paid voice; without it Gemini listens and speaks
  *   PROJECT_ID      Firebase project id
  *   WEB_URL         this script's web app address, ending in /exec
  * Made by setup(): HOOK_KEY. Kept by the bot: USERS, PAIR, and the day's count.
@@ -14,8 +15,8 @@
  * Run setup() once, then pairSaketh() and pairFather(): each prints a link that lets in the ONE person who opens it first. Everyone else gets no reply.
  */
 const P = PropertiesService.getScriptProperties();
-const prop = (k) => P.getProperty(k) || '';
-const MODEL = 'claude-haiku-5-5', DAY_LIMIT = 200, SITE = 'https://htb2347.github.io/HTB/lekka/js/';
+const prop = (k) => String(P.getProperty(k) || '').trim().replace(/^PASTE HERE$/i, '');
+const MODEL = 'claude-haiku-5-5', GEMINI = 'gemini-3.5-flash-lite', GEMINI_VOICE = 'gemini-3.8-flash-lite-tts', DAY_LIMIT = 200, SITE = 'https://htb2347.github.io/HTB/lekka/js/';
 // The Bills app's own server, as in lekka/config.js (already public there).
 const BILLS = { url: 'https://script.google.com/macros/s/AKfycbyDvSwS3inZiZKmlcixBHAiTW4kcrlttG5Dfa11ozYVx8TLmmdXIpIYao9kMl3CijET/exec', key: 'anjana' };
 const cache = () => CacheService.getScriptCache();
@@ -78,12 +79,13 @@ function pairSaketh() { link_('Saketh', false); }
 function pairFather() { link_('Father', true); } // voice: a question asked by voice is also answered by voice
 function removeEveryone() { P.deleteProperty('USERS'); P.deleteProperty('PAIR'); console.log('Nobody can ask now. Run pairSaketh() and pairFather() for new links.'); }
 function setup() {
-  ['TELEGRAM_TOKEN', 'CLAUDE_KEY', 'PROJECT_ID', 'WEB_URL'].forEach((k) => { if (!prop(k)) throw new Error('Script property ' + k + ' is empty'); });
+  ['TELEGRAM_TOKEN', 'PROJECT_ID', 'WEB_URL'].forEach((k) => { if (!prop(k)) throw new Error('Script property ' + k + ' is empty'); });
+  if (!prop('GEMINI_KEY') && !prop('CLAUDE_KEY')) throw new Error('GEMINI_KEY or CLAUDE_KEY is needed');
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(prop('WEB_URL'))) throw new Error('WEB_URL must be the web app address ending in /exec');
   P.setProperty('HOOK_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
   tg_('setWebhook', { url: prop('WEB_URL') + '?k=' + prop('HOOK_KEY'), allowed_updates: ['message'], max_connections: 4, drop_pending_updates: true });
   const B = books_(); DriveApp.getRootFolder().getName(); // asks for the permissions now, not at the first question
-  console.log(`Ready. ${B.names.filter((x) => x.kind === 'account').length} parties read from Lekka${prop('SARVAM_KEY') ? '' : '. SARVAM_KEY is empty, so voice notes are off'}.`);
+  console.log(`Ready. ${B.names.filter((x) => x.kind === 'account').length} parties read from Lekka${prop('SARVAM_KEY') || prop('GEMINI_KEY') ? '' : '. Voice notes are off (no GEMINI_KEY or SARVAM_KEY)'}. Answers by ${prop('CLAUDE_KEY') ? 'Claude (paid)' : 'Gemini (free plan)'}.`);
 }
 /** What Telegram says about the connection: pending questions and its last error. */
 function checkTelegram() { const i = tg_('getWebhookInfo', {}); console.log(JSON.stringify({ pending: i.pending_update_count, lastError: i.last_error_message || 'none', at: i.last_error_date ? new Date(i.last_error_date * 1000).toString() : '' })); }
@@ -134,20 +136,30 @@ function books_() {
   });
 }
 
-/* ---------- voice (Sarvam) ---------- */
+/* ---------- voice (Sarvam, or Gemini) ---------- */
+const SILENT_ = 'I could not hear any words. Please try again.\n\nఏమీ వినిపించలేదు. మళ్ళీ చెప్పండి.';
 function hear_(voice, names) {
-  if (!prop('SARVAM_KEY')) throw forUser_('Voice notes are not switched on yet. Please type the question.');
+  if (!prop('SARVAM_KEY') && !prop('GEMINI_KEY')) throw forUser_('Voice notes are not switched on yet. Please type the question.');
   if (voice.duration > 29) throw forUser_('That voice note is longer than 30 seconds. Please ask in a shorter one.\n\nవాయిస్ 30 సెకన్ల లోపు ఉండాలి. మళ్ళీ చిన్నగా అడగండి.');
   const f = tg_('getFile', { file_id: voice.file_id });
   const blob = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + prop('TELEGRAM_TOKEN') + '/' + f.file_path).getBlob().setName('voice.ogg').setContentType('audio/ogg');
   const terms = [...new Set(names.map((x) => x.name).filter((t) => t.length > 3 && t.length <= 64))].slice(0, 50); // names it should expect to hear
+  if (!prop('SARVAM_KEY')) {
+    const g = gemini_(GEMINI, { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/ogg', data: Utilities.base64Encode(blob.getBytes()) } }, { text: 'Write down exactly what is said in this voice note, in Telugu, English or both as spoken. It is a question about a rice business. Party names that may be said, to be written like this: ' + [...new Set(names.map((x) => x.name))].join('; ') + '. Only the words that were said, nothing else. If no words can be heard, write NOTHING.' }] }] });
+    const said = words_(g); if (!said || /^NOTHING\W*$/.test(said)) throw forUser_(SILENT_); return said;
+  }
   const r = UrlFetchApp.fetch('https://api.sarvam.ai/speech-to-text', { method: 'post', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: { file: blob, model: 'saaras:v4', mode: 'codemix', language_code: 'te-IN', keyterms: JSON.stringify(terms) }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) { console.error('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300)); throw forUser_('I could not listen to the voice note just now. Please type the question, or try again.'); }
-  const t = String(JSON.parse(r.getContentText()).transcript || '').trim(); if (!t) throw forUser_('I could not hear any words. Please try again.\n\nఏమీ వినిపించలేదు. మళ్ళీ చెప్పండి.'); return t;
+  const t = String(JSON.parse(r.getContentText()).transcript || '').trim(); if (!t) throw forUser_(SILENT_); return t;
 }
 function speak_(chat, text) { // only the first paragraph; never stops the written answer
   try {
     const t = String(text).split(/\n\s*\n/)[0].slice(0, 500);
+    if (!prop('SARVAM_KEY')) { // Gemini gives a WAV, which Telegram takes only as a file to play
+      const g = gemini_(GEMINI_VOICE, { contents: [{ role: 'user', parts: [{ text: t }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: 'Kore' } } } });
+      const a = parts_(g).find((x) => x.inlineData); if (!a) throw new Error('Gemini gave no voice');
+      return tg_('sendDocument', { chat_id: String(chat), document: Utilities.newBlob(Utilities.base64Decode(a.inlineData.data), 'audio/wav', 'answer.wav') });
+    }
     const r = UrlFetchApp.fetch('https://api.sarvam.ai/text-to-speech', { method: 'post', contentType: 'application/json', headers: { 'api-subscription-key': prop('SARVAM_KEY') }, payload: JSON.stringify({ text: t, language_code: 'te-IN', model: 'bulbul:v3', output_audio_codec: 'opus', speech_sample_rate: 24000 }), muteHttpExceptions: true });
     if (r.getResponseCode() !== 200) throw new Error('Sarvam ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
     tg_('sendVoice', { chat_id: String(chat), voice: Utilities.newBlob(Utilities.base64Decode(JSON.parse(r.getContentText()).audios[0]), 'audio/ogg', 'answer.ogg') });
@@ -197,6 +209,31 @@ ${of('behind')}
 Delivery places
 ${of('place')}`;
 }
+/* Gemini, free plan. Takes and gives the same messages as Claude. Its own parts are kept and sent back unchanged, because they carry signatures it checks. */
+const OWN_ = new WeakMap(), parts_ = (j) => ((((j.candidates || [])[0] || {}).content || {}).parts || []);
+const words_ = (j) => parts_(j).filter((x) => x.text && !x.thought).map((x) => x.text).join('').trim();
+function gemini_(model, body) {
+  for (let i = 0; ; i++) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': prop('GEMINI_KEY') }, payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(), text = r.getContentText(); if (code === 200) return JSON.parse(text);
+    console.error('Gemini ' + model + ' ' + code + ' ' + text.slice(0, 500));
+    if (code >= 500 && i < 1) { Utilities.sleep(2000); continue; }
+    throw forUser_(code === 429 ? (/PerDay/i.test(text) ? 'The free questions for today are finished. They open again at about 1:30 PM.' : 'Too many questions in one minute for the free plan. Please ask again in a minute.')
+      : code === 401 || code === 403 || /API[_ ]key/i.test(text) ? 'The Gemini key is not accepted. It must be entered again in the script.' : 'Gemini is busy just now. Please ask again in a minute.');
+  }
+}
+function askGemini_(system, messages) {
+  const names = {}, contents = messages.map((m) => {
+    if (OWN_.has(m.content)) { m.content.forEach((b) => { if (b.type === 'tool_use') names[b.id] = b; }); return { role: 'model', parts: OWN_.get(m.content) }; }
+    if (typeof m.content === 'string') return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] };
+    return { role: 'user', parts: m.content.map((b) => ({ functionResponse: { ...(names[b.tool_use_id].own ? { id: b.tool_use_id } : {}), name: names[b.tool_use_id].name, response: { result: JSON.parse(b.content) } } })) };
+  });
+  const functionDeclarations = TOOLS.map((t) => ({ name: t.name, description: t.description, ...(Object.keys(t.input_schema.properties).length ? { parameters: t.input_schema } : {}) }));
+  const j = gemini_(GEMINI, { systemInstruction: { parts: [{ text: system }] }, contents, tools: [{ functionDeclarations }] }), parts = parts_(j), end = ((j.candidates || [])[0] || {}).finishReason;
+  const calls = parts.filter((x) => x.functionCall).map((x, i) => ({ type: 'tool_use', id: x.functionCall.id || 'c' + messages.length + '_' + i, own: !!x.functionCall.id, name: x.functionCall.name, input: x.functionCall.args || {} }));
+  const content = words_(j) ? [{ type: 'text', text: words_(j) }, ...calls] : calls; OWN_.set(content, parts);
+  return { stop_reason: calls.length ? 'tool_use' : end === 'STOP' ? 'end_turn' : String(end), content };
+}
 function claude_(system, messages) {
   const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', headers: { 'x-api-key': prop('CLAUDE_KEY'), 'anthropic-version': '2026-10-21' }, muteHttpExceptions: true,
     payload: JSON.stringify({ model: MODEL, max_tokens: 8000, output_config: { effort: 'medium' }, tools: TOOLS, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages }) });
@@ -213,7 +250,7 @@ function ask_(B, question, history) {
   const day = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'EEEE, yyyy-MM-dd'), messages = history.concat({ role: 'user', content: `(Today is ${day}.)\n${question}` });
   let known = JSON.stringify(messages), warned = false;
   for (let i = 0; i < 8; i++) {
-    const r = claude_(system, messages), text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const r = (prop('CLAUDE_KEY') ? claude_ : askGemini_)(system, messages), text = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
     if (r.stop_reason === 'tool_use') {
       const calls = r.content.filter((b) => b.type === 'tool_use'), pick = calls.find((b) => b.name === 'ask_choice');
       if (pick) return { text: String(pick.input.question || 'Which one?'), options: (pick.input.options || []).map(String).slice(0, 8), files: [] };

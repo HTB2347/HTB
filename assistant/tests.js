@@ -1,4 +1,4 @@
-// Run: node assistant/tests.js   Made-up entries only. Google, Telegram, Claude and Sarvam are stand-ins.
+// Run: node assistant/tests.js   Made-up entries only. Google, Telegram, Claude, Gemini and Sarvam are stand-ins.
 const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path'), at = (p) => fs.readFileSync(path.join(__dirname, p), 'utf8');
 let bad = 0; const ok = (name, v, show) => { console.log((v ? 'ok   ' : 'FAIL ') + name + (v || show === undefined ? '' : ' ' + JSON.stringify(show))); if (!v) bad++; };
 const B1 = 'Sample Broker One', M1 = 'Sample Rice Mill A', M2 = 'Lakshmi Rice Mill, Town A', M3 = 'Lakshmi Rice Mill, Town B';
@@ -28,12 +28,13 @@ function fetch(url, o = {}) {
   if (url.includes('speech-to-text')) { asked.push(['hear', o.payload]); return res(200, { transcript: heard }); }
   if (url.includes('text-to-speech')) { asked.push(['speak', JSON.parse(o.payload)]); return res(200, { audios: [Buffer.from('a').toString('base64')] }); }
   if (url.includes('api.anthropic.com')) { const q = JSON.parse(o.payload), r = script.shift(); asked.push(['claude', q]); const a = typeof r === 'function' ? r(q) : r; return a.code ? res(a.code, a) : res(200, { stop_reason: a.tool ? 'tool_use' : 'end_turn', content: a.tool ? [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'tool_use', id: 'u1', name: a.tool, input: a.input }] : [{ type: 'text', text: a }] }); }
+  if (url.includes('generativelanguage')) { const q = JSON.parse(o.payload), a = script.shift(); asked.push(['gemini', q, url]); if (a.code) return res(a.code, a.body); return res(200, { candidates: [{ finishReason: a.end || 'STOP', content: { role: 'model', parts: a.parts || [{ text: a }] } }] }); }
   throw new Error('no stand-in for ' + url);
 }
 const fmt = (d, tz, p) => (p === 'dd-MM-yyyy' ? '02-01-2027' : 'Saturday, 2027-01-02');
 const ctx = { console: { log: (x) => logs.push(x), warn() {}, error: (x) => logs.push('ERR ' + x) }, UrlFetchApp: { fetch }, HtmlService: { createHtmlOutput: (x) => x }, ScriptApp: { getOAuthToken: () => 't' }, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, DriveApp: { getFileById: (id) => ({ getBlob: () => blob('DRIVE ' + id, 'application/pdf') }), getRootFolder: () => ({ getName: () => 'x' }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) }, CacheService: { getScriptCache: () => ({ get: (k) => mem[k] || null, put: (k, v) => { if (v.length > 1e5) throw new Error('big'); mem[k] = v; }, putAll: (o) => Object.assign(mem, o) }) },
-  Utilities: { formatDate: fmt, getUuid: () => require('crypto').randomUUID(), newBlob: blob, gzip: (b) => blob(zlib.gzipSync(b.b)), ungzip: (b) => blob(zlib.gunzipSync(b.b)), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => Buffer.from(s, 'base64') } };
+  Utilities: { sleep() {}, formatDate: fmt, getUuid: () => require('crypto').randomUUID(), newBlob: blob, gzip: (b) => blob(zlib.gzipSync(b.b)), ungzip: (b) => blob(zlib.gunzipSync(b.b)), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => Buffer.from(s, 'base64') } };
 vm.createContext(ctx); vm.runInContext(at('Books.gs') + '\n' + at('Code.gs') + '\nglobalThis.X = { books_, strange_ };', ctx);
 
 /* look-ups */
@@ -77,6 +78,19 @@ script = [{ code: 400, error: { message: 'Your credit balance is too low' } }]; 
 ctx.pairFather(); msg(8, { text: '/start ' + /start=(\w+)/.exec(logs.pop())[1] }); heard = 'ఆల్ఫా బ్యాలెన్స్ ఎంత'; script = ['మొదటి వాక్యం.\n\nరెండోది']; msg(8, { voice: { file_id: 'f', duration: 5 } });
 ok('voice: shows what it heard', sent.some(([, p]) => p.text === '🎤 ' + heard)); ok('voice: names expected', JSON.parse(asked[0][1].keyterms).length <= 50 && JSON.parse(asked[0][1].keyterms).includes('Alpha Agencies')); ok('voice: first paragraph spoken', asked.at(-1)[1].text === 'మొదటి వాక్యం.' && sent.at(-1)[0] === 'sendVoice');
 msg(8, { voice: { file_id: 'f', duration: 40 } }); ok('long voice note', /30 seconds/.test(sent.at(-1)[1].text));
+/* the free plan: Gemini answers, listens and speaks */
+props.CLAUDE_KEY = 'PASTE HERE'; props.SARVAM_KEY = ' paste here '; props.GEMINI_KEY = 'G';
+const call = { functionCall: { id: 'g1', name: 'party_balance', args: { party: 'Alpha Agencies' } }, thoughtSignature: 'SIG' };
+script = [{ parts: [{ text: 'hm', thought: true }, call] }, 'Alpha Agencies owes us ₹3,50,000.']; msg(5, { text: 'Alpha?' }); ok('Gemini answers', sent.at(-1)[1].text === 'Alpha Agencies owes us ₹3,50,000.', sent);
+const g2 = asked[1][1].contents; ok('its own parts go back unchanged, then the result', g2.at(-2).role === 'model' && g2.at(-2).parts[1].thoughtSignature === 'SIG' && g2.at(-1).parts[0].functionResponse.id === 'g1' && g2.at(-1).parts[0].functionResponse.name === 'party_balance' && /3,50,000/.test(JSON.stringify(g2.at(-1))), g2.slice(-2));
+ok('no empty parameters', asked[0][1].tools[0].functionDeclarations.find((t) => t.name === 'pending').parameters === undefined && !asked.some((a) => a[0] === 'claude'));
+script = [{ parts: [{ functionCall: { name: 'all_balances' } }, { functionCall: { name: 'pending' } }] }, 'Total is ₹9,99,999.', 'They owe us ₹6,60,000.']; msg(5, { text: 'total?' }); ok('two look-ups at once, and the figure check', sent.at(-1)[1].text === 'They owe us ₹6,60,000.' && asked[1][1].contents.at(-1).parts.map((x) => x.functionResponse.name).join() === 'all_balances,pending');
+script = [{ code: 503, body: 'busy' }, 'ok']; msg(5, { text: 'x' }); ok('busy once: tried again', sent.at(-1)[1].text === 'ok');
+script = [{ code: 429, body: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }]; msg(5, { text: 'x' }); ok('free day limit is said', /free questions for today/.test(sent.at(-1)[1].text));
+script = [{ end: 'SAFETY', parts: [] }]; msg(5, { text: 'x' }); ok('no answer is said', /could not finish/.test(sent.at(-1)[1].text));
+script = ['ఆల్ఫా ఎంత', 'మొదటి.\n\nరెండు', { parts: [{ inlineData: { mimeType: 'audio/wav', data: 'UklG' } }] }]; msg(8, { voice: { file_id: 'f', duration: 5 } });
+ok('Gemini hears and speaks', sent.some(([, p]) => p.text === '🎤 ఆల్ఫా ఎంత') && asked[0][1].contents[0].parts[0].inlineData && asked[2][2].includes('tts') && asked[2][1].contents[0].parts[0].text === 'మొదటి.' && sent.at(-1)[1].document.name === 'answer.wav', sent);
+script = ['NOTHING']; msg(8, { voice: { file_id: 'f', duration: 5 } }); ok('silence is not a question', /could not hear/.test(sent.at(-1)[1].text));
 props.COUNT = JSON.stringify({ 'COUNT02-01-2027': 200 }); msg(5, { text: 'x' }); ok('day limit', /limit of 200/.test(sent.at(-1)[1].text) && !asked.length);
 ctx.removeEveryone(); msg(5, { text: 'x' }); ok('removed people get silence', !sent.length);
 S.loads = {}; mem && Object.keys(mem).forEach((k) => delete mem[k]); let threw = false; try { ctx.X.books_(); } catch (e) { threw = true; } ok('empty books are an error, not an answer', threw);
