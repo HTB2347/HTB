@@ -256,6 +256,7 @@ input.search{background:var(--s2);border-color:transparent;margin-bottom:10px}
 .dsa.dsj{grid-column:1}.dsa.dsk{grid-column:3}
 .dsm i{font-style:normal;font-weight:600}
 .dsj{color:var(--ok)}.dsk,.dswait{color:var(--bad)}
+.dsgd{font-weight:600}
 .dstot .dsm{text-align:center}
 .dstot .dsa{box-shadow:inset 0 1px var(--ink),inset 0 -2px var(--ink)}
 /* Payments: totals to compare with the bank and cash, then one card per day. Jama left and green, Karchu right and red. */
